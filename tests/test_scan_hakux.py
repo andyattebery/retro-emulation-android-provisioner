@@ -16,6 +16,7 @@ from reap.scan.tree import DictTree
 from tests.fakenet import FakeWeb
 
 PREFS = "x1box_prefs.xml"
+BINDS = "controllers.json"
 SETTINGS_KTS = 'pluginManagement {\n  repositories { google() }\n}\nrootProject.name = "hakuX"\ninclude(":app")\n'
 GRADLE_KTS = """\
 android {
@@ -280,6 +281,26 @@ TEXTS_XML = """\
   <string name="settings_upscale_bilinear">Bilinear</string>
   <string name="settings_upscale_sgsr">Snapdragon GSR</string>
   <string name="settings_language">Language</string>
+  <string name="xinput_a">A</string>
+  <string name="xinput_b">B</string>
+  <string name="xinput_x">X</string>
+  <string name="xinput_y">Y</string>
+  <string name="xinput_black">Black</string>
+  <string name="xinput_white">White</string>
+  <string name="xinput_start">Start</string>
+  <string name="xinput_back">Back</string>
+  <string name="xinput_lthumb">Left stick click</string>
+  <string name="xinput_rthumb">Right stick click</string>
+  <string name="xinput_dpad_up">D-pad up</string>
+  <string name="xinput_dpad_down">D-pad down</string>
+  <string name="xinput_dpad_left">D-pad left</string>
+  <string name="xinput_dpad_right">D-pad right</string>
+  <string name="xinput_lt">Left trigger</string>
+  <string name="xinput_rt">Right trigger</string>
+  <string name="xinput_ls_x">Left stick, horizontal</string>
+  <string name="xinput_ls_y">Left stick, vertical</string>
+  <string name="xinput_rs_x">Right stick, horizontal</string>
+  <string name="xinput_rs_y">Right stick, vertical</string>
 </resources>
 """
 DISPLAY_C = """\
@@ -342,7 +363,126 @@ class HddStore(context: Context) {
 """
 XBOX_HDD_KT = 'package com.rfandango.haku_x.data.hdd\n\nobject XboxHdd {\n  fun folder(root: File, part: Int) = File(root, "Partition$part")\n}\n'
 STATES_KT = 'package com.rfandango.haku_x.data\n\nclass SaveStateStore(context: Context) {\n  private val root = File(context.filesDir, "native/states")\n}\n'
-CONTROLLERS_KT = "package com.rfandango.haku_x.data\n\nobject Controllers {\n  fun defaults() = mapOf(\n    XInput.A to key(KeyEvent.KEYCODE_BUTTON_A),\n    XInput.B to key(KeyEvent.KEYCODE_BUTTON_B),\n  )\n}\n"
+CONTROLLERS_KT = """\
+package com.rfandango.haku_x.data
+
+/** The Duke's inputs, as a mapping binds them. */
+enum class XInput(val stick: Boolean = false) {
+  A, B, X, Y, BLACK, WHITE, START, BACK, LTHUMB, RTHUMB,
+  DPAD_UP, DPAD_DOWN, DPAD_LEFT, DPAD_RIGHT, LT, RT,
+  LS_X(true), LS_Y(true), RS_X(true), RS_Y(true),
+}
+
+data class PadProfile(
+  val bind: Map<XInput, List<Binding>>,
+  val deadzoneL: Float = 0f,
+) {
+  fun toJson(): JSONObject = JSONObject().apply {
+    put("bind", JSONObject().apply {
+      for ((input, list) in bind) put(input.name, JSONArray(list.map { it.encode() }))
+    })
+  }
+}
+
+class PadOut {
+  companion object {
+    val DIGITAL = mapOf(XInput.DPAD_UP to 0x01, XInput.START to 0x10)
+  }
+}
+
+object Controllers {
+  private const val FILE = "controllers.json"
+
+  fun defaults(d: InputDevice?): PadProfile {
+    fun has(axis: Int) = d?.getMotionRange(axis) != null
+    fun trigger(main: Int, key: Int): List<Binding> = buildList {
+      if (has(main)) add(Binding.Axis(main, 1))
+      add(Binding.Key(key))
+    }
+    fun key(vararg codes: Int) = codes.map { Binding.Key(it) }
+    fun dpad(axis: Int, dir: Int, code: Int) =
+      if (hat) listOf(Binding.Axis(axis, dir), Binding.Key(code)) else key(code)
+    return PadProfile(
+      mapOf(
+        XInput.A to key(KeyEvent.KEYCODE_BUTTON_A),
+        XInput.B to key(KeyEvent.KEYCODE_BUTTON_B),
+        XInput.X to key(KeyEvent.KEYCODE_BUTTON_X),
+        XInput.Y to key(KeyEvent.KEYCODE_BUTTON_Y),
+        XInput.BLACK to key(KeyEvent.KEYCODE_BUTTON_R1),
+        XInput.WHITE to key(KeyEvent.KEYCODE_BUTTON_L1),
+        XInput.START to key(KeyEvent.KEYCODE_BUTTON_START),
+        XInput.BACK to if (select) key(KeyEvent.KEYCODE_BUTTON_SELECT)
+                       else key(KeyEvent.KEYCODE_BUTTON_SELECT, KeyEvent.KEYCODE_BACK),
+        XInput.LTHUMB to key(KeyEvent.KEYCODE_BUTTON_THUMBL),
+        XInput.RTHUMB to key(KeyEvent.KEYCODE_BUTTON_THUMBR),
+        XInput.DPAD_UP to dpad(MotionEvent.AXIS_HAT_Y, -1, KeyEvent.KEYCODE_DPAD_UP),
+        XInput.DPAD_DOWN to dpad(MotionEvent.AXIS_HAT_Y, 1, KeyEvent.KEYCODE_DPAD_DOWN),
+        XInput.DPAD_LEFT to dpad(MotionEvent.AXIS_HAT_X, -1, KeyEvent.KEYCODE_DPAD_LEFT),
+        XInput.DPAD_RIGHT to dpad(MotionEvent.AXIS_HAT_X, 1, KeyEvent.KEYCODE_DPAD_RIGHT),
+        XInput.LT to trigger(MotionEvent.AXIS_LTRIGGER, KeyEvent.KEYCODE_BUTTON_L2),
+        XInput.RT to trigger(MotionEvent.AXIS_RTRIGGER, KeyEvent.KEYCODE_BUTTON_R2),
+        /* Android's Y axes point down, the Duke's up */
+        XInput.LS_X to listOf(Binding.Axis(MotionEvent.AXIS_X, 1)),
+        XInput.LS_Y to listOf(Binding.Axis(MotionEvent.AXIS_Y, -1)),
+        XInput.RS_X to listOf(Binding.Axis(rsx, 1)),
+        XInput.RS_Y to listOf(Binding.Axis(rsy, -1)),
+      ),
+    )
+  }
+
+  /** The whole configuration, as stored. */
+  data class Config(
+    val slots: List<PlayerSlot> = List(PLAYERS) { PlayerSlot() },
+    val profiles: Map<String, PadProfile> = emptyMap(),
+    val names: Map<String, String> = emptyMap(),
+  ) {
+    fun profileFor(d: InputDevice): PadProfile =
+      profiles[unitKey(d)] ?: profiles[modelKey(d)] ?: defaults(d)
+  }
+
+  fun load(context: Context): Config {
+    val f = File(context.filesDir, FILE)
+    if (!f.exists()) return Config()
+    return try {
+      parse(f)
+    } catch (_: Exception) {
+      Config()
+    }
+  }
+
+  fun save(context: Context, c: Config) {
+    val f = File(context.filesDir, FILE)
+    val tmp = File(context.filesDir, "$FILE.tmp")
+    tmp.writeText(c.toJson().toString())
+    tmp.renameTo(f)
+  }
+}
+"""
+MAPPING_KT = """\
+package com.rfandango.haku_x.ui.controllers
+
+/** The Duke's inputs, as the screen names them. */
+private val INPUT_NAMES = mapOf(
+  XInput.A to R.string.xinput_a, XInput.B to R.string.xinput_b, XInput.X to R.string.xinput_x,
+  XInput.Y to R.string.xinput_y, XInput.BLACK to R.string.xinput_black, XInput.WHITE to R.string.xinput_white,
+  XInput.START to R.string.xinput_start, XInput.BACK to R.string.xinput_back,
+  XInput.LTHUMB to R.string.xinput_lthumb, XInput.RTHUMB to R.string.xinput_rthumb,
+  XInput.DPAD_UP to R.string.xinput_dpad_up, XInput.DPAD_DOWN to R.string.xinput_dpad_down,
+  XInput.DPAD_LEFT to R.string.xinput_dpad_left, XInput.DPAD_RIGHT to R.string.xinput_dpad_right,
+  XInput.LT to R.string.xinput_lt, XInput.RT to R.string.xinput_rt,
+  XInput.LS_X to R.string.xinput_ls_x, XInput.LS_Y to R.string.xinput_ls_y,
+  XInput.RS_X to R.string.xinput_rs_x, XInput.RS_Y to R.string.xinput_rs_y,
+)
+
+@Composable
+fun ControllerMappingScreen(deviceId: Int, onBack: () -> Unit) {
+  for (input in XInput.entries) {
+    ListItem(
+      headlineContent = { Text(stringResource(INPUT_NAMES.getValue(input))) },
+    )
+  }
+}
+"""
 MARKED = "package com.rfandango.haku_x.data\n\nclass Marked(context: Context, game: String) {\n  private val sp = context.getSharedPreferences(NAME, Context.MODE_PRIVATE)\n  fun get(key: Key) = sp.getString(\"$game/${key.name}\", null)\n}\n"
 PLAIN = "package com.rfandango.haku_x.ui\n\nclass Plain\n"
 # Spelled out here, not taken from the scanner, so a file or a line it drops fails a test.
@@ -368,6 +508,7 @@ FILES = {
     hakux.XBOX_HDD: XBOX_HDD_KT,
     hakux.STATES: STATES_KT,
     hakux.CONTROLLERS: CONTROLLERS_KT,
+    hakux.MAPPING_SCREEN: MAPPING_KT,
     **{path: MARKED for path in UNREAD},
     hakux.PKG + "ui/Plain.kt": PLAIN,
     "android/app/src/debug/java/com/rfandango/haku_x/Tool.kt": MARKED,
@@ -426,6 +567,7 @@ def test_newest_is_the_release_the_pack_installs(tmp_path):
 def test_the_places():
     assert scan().facts.places == {
         PREFS: Place("file", format="preferences", keys_from="own", at=(Alternative("private", f"shared_prefs/{PREFS}"),)),
+        BINDS: Place("file", format="hakux_binds", keys_from="own", at=(Alternative("private", f"files/{BINDS}"),)),
         "roms": Place("folder", purpose="roms", at=(Alternative("none"),), moved_by=(Mover("picker", kept="grant"),)),
         "saves": Place("folder", purpose="saves", at=(Alternative("private", "files/native/hdd/Partition1/UDATA"),)),
         "states": Place("folder", purpose="states", at=(Alternative("private", "files/native/states"),)),
@@ -435,7 +577,7 @@ def test_the_places():
 def test_the_keys_with_what_the_settings_screen_shows_of_them():
     display, graphics = ("Settings", "Display"), ("Settings", "Graphics")
     shapes = (("auto", "Auto (the game's own)"), ("4:3", "4:3"), ("stretch", "Stretch to the screen"))
-    assert scan().facts.keys == (
+    assert tuple(key for key in scan().facts.keys if key.file == PREFS) == (
         Key(PREFS, ("app_theme",), "string", "system"),
         Key(PREFS, ("aspect_ratio",), "enum", "auto", values=shapes, label="Aspect ratio", menu_path=display),
         Key(PREFS, ("console_clock_offset",), "int", "0"),
@@ -451,6 +593,31 @@ def test_the_keys_with_what_the_settings_screen_shows_of_them():
         Key(PREFS, ("video_720p",), "bool", "false"),
         Key(PREFS, ("video_screen_format",), "string", "normal"),
     )
+
+
+def test_each_input_is_a_key_with_its_default_where_that_is_one_button_on_any_pad():
+    assert {key for key in scan().facts.keys if key.file == BINDS} == {
+        Key(BINDS, ("A",), "binding", "96", label="A"),
+        Key(BINDS, ("B",), "binding", "97", label="B"),
+        Key(BINDS, ("X",), "binding", "99", label="X"),
+        Key(BINDS, ("Y",), "binding", "100", label="Y"),
+        Key(BINDS, ("BLACK",), "binding", "103", label="Black"),
+        Key(BINDS, ("WHITE",), "binding", "102", label="White"),
+        Key(BINDS, ("START",), "binding", "108", label="Start"),
+        Key(BINDS, ("BACK",), "binding", None, label="Back"),
+        Key(BINDS, ("LTHUMB",), "binding", "106", label="Left stick click"),
+        Key(BINDS, ("RTHUMB",), "binding", "107", label="Right stick click"),
+        Key(BINDS, ("DPAD_UP",), "binding", None, label="D-pad up"),
+        Key(BINDS, ("DPAD_DOWN",), "binding", None, label="D-pad down"),
+        Key(BINDS, ("DPAD_LEFT",), "binding", None, label="D-pad left"),
+        Key(BINDS, ("DPAD_RIGHT",), "binding", None, label="D-pad right"),
+        Key(BINDS, ("LT",), "binding", None, label="Left trigger"),
+        Key(BINDS, ("RT",), "binding", None, label="Right trigger"),
+        Key(BINDS, ("LS_X",), "binding", None, label="Left stick, horizontal"),
+        Key(BINDS, ("LS_Y",), "binding", None, label="Left stick, vertical"),
+        Key(BINDS, ("RS_X",), "binding", None, label="Right stick, horizontal"),
+        Key(BINDS, ("RS_Y",), "binding", None, label="Right stick, vertical"),
+    }
 
 
 def test_a_games_1x_size_is_its_480_lines():
@@ -482,12 +649,18 @@ def test_where_covers_every_fact():
     expected = {"build", "version", "input", "native"} | {place_item(name) for name in got.facts.places} | {key_item(k.file, k.key) for k in got.facts.keys}
     assert set(got.where) == expected
     assert got.where[place_item("saves")] == f"{hakux.HDD_STORE}:8"
+    assert got.where[place_item(BINDS)] == f"{hakux.CONTROLLERS}:28"
+    assert got.where[key_item(BINDS, ("B",))] == f"{hakux.CONTROLLERS}:42, {hakux.MAPPING_SCREEN}:5"  # the default, then the label
+    assert got.where[key_item(BINDS, ("RS_Y",))] == f"{hakux.CONTROLLERS}:62, {hakux.MAPPING_SCREEN}:13"
     assert got.where["build"] == f"{hakux.GRADLE}:5" and got.where["version"] == f"{hakux.GRADLE}:10"
     assert got.where[key_item(PREFS, ("render_scale",))] == f"{hakux.PREFS}:21, {hakux.SCREEN}:38"  # the getter, then the row
     assert got.where[key_item(PREFS, ("show_hitches",))] == f"{hakux.PREFS}:35"
 
 
 # --- what a release may change -------------------------------------------------------------------------
+
+LOADED = "  fun load(context: Context): Config {\n    val f = File(context.filesDir, FILE)\n"
+SAVED = "  fun save(context: Context, c: Config) {\n    val f = File(context.filesDir, FILE)\n"
 
 
 @pytest.mark.parametrize("path, old, new", [
@@ -503,10 +676,53 @@ def test_where_covers_every_fact():
     (hakux.STATES, "private val root = File(context.filesDir, \"native/states\")",
      'private val root = File(context.getExternalFilesDir(null), "states")\n  init { adopt(File(context.filesDir, "native/states")) }'),
     (hakux.CONTROLLERS, "XInput.A to key(KeyEvent.KEYCODE_BUTTON_A)", "XInput.A to key(KeyEvent.KEYCODE_BUTTON_B)"),
+    (hakux.CONTROLLERS, 'FILE = "controllers.json"', 'FILE = "pads.json"'),
+    (hakux.CONTROLLERS, LOADED, LOADED.replace("context.filesDir", "context.getExternalFilesDir(null)")),  # one of the two
+    (hakux.CONTROLLERS, SAVED, SAVED.replace("context.filesDir", "context.getExternalFilesDir(null)")),
+    (hakux.CONTROLLERS, LOADED, LOADED.replace("(context: Context)", "(context: Context, name: String)")),
+    (hakux.CONTROLLERS, "tmp.renameTo(f)", "tmp.renameTo(File(context.noBackupFilesDir, FILE))"),
+    (hakux.CONTROLLERS, "profiles: Map<String, PadProfile> = emptyMap(),", "profiles: Map<String, PadProfile> = SHIPPED,"),
+    (hakux.CONTROLLERS, "put(input.name, ", "put(input.name.lowercase(), "),
+    (hakux.CONTROLLERS, "if (!f.exists()) return Config()", "if (!f.exists()) return shipped(context)"),
+    (hakux.CONTROLLERS, "?: defaults(d)", "?: known(d) ?: defaults(d)"),
+    (hakux.CONTROLLERS, "codes.map { Binding.Key(it) }", "codes.map { Binding.Key(swapped(it)) }"),
+    (hakux.MAPPING_SCREEN, "INPUT_NAMES.getValue(input)", "nameOf(input)"),
 ])
 def test_a_line_a_fact_rests_on_that_changed_is_a_scanner_problem(path, old, new):
     with pytest.raises(ScanError, match=f"^{path}: .* no longer has the line "):  # a fallback added beside the old path too
         scan(replaced(path, old, new))
+
+
+def test_an_input_that_starts_on_two_buttons_has_no_default():
+    two = replaced(hakux.CONTROLLERS, "XInput.B to key(KeyEvent.KEYCODE_BUTTON_B)", "XInput.B to key(KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BUTTON_C)")
+    assert [key.default for key in scan(two).facts.keys if key.file == BINDS and key.key in {("A",), ("B",)}] == ["96", None]
+
+
+@pytest.mark.parametrize("path, old, new, problem", [
+    # the inputs
+    (hakux.CONTROLLERS, "enum class XInput(", "enum class Duke(", ": XInput isn't one list of inputs this scanner reads"),
+    (hakux.CONTROLLERS, "RS_Y(true),\n}", "RS_Y(true);\n\n  fun held() = stick\n}", ": XInput isn't one list of inputs this scanner reads"),
+    # the default map
+    (hakux.CONTROLLERS, "RS_Y(true),\n", "RS_Y(true), GUIDE,\n", ": the default map has nothing for GUIDE"),
+    (hakux.CONTROLLERS, "        XInput.B to key(KeyEvent.KEYCODE_BUTTON_B),\n", "        XInput.B to key(KeyEvent.KEYCODE_BUTTON_B),\n        XInput.B to key(KeyEvent.KEYCODE_BUTTON_C),\n", ":43: the default map has B twice"),
+    (hakux.CONTROLLERS, "        XInput.B to key(KeyEvent.KEYCODE_BUTTON_B),\n", "        XInput.B to key(KeyEvent.KEYCODE_BUTTON_B),\n        *shoulders(),\n", ":43: the default map has an entry this scanner doesn't read: *shoulders()"),
+    (hakux.CONTROLLERS, "key(KeyEvent.KEYCODE_BUTTON_Y)", "key(KeyEvent.KEYCODE_ASSIST)", ":44: Y's default is KeyEvent.KEYCODE_ASSIST, whose number this scanner doesn't know"),
+    (hakux.CONTROLLERS, "key(KeyEvent.KEYCODE_BUTTON_Y)", "key(north)", ":44: Y's default is north, whose number this scanner doesn't know"),
+    (hakux.CONTROLLERS, "    return PadProfile(\n", "    if (d?.vendorId == 0x54c) return SONY\n    return PadProfile(\n", ": defaults doesn't return one map of binds this scanner reads"),
+    (hakux.CONTROLLERS, "Axis(rsy, -1)),\n      ),\n    )\n", "Axis(rsy, -1)),\n      ),\n    ).swapFaceButtons()\n", ": defaults doesn't return one map of binds this scanner reads"),
+    (hakux.CONTROLLERS, "Axis(rsy, -1)),\n      ),\n", "Axis(rsy, -1)),\n      ) + extra(d),\n", ": defaults doesn't return one map of binds this scanner reads"),
+    (hakux.CONTROLLERS, "fun defaults(d: InputDevice?): PadProfile {", "fun defaults(d: InputDevice?) = pad(d) {", ": defaults doesn't return one map of binds this scanner reads"),
+    # the names
+    (hakux.MAPPING_SCREEN, "XInput.RS_X to R.string.xinput_rs_x, ", "", ": INPUT_NAMES has nothing for RS_X"),
+    (hakux.MAPPING_SCREEN, "XInput.RS_X to R.string.xinput_rs_x, ", "XInput.RS_X to R.string.xinput_rs_x, XInput.RS_X to R.string.xinput_ls_x, ", ":13: INPUT_NAMES has RS_X twice"),
+    (hakux.MAPPING_SCREEN, "R.string.xinput_b,", "nameOf(b),", ":5: B's label isn't one of the app's texts: nameOf(b)"),
+    (hakux.MAPPING_SCREEN, "INPUT_NAMES = mapOf(", "INPUT_NAMES = inputNames(", ": INPUT_NAMES isn't a map this scanner reads"),
+    (hakux.TEXTS, 'name="xinput_b"', 'name="xinput_bee"', f": no string xinput_b, which {hakux.MAPPING_SCREEN} refers to"),
+])
+def test_binds_this_scanner_cant_read_are_a_scanner_problem(path, old, new, problem):
+    with pytest.raises(ScanError) as caught:
+        scan(replaced(path, old, new))
+    assert str(caught.value) == f"{path}{problem}"
 
 
 UNCAP = "        onChange = { uncapped = it; prefs.uncapped = it },\n"
@@ -678,4 +894,4 @@ def test_naming_the_type_is_not_opening_a_second_file(path, old, new):
 def test_a_renamed_preferences_file_takes_its_keys_with_it():
     changes = {hakux.PREFS: APP_PREFS_KT.replace('NAME = "x1box_prefs"', 'NAME = "hakux_prefs"'), hakux.CORE: CORE_KT.replace('"x1box_prefs"', '"hakux_prefs"')}
     facts = scan(changes).facts
-    assert "hakux_prefs.xml" in facts.places and {key.file for key in facts.keys} == {"hakux_prefs.xml"}
+    assert "hakux_prefs.xml" in facts.places and {key.file for key in facts.keys} == {BINDS, "hakux_prefs.xml"}

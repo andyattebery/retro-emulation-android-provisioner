@@ -42,7 +42,9 @@ def _by_hand(app: str, file: str, path: tuple[str, ...], key: Key, value: Any, w
     if not shown:
         shown = "(empty)"
     where = f"{' > '.join(key.menu_path)}: {key.label} = {shown}" if key.menu_path else f"{key.label} = {shown}, in {app}'s settings"
-    return Instruction(f"raw[{file}/{'/'.join(path)}]", f"raw {name}: {where}", is_default=is_default, ref=(file, path))
+    return Instruction(
+        f"raw[{file}/{'/'.join(path)}]", f"raw {name}: {where}", is_default=is_default, ref=(file, path), value=written,
+    )
 
 
 def raw_wanted(app: str, raw: dict[str, dict] | None, stored: StoredScan | None) -> list[KeyChange | Instruction | Note]:

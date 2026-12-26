@@ -1,10 +1,12 @@
-"""The melonDS family's readers: melonDS-android's source tree, which its forks share, its build and flavors, and
-its places, over the generic readers in reap.scan.apps.android (docs/topics/scanning.md#building-or-fixing-a-scanner).
+"""The melonDS family's readers: melonDS-android's source tree, which its forks share, its build and flavors, its
+places and its binds file, over the generic readers in reap.scan.apps.android
+(docs/topics/scanning.md#building-or-fixing-a-scanner).
 
 A scanner describes its app in a Spec (source, flavor, named preference files, code files, the tokens its places
 rest on, its BIOS places, its secrets) and calls scan(spec, tree). Besides the screens and keys the generic readers
 find, scan reads the places from the tokens the Spec names: the ROM folder, saves and save states, the BIOS folders
-and what each must hold, the preference files; the build the release workflow assembles; and the input mode. The
+and what each must hold, the preference files; the private binds file, with a key for each input, its label and the
+binds it starts with; the build the release workflow assembles; and the input mode. The
 generic readers that take a layout are bound here to the family's, LAYOUT.
 
 A token that has gone or a line the readers can't read is a ScanError naming the file: nothing is guessed. Line
@@ -20,9 +22,10 @@ from functools import partial
 
 from reap.appdata import Alternative, BiosFile, Build, Condition, Facts, Input, Key, Mover, Place, Scan, key_item, place_item
 from reap.errors import ScanError
-from reap.scan.apps import android
+from reap.scan.apps import android, kotlin
 from reap.scan.apps.android import ANDROID, APP, Helper, Reader
 from reap.scan.apps.cpp import find
+from reap.scan.models import AXES, KEYCODES
 from reap.scan.tree import Tree
 
 # The tree melonDS-android and its forks share: the namespace stays me.magnum.melonds in both.
@@ -56,6 +59,12 @@ VERIFIER = PKG + "impl/FileSystemConfigurationDirectoryVerifier.kt"
 BIOS_PICKER = PKG + "ui/settings/preferences/BiosDirectoryPickerPreference.kt"
 INPUT_PROCESSOR = PKG + "ui/emulator/input/InputProcessor.kt"
 BACKUP_MANAGER = PKG + "impl/SettingsBackupManager.kt"
+CONTROLLER_CONFIGURATION = PKG + "domain/model/ControllerConfiguration.kt"
+INPUT_CONFIG = PKG + "domain/model/InputConfig.kt"
+INPUT_CONFIG_DTO = PKG + "impl/dtos/input/InputConfigDto.kt"
+DEFAULT_BINDS = PKG + "impl/input/DefaultControllerConfigurationFactory.kt"
+MELON_MODULE = PKG + "di/MelonModule.kt"
+INPUT_SCREEN = PKG + "ui/inputsetup/ui/InputSetupScreen.kt"
 
 LAYOUT = android.Layout(
     java=JAVA,
@@ -80,6 +89,33 @@ KNOWN_HELPERS = {
     "readScore": Helper("getLong(key, 0L)", "int", "0"),  # a Long read with an Int fallback the store migrates on read
 }
 
+BINDS = "controller_config.json"
+BINDS_LINES = (
+    (REPOSITORY, f'private const val CONTROLLER_CONFIG_FILE = "{BINDS}"', "the binds file's name"),
+    (INPUT_CONFIG_DTO, '@SerialName("input") val input: Input,', "an input's name in the binds file"),
+    (MELON_MODULE, "return DefaultControllerConfigurationFactory()", "the class with the default binds"),
+    (CONTROLLER_CONFIGURATION, "inputMapper = configurableInput.map { input ->", "the inputs a map has"),
+    (CONTROLLER_CONFIGURATION, "configList.firstOrNull { it.input == input } ?: InputConfig(input)", "an input the default binds leave out"),
+    (INPUT_CONFIG, "val assignment: Assignment = Assignment.None,", "an input with no bind"),
+    (INPUT_CONFIG, "val altAssignment: Assignment = Assignment.None,", "an input with no second bind"),
+    (INPUT_SCREEN, 'text = getInputName(config.input) ?: "",', "the inputs' names on the screen"),
+)
+# How the repository reads the binds file, and what it takes where there is none.
+BINDS_READ = (
+    "private val controllerConfiguration by lazy {",
+    "val initialConfiguration = try {",
+    "val configFile = File(context.filesDir, CONTROLLER_CONFIG_FILE)",
+    "configFile.inputStream().use {",
+    "val loadedConfiguration = json.decodeFromStream<ControllerConfigurationDto>(it)",
+    "loadedConfiguration.toControllerConfiguration()",
+    "}",
+    "} catch (_: Exception) {",
+    "controllerConfigurationFactory.buildDefaultControllerConfiguration()",
+    "}",
+    "MutableStateFlow(initialConfiguration)",
+    "}",
+)
+
 _INT_CONST = re.compile(r"\bconst val (\w+) = (\w+)\s*$", re.MULTILINE)
 _APP_ID = re.compile(r'^\s*applicationId = "([^"]+)"\s*$')
 _TARGET = re.compile(r"^\s*targetSdk = (?:AppConfig\.(\w+)|(\d+))\s*$")
@@ -91,6 +127,12 @@ _BIOS_ENTRY = re.compile(r'^\s*"([^"]+)" to this::(\w+),?\s*$')
 _BIOS_FUNCTION = re.compile(r"^\s*(?:\w+ )*fun (\w+)\(")  # any function: a table function's body ends at the next one
 _HEX_SIZE = re.compile(r"\b0x([0-9A-Fa-f]+)\.toLong\(\)")
 _BIN_NAME = re.compile(r'"([\w.-]+\.bin)"')
+_INPUT = re.compile(r"Input\.(\w+)")
+_DEFAULTS = re.compile(r"\bfun buildDefaultControllerConfiguration\(\): ControllerConfiguration \{")
+_KEY_BIND = re.compile(r"InputConfig\.Assignment\.Key\(null, KeyEvent\.KEYCODE_(\w+)\)")
+_AXIS_BIND = re.compile(r"InputConfig\.Assignment\.Axis\(null, MotionEvent\.AXIS_(\w+), InputConfig\.Assignment\.Axis\.Direction\.(POSITIVE|NEGATIVE)\)")
+_NAMES = re.compile(r"\bfun getInputName\(input: Input\): String\? \{\s*val resource = when \(input\) (\{)")
+_NAME = re.compile(r"Input\.(\w+) -> R\.string\.(\w+)")
 
 
 @dataclass(frozen=True)
@@ -155,6 +197,7 @@ def scan(spec: Spec, tree: Tree) -> Scan:
     roms(read, spec, elements, prefs, places, where)
     saves_and_states(read, spec, elements, prefs, keys, places, where)
     bios(read, spec, elements, places, where)
+    binds(read, resources, keys, places, where)
     if spec.markers:
         parsed = {code.path for code in spec.code_files} | set(editors)
         opened = ({module for module, _role in spec.named_files} | {APP_MODULE}) - parsed  # read for their opener only
@@ -297,6 +340,135 @@ def sizes(verifier: list[str], function: str, name: str) -> tuple[int, ...] | No
     if "isFile" in body:
         return None
     raise ScanError(f"{VERIFIER}:{start}: {function} has no size rule and no isFile check")
+
+
+# --- the binds ---------------------------------------------------------------------------------------
+
+
+def binds(read: Reader, resources: android.Resources, keys: list[Key], places: dict[str, Place], where: dict[str, str]) -> None:
+    """The private binds file, and a key for each input the app lets you bind, under the name its key mapping screen gives
+    it. A key's default is the binds the input starts with (docs/topics/scanning.md, the `binding` type)."""
+    where[place_item(BINDS)] = android.shown(read, BINDS_LINES)
+    binds_read(read(REPOSITORY).splitlines())
+    places[BINDS] = Place("file", format="melonds_binds", keys_from="own", at=(Alternative("private", f"files/{BINDS}"),))
+    inputs = configurable_inputs(kotlin.code(read(CONTROLLER_CONFIGURATION), CONTROLLER_CONFIGURATION))
+    defaults = default_binds(kotlin.code(read(DEFAULT_BINDS), DEFAULT_BINDS), inputs)
+    names = input_names(kotlin.code(read(INPUT_SCREEN), INPUT_SCREEN), inputs)
+    strings = read(STRINGS)
+    for name, listed_at in inputs.items():
+        default, bound_at = defaults.get(name, ("none", listed_at))
+        text, named_at = names[name]
+        keys.append(Key(BINDS, (name,), "binding", default, label=input_label(resources, strings, text)))
+        where[key_item(BINDS, (name,))] = f"{bound_at}, {named_at}"
+
+
+def binds_read(repository: list[str]) -> None:
+    """The repository reads the binds file from the app's private folder, and takes the default binds where it can't."""
+    start = next((index for index, line in enumerate(repository) if line.strip() == BINDS_READ[0]), None)
+    if start is None:
+        raise ScanError(f"{REPOSITORY}: how the binds are read no longer has the line {BINDS_READ[0]!r}")
+    lines = ((number, line.strip()) for number, line in enumerate(repository[start:], start + 1) if line.strip())
+    for expected, (number, line) in zip(BINDS_READ, lines):
+        if line != expected:
+            raise ScanError(f"{REPOSITORY}:{number}: the binds are read another way than this scanner knows: {line!r}, not {expected!r}")
+
+
+def configurable_inputs(code: str) -> dict[str, str]:
+    """Each input the app lets you bind, in its own order, with its `path:line`."""
+    expression = kotlin.declared(code, "configurableInput", CONTROLLER_CONFIGURATION)
+    items = kotlin.items(expression, CONTROLLER_CONFIGURATION)
+    if not items:
+        raise ScanError(f"{CONTROLLER_CONFIGURATION}: configurableInput isn't one list of inputs this scanner reads")
+    found: dict[str, str] = {}
+    for item, at in placed(items, code, code.index(expression), CONTROLLER_CONFIGURATION):
+        name = _INPUT.fullmatch(item)
+        if name is None:
+            raise ScanError(f"{at}: configurableInput has an entry this scanner doesn't read: {item}")
+        if name[1] in found:
+            raise ScanError(f"{at}: configurableInput has {name[1]} twice")
+        found[name[1]] = at
+    return found
+
+
+def default_binds(code: str, inputs: dict[str, str]) -> dict[str, tuple[str, str]]:
+    """The binds the factory gives an input, in the stored scan's text, with their `path:line`. The function has to be the
+    list and its return: anything more may change a bind."""
+    found = [*_DEFAULTS.finditer(code)]
+    expression = kotlin.declared(code, "inputList", DEFAULT_BINDS)
+    items = kotlin.items(expression, DEFAULT_BINDS)
+    if len(found) == 1 and items:
+        body = code[found[0].end() : kotlin.close(code, found[0].end() - 1, DEFAULT_BINDS) - 1]
+        if body.split() != ["val", "inputList", "=", *expression.split(), "return", "ControllerConfiguration(inputList)"]:
+            items = None
+    if len(found) != 1 or not items:
+        raise ScanError(f"{DEFAULT_BINDS}: buildDefaultControllerConfiguration isn't one list of binds this scanner reads")
+    given: dict[str, tuple[str, str]] = {}
+    for item, at in placed(items, code, code.index(expression), DEFAULT_BINDS):
+        parts = kotlin.items(item, DEFAULT_BINDS, "InputConfig") or []
+        name = _INPUT.fullmatch(parts[0]) if len(parts) in (2, 3) else None  # the input, and one bind or two
+        if name is None:
+            raise ScanError(f"{at}: the default binds have an entry this scanner doesn't read: {item}")
+        if name[1] not in inputs:
+            raise ScanError(f"{at}: the default binds have {name[1]}, which configurableInput doesn't")
+        if name[1] in given:
+            raise ScanError(f"{at}: the default binds have {name[1]} twice")
+        given[name[1]] = (",".join(bind(part, at, name[1]) for part in parts[1:]), at)
+    return given
+
+
+def bind(expression: str, at: str, name: str) -> str:
+    """One bind, from any pad: a keycode's number, `97`, or an axis's with its way, `15-`."""
+    if (key := _KEY_BIND.fullmatch(expression)) and key[1] in KEYCODES:
+        return str(KEYCODES[key[1]])
+    if (axis := _AXIS_BIND.fullmatch(expression)) and axis[1] in AXES:
+        return f"{AXES[axis[1]]}{'+' if axis[2] == 'POSITIVE' else '-'}"
+    if key or axis:
+        raise ScanError(f"{at}: {name}'s default is {(key or axis)[1]}, whose number this scanner doesn't know")
+    raise ScanError(f"{at}: {name}'s default is a bind this scanner doesn't read: {expression}")
+
+
+def input_names(code: str, inputs: dict[str, str]) -> dict[str, tuple[str, str]]:
+    """The name of the text the key mapping screen shows for each input, with its `path:line`."""
+    found = [*_NAMES.finditer(code)]
+    end = kotlin.close(code, found[0].start(1), INPUT_SCREEN) if len(found) == 1 else 0
+    if not end or not re.match(r"\s*return stringResource\(resource\)\s*\}", code[end:]):
+        raise ScanError(f"{INPUT_SCREEN}: getInputName isn't one list of names this scanner reads")
+    names: dict[str, tuple[str, str]] = {}
+    first = kotlin.line(code, found[0].start(1))
+    for number, line in enumerate(code[found[0].end(1) : end - 1].split("\n"), first):
+        line, at = line.strip(), f"{INPUT_SCREEN}:{number}"
+        if not line or line == "else -> return null":
+            continue
+        entry = _NAME.fullmatch(line)
+        if entry is None:
+            raise ScanError(f"{at}: getInputName has a line this scanner doesn't read: {line}")
+        if entry[1] in names:
+            raise ScanError(f"{at}: getInputName has {entry[1]} twice")
+        names[entry[1]] = (entry[2], at)
+    if missing := [name for name in inputs if name not in names]:
+        raise ScanError(f"{INPUT_SCREEN}: getInputName has nothing for {', '.join(missing)}")
+    return names
+
+
+def input_label(resources: android.Resources, strings: str, name: str) -> str:
+    """The text `name` as the screen shows it. One that is another's name (`@string/reset`) shows that other one."""
+    followed = {name}
+    while (text := resources.string(f"@string/{name}", INPUT_SCREEN)).startswith("@string/"):
+        name = text.removeprefix("@string/")
+        if name in followed:
+            raise ScanError(f"{STRINGS}: {name} names itself")
+        followed.add(name)
+    return android.shown_text(resources, strings, name, INPUT_SCREEN)
+
+
+def placed(items: list[str], code: str, start: int, path: str) -> list[tuple[str, str]]:
+    """Each item of a list that starts at `start`, with its `path:line`."""
+    found = []
+    for item in items:
+        start = code.index(item, start)
+        found.append((item, f"{path}:{kotlin.line(code, start)}"))
+        start += len(item)
+    return found
 
 
 # --- build, version, input ---------------------------------------------------------------------

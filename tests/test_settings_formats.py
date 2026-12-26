@@ -230,8 +230,61 @@ def test_set_refuses_a_value_with_a_line_break():
 
 
 def test_every_handled_format_refuses_a_raw_line_break():
-    # reap.appdata (layer 1) can't import this module (layer 5), so its _LINE_FORMATS repeats FORMATS_HANDLED
-    assert set(FORMATS_HANDLED) <= set(_LINE_FORMATS)
+    # reap.appdata (layer 1) can't import this module (layer 5), so its _LINE_FORMATS repeats FORMATS_HANDLED. json is no
+    # line format, and only a settings copy is in it, which no raw key can name
+    assert set(FORMATS_HANDLED) - {"json"} <= set(_LINE_FORMATS)
+
+
+JSON = b'{"version": 1, "global": {"aspect": 2, "scale": 2.0, "gamma": 1.5, "vsync": true, "fxaa": false, "driver": "vulkan", "shader": {"x": 1}, "none": {}, "order": [1, 2], "path": null}}'
+
+
+@pytest.mark.parametrize("name, text", [
+    ("aspect", "2"), ("scale", "2"), ("gamma", "1.5"), ("vsync", "true"), ("fxaa", "false"), ("driver", "vulkan"),
+    ("absent", None), ("shader", None), ("none", None), ("order", None), ("path", None),
+])
+def test_json_reads_a_value_by_its_nested_names(name, text):
+    assert parse("json", JSON).get(("global", name)) == text
+
+
+def test_json_tells_a_key_with_no_one_value_from_one_that_isnt_there():
+    doc = parse("json", JSON)
+    assert doc.get(("version",)) == "1" and doc.get(("version", "aspect")) is None and doc.get(("global",)) is None
+    keys = doc.keys()
+    assert keys[:2] == [("version",), ("global", "aspect")] and ("global", "absent") not in keys
+    assert {("global", "shader", "x"), ("global", "none"), ("global", "order"), ("global", "path")} <= set(keys)
+
+
+@pytest.mark.parametrize("value, text", [
+    ("1.5", "1.5"), ("0.25", "0.25"), ("2.0", "2"), ("-0.75", "-0.75"), ("-3.0", "-3"), ("-0.0", "0"),
+    ("1.100000023841858", "1.1"), ("59.939998626708984", "59.939999"),  # a 32-bit float as JSON holds it
+    ("1e21", "1000000000000000000000"), ("1e-9", "0"),
+])
+def test_a_json_number_is_shown_to_six_places_at_most(value, text):
+    assert parse("json", b'{"scale": %s}' % value.encode()).get(("scale",)) == text
+
+
+def test_json_tells_a_name_an_object_lacks_from_one_with_no_object_to_hold_it():
+    doc = parse("json", b'{"global": {"aspect": 1, "path": null}, "none": null, "list": [], "number": 5}')
+    assert doc.lacks(("global", "scale")) and doc.lacks(("other",)) and doc.lacks(("other", "scale"))
+    assert not doc.lacks(("global", "aspect")) and not doc.lacks(("global", "path"))
+    assert not any(doc.lacks((above, "scale")) for above in ("none", "list", "number"))
+
+
+def test_json_is_read_and_never_written():
+    doc = parse("json", JSON)
+    with pytest.raises(FormatError, match="^json: reap reads this format and doesn't write it$"):
+        doc.set(("global", "aspect"), "1")
+    assert doc.render() == JSON
+
+
+@pytest.mark.parametrize("data, message", [
+    (b"", "not JSON"), (b'{"global": ', "not JSON"), (b'{"a": "\xff"}', "not JSON"), (b"[1, 2]", "^not a JSON object$"),
+    pytest.param(b"[" * 200_000, "not JSON", id="lists nested too deeply"),
+    pytest.param(b'{"a":' * 200_000, "not JSON", id="objects nested too deeply"),
+])
+def test_a_file_that_is_no_json_object_is_refused(data, message):
+    with pytest.raises(FormatError, match=message):
+        parse("json", data)
 
 
 def test_a_line_that_is_not_utf8_is_named_with_its_bytes_escaped():

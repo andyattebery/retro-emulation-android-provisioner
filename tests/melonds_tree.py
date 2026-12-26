@@ -363,6 +363,27 @@ STRINGS_XML = """\
     <string name="category_system">System</string>
     <string name="custom_firmware">Custom firmware</string>
     <string name="internal_firmware_settings">Internal firmware settings</string>
+    <string name="reset">Reset</string>
+    <string name="input_a">A</string>
+    <string name="input_b">B</string>
+    <string name="input_x">X</string>
+    <string name="input_y">Y</string>
+    <string name="input_left">Left</string>
+    <string name="input_right">Right</string>
+    <string name="input_up">Up</string>
+    <string name="input_down">Down</string>
+    <string name="input_l">L</string>
+    <string name="input_r">R</string>
+    <string name="input_start">Start</string>
+    <string name="input_select">Select</string>
+    <string name="input_lid">Toggle Lid</string>
+    <string name="input_pause">Pause</string>
+    <string name="input_fast_forward">Fast Forward (Toggle)</string>
+    <string name="input_microphone">Toggle Microphone</string>
+    <string name="input_reset">@string/reset</string>
+    <string name="input_swap_screens">Swap Screens</string>
+    <string name="input_quick_save">Quick Save</string>
+    <string name="input_quick_load">Quick Load</string>
     <string-array name="save_state_locations">
         <item>Save file directory</item>
         <item>ROM directory</item>
@@ -448,10 +469,26 @@ package me.magnum.melonds.impl
 class SharedPreferencesSettingsRepository(
     private val context: Context,
     private val preferences: SharedPreferences,
+    private val controllerConfigurationFactory: ControllerConfigurationFactory,
 ) : SettingsRepository {
 
     companion object {
         private const val CONTROLLER_CONFIG_FILE = "controller_config.json"
+    }
+
+    @OptIn(ExperimentalSerializationApi::class)
+    private val controllerConfiguration by lazy {
+        val initialConfiguration = try {
+            val configFile = File(context.filesDir, CONTROLLER_CONFIG_FILE)
+            configFile.inputStream().use {
+                val loadedConfiguration = json.decodeFromStream<ControllerConfigurationDto>(it)
+                loadedConfiguration.toControllerConfiguration()
+            }
+        } catch (_: Exception) {
+            controllerConfigurationFactory.buildDefaultControllerConfiguration()
+        }
+
+        MutableStateFlow(initialConfiguration)
     }
 
     private fun setDefaultThemeIfRequired() {
@@ -903,6 +940,166 @@ class InputProcessor(private val controllerConfiguration: ControllerConfiguratio
 }
 """
 
+CONTROLLER_CONFIGURATION_KT = """\
+package me.magnum.melonds.domain.model
+
+class ControllerConfiguration(configList: List<InputConfig>) {
+    companion object {
+        private val configurableInput = listOf(
+            Input.A,
+            Input.B,
+            Input.X,
+            Input.Y,
+            Input.LEFT,
+            Input.RIGHT,
+            Input.UP,
+            Input.DOWN,
+            Input.L,
+            Input.R,
+            Input.START,
+            Input.SELECT,
+            Input.HINGE,
+            Input.PAUSE,
+            Input.FAST_FORWARD,
+            Input.MICROPHONE,
+            Input.RESET,
+            Input.SWAP_SCREENS,
+            Input.QUICK_SAVE,
+            Input.QUICK_LOAD,
+            Input.REWIND,
+        )
+    }
+
+    val inputMapper: List<InputConfig>
+
+    init {
+        inputMapper = configurableInput.map { input ->
+            // Find config in the config list, or fallback to a default config without assignments
+            configList.firstOrNull { it.input == input } ?: InputConfig(input)
+        }
+    }
+}
+"""
+
+INPUT_CONFIG_KT = """\
+package me.magnum.melonds.domain.model
+
+data class InputConfig(
+    val input: Input,
+    val assignment: Assignment = Assignment.None,
+    val altAssignment: Assignment = Assignment.None,
+) {
+
+    sealed class Assignment(open val deviceId: Int?) {
+        data object None : Assignment(null)
+        data class Key(override val deviceId: Int?, val keyCode: Int) : Assignment(deviceId)
+    }
+}
+"""
+
+INPUT_CONFIG_DTO_KT = """\
+package me.magnum.melonds.impl.dtos.input
+
+@Serializable
+data class InputConfigDto(
+    @SerialName("input") val input: Input,
+    @SerialName("assignment") val assignment: AssignmentDto,
+    @SerialName("altAssignment") val altAssignment: AssignmentDto = AssignmentDto.None,
+)
+"""
+
+DEFAULT_BINDS_KT = """\
+package me.magnum.melonds.impl.input
+
+import android.view.KeyEvent
+import android.view.MotionEvent
+import me.magnum.melonds.domain.model.ControllerConfiguration
+import me.magnum.melonds.domain.model.Input
+import me.magnum.melonds.domain.model.InputConfig
+
+class DefaultControllerConfigurationFactory : ControllerConfigurationFactory {
+
+    override fun buildDefaultControllerConfiguration(): ControllerConfiguration {
+        val inputList = listOf(
+            InputConfig(Input.A, InputConfig.Assignment.Key(null, KeyEvent.KEYCODE_BUTTON_B)),
+            InputConfig(Input.B, InputConfig.Assignment.Key(null, KeyEvent.KEYCODE_BUTTON_A)),
+            InputConfig(Input.X, InputConfig.Assignment.Key(null, KeyEvent.KEYCODE_BUTTON_Y)),
+            InputConfig(Input.Y, InputConfig.Assignment.Key(null, KeyEvent.KEYCODE_BUTTON_X)),
+            InputConfig(Input.LEFT, InputConfig.Assignment.Axis(null, MotionEvent.AXIS_HAT_X, InputConfig.Assignment.Axis.Direction.NEGATIVE), InputConfig.Assignment.Axis(null, MotionEvent.AXIS_X, InputConfig.Assignment.Axis.Direction.NEGATIVE)),
+            InputConfig(Input.RIGHT, InputConfig.Assignment.Axis(null, MotionEvent.AXIS_HAT_X, InputConfig.Assignment.Axis.Direction.POSITIVE), InputConfig.Assignment.Axis(null, MotionEvent.AXIS_X, InputConfig.Assignment.Axis.Direction.POSITIVE)),
+            InputConfig(Input.UP, InputConfig.Assignment.Axis(null, MotionEvent.AXIS_HAT_Y, InputConfig.Assignment.Axis.Direction.NEGATIVE), InputConfig.Assignment.Axis(null, MotionEvent.AXIS_Y, InputConfig.Assignment.Axis.Direction.NEGATIVE)),
+            InputConfig(Input.DOWN, InputConfig.Assignment.Axis(null, MotionEvent.AXIS_HAT_Y, InputConfig.Assignment.Axis.Direction.POSITIVE), InputConfig.Assignment.Axis(null, MotionEvent.AXIS_Y, InputConfig.Assignment.Axis.Direction.POSITIVE)),
+            InputConfig(Input.L, InputConfig.Assignment.Key(null, KeyEvent.KEYCODE_BUTTON_L1)),
+            InputConfig(Input.R, InputConfig.Assignment.Key(null, KeyEvent.KEYCODE_BUTTON_R1)),
+            InputConfig(Input.START, InputConfig.Assignment.Key(null, KeyEvent.KEYCODE_BUTTON_START)),
+            InputConfig(Input.SELECT, InputConfig.Assignment.Key(null, KeyEvent.KEYCODE_BUTTON_SELECT)),
+            InputConfig(Input.PAUSE, InputConfig.Assignment.Key(null, KeyEvent.KEYCODE_BUTTON_MODE)),
+        )
+
+        return ControllerConfiguration(inputList)
+    }
+}
+"""
+
+MELON_MODULE_KT = """\
+package me.magnum.melonds.di
+
+object MelonModule {
+    @Provides
+    @Singleton
+    fun provideControllerConfigurationFactory(): ControllerConfigurationFactory {
+        return DefaultControllerConfigurationFactory()
+    }
+
+    @Provides
+    @Singleton
+    fun provideSettingsRepository(@ApplicationContext context: Context, sharedPreferences: SharedPreferences, controllerConfigurationFactory: ControllerConfigurationFactory): SettingsRepository {
+        return SharedPreferencesSettingsRepository(context, sharedPreferences, controllerConfigurationFactory)
+    }
+}
+"""
+
+INPUT_SCREEN_KT = """\
+package me.magnum.melonds.ui.inputsetup.ui
+
+@Composable
+private fun InputItem(config: InputConfig) {
+    Text(
+        text = getInputName(config.input) ?: "",
+    )
+}
+
+@Composable
+private fun getInputName(input: Input): String? {
+    val resource = when (input) {
+        Input.A -> R.string.input_a
+        Input.B -> R.string.input_b
+        Input.X -> R.string.input_x
+        Input.Y -> R.string.input_y
+        Input.LEFT -> R.string.input_left
+        Input.RIGHT -> R.string.input_right
+        Input.UP -> R.string.input_up
+        Input.DOWN -> R.string.input_down
+        Input.L -> R.string.input_l
+        Input.R -> R.string.input_r
+        Input.START -> R.string.input_start
+        Input.SELECT -> R.string.input_select
+        Input.HINGE -> R.string.input_lid
+        Input.PAUSE -> R.string.input_pause
+        Input.FAST_FORWARD -> R.string.input_fast_forward
+        Input.MICROPHONE -> R.string.input_microphone
+        Input.RESET -> R.string.input_reset
+        Input.SWAP_SCREENS -> R.string.input_swap_screens
+        Input.QUICK_SAVE -> R.string.input_quick_save
+        Input.QUICK_LOAD -> R.string.input_quick_load
+        Input.REWIND -> R.string.rewind
+        else -> return null
+    }
+
+    return stringResource(resource)
+}
+"""
+
 FILES = {
     melonds.APP_CONFIG: APP_CONFIG_KT,
     melonds.GRADLE: GRADLE_KTS,
@@ -950,6 +1147,12 @@ FILES = {
     melonds.SRAM: SRAM_KT,
     melonds.VERIFIER: VERIFIER_KT,
     melonds.INPUT_PROCESSOR: INPUT_PROCESSOR_KT,
+    melondsfamily.CONTROLLER_CONFIGURATION: CONTROLLER_CONFIGURATION_KT,
+    melondsfamily.INPUT_CONFIG: INPUT_CONFIG_KT,
+    melondsfamily.INPUT_CONFIG_DTO: INPUT_CONFIG_DTO_KT,
+    melondsfamily.DEFAULT_BINDS: DEFAULT_BINDS_KT,
+    melondsfamily.MELON_MODULE: MELON_MODULE_KT,
+    melondsfamily.INPUT_SCREEN: INPUT_SCREEN_KT,
     # A file in each other module settings.gradle.kts includes: the sweep needs a source set in every one.
     "common/src/main/java/me/magnum/common/Stub.kt": "class Stub\n",
     "masterswitch/src/main/java/me/magnum/masterswitch/Stub.kt": "class Stub\n",
@@ -964,4 +1167,8 @@ SCREEN_KEYS = {
     "firmware_settings_language", "firmware_settings_colour", "internal_mac_address", "github_check_for_updates",
 }
 CODE_KEYS = {"rom_sorting_mode", "rom_sorting_order", "input_layout_id", "ra_username", "ra_token", "ra_hash_library_last_updated", "last_version"}
+BIND_KEYS = {
+    "A", "B", "X", "Y", "LEFT", "RIGHT", "UP", "DOWN", "L", "R", "START", "SELECT",
+    "HINGE", "PAUSE", "FAST_FORWARD", "MICROPHONE", "RESET", "SWAP_SCREENS", "QUICK_SAVE", "QUICK_LOAD", "REWIND",
+}
 GITHUB_KEYS = {"github_check_for_updates", "github_updates_last_check", "github_updates_skip_version"}

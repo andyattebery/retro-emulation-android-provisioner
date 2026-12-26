@@ -216,8 +216,9 @@ reap validates each tier and each device's merged result before doing anything:
     for an axis, whose sign it drops: `'+6'`.
   - A bind in Flycast's file for the pad is an input as Flycast names it, `109` or `18+`, or different ones joined by commas;
     anything else is refused, since Flycast or reap couldn't read the file again.
-  - Three kinds of key are refused ([settings.md](settings.md#an-apps-own-keys)): one that moves a folder reap has a setting
-    for, and the switch a look goes with, each with what to set instead; and one that names a folder or file only a pick grants.
+  - Five kinds of key are refused ([settings.md](settings.md#an-apps-own-keys)): one that moves a folder reap has a setting
+    for, the switch a look goes with, a button an app's by-hand layout names, and any key of a binds file only the app writes,
+    each with what to set instead; and one that names a folder or file only a pick grants.
 - **Paths on the device:**
   - `device.storage` must be an absolute path;
   - `settings.folders.*` and `apps.<app>.data_folder` are relative to it unless they start with `/`

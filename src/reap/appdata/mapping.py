@@ -24,6 +24,9 @@ from reap.errors import ConfigError
 ROUTES = ("file", "import", "automation", "by_hand")
 ENCODERS = ("text", "keycode", "device_name", "ppsspp_binding", "dolphin_expression", "flycast_binding")
 FIRST_RUN = ("nothing", "tap", "pick")
+BIND_ROUTES = ("file", "by_hand")  # where a binds block goes: a file reap writes, or the app's own screens
+# The binds files in an app's own storage, whose values no screen of the app shows as they are (`97`, `15-,0-`).
+_PRIVATE_BINDS = ("hakux_binds", "melonds_binds")
 
 
 @dataclass(frozen=True)
@@ -167,14 +170,17 @@ def _key_paths(given: Any) -> tuple[tuple[str, ...], ...]:
 
 @dataclass(frozen=True)
 class Binds:
-    """Where reap writes the app's controller binds: one file, one encoder, the key paths of each slot it binds (a
-    slot is given one key path or a list of them, and holds a tuple of them), and the device key where the app ties
-    its binds to the pad's name."""
+    """The app's controller binds: one file, one encoder, the key paths of each slot (a slot is given one key path or a
+    list of them, and holds a tuple of them). `route` is `file`, for a file reap writes, with the device key where the app
+    ties its binds to the pad's name; or `by_hand`, for a file in the app's own storage, with `where` in the app they are
+    set: reap then lists the layout for you, unless the app starts with it."""
 
     file: str
     encoder: str
     slots: dict[str, tuple[tuple[str, ...], ...]]
     device: DeviceKey | None = None
+    route: str = "file"
+    where: str | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.file, str):
@@ -192,6 +198,15 @@ class Binds:
             except ValueError as exc:
                 raise ValueError(f"{slot}: {exc}") from None
         object.__setattr__(self, "slots", slots)
+        _check("route", self.route, BIND_ROUTES)
+        if self.where is not None and (not isinstance(self.where, str) or not self.where):
+            raise ValueError(f"where is non-empty text, not {self.where!r}")
+        if self.route == "by_hand" and self.where is None:
+            raise ValueError("by-hand binds need where: where in the app they are set")
+        if self.route == "by_hand" and self.device is not None:
+            raise ValueError("by-hand binds take no device key")
+        if self.route == "file" and self.where is not None:
+            raise ValueError("only by-hand binds take where")
 
 
 @dataclass(frozen=True)
@@ -426,8 +441,16 @@ class Mapping:
     shader: Shader | None = None
 
     def shows(self) -> set[tuple[str, tuple[str, ...]]]:
-        """(file, key) for every key a by-hand route sends you to."""
-        return {(route.file, route.key) for route in self.settings.values() if route.route == "by_hand" and route.key is not None}
+        """(file, key) for every key a by-hand route or a by-hand binds block sends you to."""
+        shown = {(route.file, route.key) for route in self.settings.values() if route.route == "by_hand" and route.key is not None}
+        if self.binds is not None and self.binds.route == "by_hand":
+            shown |= {(self.binds.file, key) for keys in self.binds.slots.values() for key in keys}
+        return shown
+
+    def lays_out(self, file: str, key: tuple[str, ...]) -> bool:
+        """Whether a key is a slot's of a by-hand binds block, so the layout's one line sends you to it."""
+        binds = self.binds
+        return binds is not None and binds.route == "by_hand" and file == binds.file and any(key in keys for keys in binds.slots.values())
 
     def uses(self) -> set[tuple[str, tuple[str, ...]]]:
         """(file, key) for every key the mapping writes, reads or sends you to: each file route's, each by-hand route's that
@@ -742,7 +765,8 @@ def _shader_problems(mapping: Mapping, facts: Any, own: dict, settings: dict[str
 def raw_refusal(app: str, mapping: Mapping | None, facts: Facts, key: Key) -> str | None:
     """Why `apps.<app>.raw` can't set a key, with what to set instead; None when it can (docs/topics/settings.md#an-apps-
     own-keys). A folder only a pick grants; a key that moves a folder reap has a setting for, which also makes the folder
-    and says what is left behind; and the switch a look goes with."""
+    and says what is left behind; the switch a look goes with; a button the by-hand layout names, since two lines would then
+    ask for one button; and any key of a binds file only the app writes."""
     if key.type == "picker_uri":
         return "only a pick in the app grants what this key names, so writing it does nothing"
     for place in facts.places.values():
@@ -751,6 +775,11 @@ def raw_refusal(app: str, mapping: Mapping | None, facts: Facts, key: Key) -> st
                 return f"this key moves the app's {place.purpose} folder; set apps.{app}.settings.folders.{place.purpose}"
     if mapping is not None and mapping.shader is not None and mapping.shader.switch == KeyRef(key.file, key.key):
         return f"reap turns shaders on and off with a look; set apps.{app}.settings.{mapping.shader.setting}"
+    layout = f"apps.{app}.settings.controls.layout"
+    if mapping is not None and mapping.lays_out(key.file, key.key):
+        return f"reap lists this button with the layout; set {layout}"
+    if facts.places[key.file].format in _PRIVATE_BINDS:
+        return f"reap can't write this file, and the app's screens show no such value; set {layout} or apps.{app}.settings.hotkeys"
     return None
 
 
@@ -794,15 +823,28 @@ def check_mapping(mapping: Mapping, stored: StoredScan | None, settings: dict[st
 
         if mapping.binds is not None:
             binds = mapping.binds
+            layout = mapping.settings.get("controls.layout")
+            if binds.route == "by_hand" and layout is not None and layout.route == "by_hand":
+                problems.append("binds: settings.controls.layout is by hand too, and an app's layout is one line")
             if binds.file not in own:
                 problems.append(f"binds: {binds.file} isn't a file place with its own keys")
             elif problem := scoped_problem(binds.file):
                 problems.append(f"binds: {problem}")
             else:
+                at = own[binds.file].at
+                private = bool(at) and all(alternative.base == "private" for alternative in at)
+                if binds.route == "by_hand" and not private:
+                    problems.append(f"binds: {binds.file} isn't in the app's own storage alone, so reap writes it: leave route and where out")
+                elif binds.route == "file" and private:
+                    problems.append(f"binds: {binds.file} is in the app's own storage, where reap can't write, so they need route: by_hand")
                 keys = [(f"binds.{slot}", key) for slot, paths in binds.slots.items() for key in paths]
                 if binds.device is not None:
                     keys.append(("binds.device", binds.device.key))
-                problems.extend(f"{here}: {problem}" for here, key in keys if (problem := key_problem(binds.file, key)))
+                for here, key in keys:
+                    if problem := key_problem(binds.file, key):
+                        problems.append(f"{here}: {problem}")
+                    elif binds.route == "by_hand" and find_key(facts, binds.file, key).label is None:
+                        problems.append(f"{here}: {'/'.join(key)} has no label in the stored scan to send you to")
         if mapping.refusals and not data_folder_moves(facts):
             problems.append("data_folder: this app's data folder can't move")
         for name, files in mapping.system_files.items():

@@ -9,7 +9,7 @@ from reap.errors import ScanError
 from reap.scan.apps import armsx2settings
 from reap.scan.apps.armsx2settings import BACKEND, ENGLISH, HUB, SCRUBBER, SETTINGS, STORE, TAB
 from reap.scan.tree import DictTree
-from tests.armsx2_tree import SETTINGS_FILES
+from tests.armsx2_tree import SETTINGS_FILES, SETTINGS_KT
 
 FILE = "ARMSX2.xml"
 SCREEN = ("All Settings", "Renderer", "Display & Resolution")
@@ -51,6 +51,7 @@ def test_every_setting_config_global_holds_with_what_the_renderer_tab_shows_of_i
         key("displayZoom", "int", "100"),
         key("enableWideScreenPatches", "bool", "false"),
         key("autoProgressiveScan", "bool", "false"),
+        key("hwAccurateAlphaTest", "bool", "false"),
     ]
 
 
@@ -59,7 +60,7 @@ def test_a_key_is_where_it_is_saved_and_where_it_is_shown():
     scanned(where=where)
     assert where[f"key {FILE} config.global/fxaa"] == f"{SETTINGS}:89, {TAB}:58"
     assert where[f"key {FILE} config.global/renderer"] == f"{SETTINGS}:79, {BACKEND}:12"
-    assert where[f"key {FILE} config.global/shaderChainEnabled"] == f"{SETTINGS}:92" and len(where) == 23
+    assert where[f"key {FILE} config.global/shaderChainEnabled"] == f"{SETTINGS}:92" and len(where) == 24
 
 
 FXAA = "s.graphics.copy(fxaa = it)"
@@ -80,14 +81,22 @@ PART = "            OverlayArtSection(s) { apply(it) }\n"
     (SETTINGS, '        put("fxaa", graphics.fxaa)\n', '        if (graphics.fxaa) put("fxaa", true)\n', "toJson saves something this scanner doesn't read"),
     (SETTINGS, '        put("fxaa", graphics.fxaa)\n', '        put(FXAA, graphics.fxaa)\n', "toJson saves something this scanner doesn't read"),
     (SETTINGS, '        put("fxaa", graphics.fxaa)\n', '        put("renderer", graphics.fxaa)\n', "renderer is saved twice"),
-    (SETTINGS, "graphics.fxaa)", "graphics.fxaa.not())", "fxaa is saved from graphics.fxaa.not(), which this scanner doesn't read"),
-    (SETTINGS, "output.framerateNtsc.toDouble())", "output.framerateNtsc)", "framerateNtsc is saved from output.framerateNtsc, which this scanner doesn't read"),
+    (SETTINGS, '"fxaa", graphics.fxaa)', '"fxaa", graphics.fxaa.not())', "fxaa is saved from graphics.fxaa.not(), which this scanner doesn't read"),
+    (SETTINGS, '"framerateNtsc", output.framerateNtsc.toDouble())', '"framerateNtsc", output.framerateNtsc)', "framerateNtsc is saved from output.framerateNtsc, which this scanner doesn't read"),
     (SETTINGS, "deinterlaceMode: Int = 7", "deinterlaceMode: Int = 1 shl 3", "deinterlaceMode's default is given in a way this scanner doesn't read: 1 shl 3"),
     (SETTINGS, "= DisplaySettings()", "= DisplaySettings(showOverscan = true)", "gsSplitChoice is saved from display.gsSplitChoice, which this scanner doesn't read"),
     (SETTINGS, 'put("localLinkRoomCode", ', 'put("localLinkCode", ', ": no longer saves localLinkRoomCode, which the scanner keeps secret"),
     (SETTINGS, "        // The picture's own.\n", '        put("shareToken", output.deinterlaceMode)\n', "shareToken is named like a secret, and the scanner doesn't say whether it is one"),
     (SCRUBBER, '"micDevice1"', '"netplayRoom", "micDevice1"', "the bug reports leave out \"netplayRoom\", and the scanner doesn't say whether it is a secret"),
     (SCRUBBER, "= setOf(", "= PRIVATE + setOf(", ": what the bug reports leave out isn't a list this scanner reads"),
+    # what the app takes for a setting its saved ones lack
+    (SETTINGS, '"aspectRatio", def.output.aspectRatio)', '"aspectRatio", 2)', "aspectRatio isn't read with its own default where the settings lack it"),
+    (SETTINGS, "def.output.cropTop)", "def.output.cropLeft)", "cropTop isn't read with its own default where the settings lack it"),
+    (SETTINGS, 'fxaa = json.optBoolean("fxaa", def.graphics.fxaa)', "fxaa = false", "fxaa isn't read with its own default where the settings lack it"),
+    (SETTINGS, "def.display.hwAccurateAlphaTest)", "true)", "hwAccurateAlphaTest isn't read with its own default where the settings lack it"),
+    (SETTINGS, '"hwAat"', '"hwRov"', "hwAccurateAlphaTest isn't read with its own default where the settings lack it"),
+    (SETTINGS, "val def = Settings()", "val def = shipped()", ": fromJson doesn't start from Settings(), so what the app takes for a setting it lacks isn't known"),
+    (SETTINGS, "fun fromJson(json: JSONObject): Settings {", "fun fromSaved(json: JSONObject): Settings {", ": fromJson doesn't start from Settings(), so what the app takes for a setting it lacks isn't known"),
     # the tab, its sections and its parts
     (HUB, '    SettingsSection(SettingsCategory.Graphics, "tab.renderer", "b"),\n', '    SettingsGroup("tab.video", SettingsSection(SettingsCategory.Graphics, "tab.renderer", "b")),\n', ": the Renderer tab's title, in one list of tabs, is there 0 times, not once"),
     (HUB, '"tab.renderer", "b"),\n)', '"tab.renderer", "b"),\n).map { it.short() }', ": the Renderer tab's title, in one list of tabs, is there 0 times, not once"),
@@ -212,4 +221,6 @@ def test_what_a_list_names_is_passed_over_and_its_key_stays(monkeypatch):
     waits = "    if (s.graphics.overlayArt.isNotBlank()) {\n"  # for another setting, in the other way to write it
     assert scanned(TAB, waits, "    if (s.graphics.overlayArt.isBlank()) return\n    run {\n") == scanned()
     monkeypatch.setattr(armsx2settings, "NOT_SECRET", {*armsx2settings.NOT_SECRET, "shareToken"})
-    assert key("shareToken", "int", "7") in scanned(SETTINGS, "        // The picture's own.\n", '        put("shareToken", output.deinterlaceMode)\n')
+    text = SETTINGS_KT.replace("        // The picture's own.\n", '        put("shareToken", output.deinterlaceMode)\n')
+    text = text.replace("                    renderer = json", '                    share = json.optInt("shareToken", def.output.deinterlaceMode),\n                    renderer = json')
+    assert key("shareToken", "int", "7") in scanned(SETTINGS, SETTINGS_KT, text)

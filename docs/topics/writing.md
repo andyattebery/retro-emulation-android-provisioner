@@ -33,13 +33,14 @@ Within the step:
       - `apply` reads it from the device, after the apps and grants steps have run.
    3. **Places:** where each of its places is now ([Where a place is now](#where-a-place-is-now)).
    4. **Read:** each file over adb, as it is. `apply` closes the app first and reads it again
-      ([Closing an app](#closing-an-app)).
+      ([Closing an app](#closing-an-app)). A settings copy is read only for an instruction that names a key it carries
+      ([Reading a setting back](#reading-a-setting-back)).
    5. **Changes:** each setting by its mapping's route, in the mapping's order, each folder by
       [Moving a place to your folder](#moving-a-place-to-your-folder), then the files it has one of per core,
       per folder or per system ([ES-DE and RetroArch's cores](#es-de-and-retroarchs-cores)), its shader presets, and
       your [system files](#system-files).
    6. **Write,** in `apply` only: the managed keys, then a read-back; then the system files to copy. An instruction is
-      listed once for each text, but one reap can see isn't done, such as a folder to pick, on every run until it is
+      listed once for each text, but one reap can see isn't done, such as a folder to pick, on every run until it's done
       ([What reap records](#what-reap-records)).
 
    Steps 1 to 5 only read the device and work out changes, so `plan` runs them too; only `apply` writes.
@@ -69,7 +70,7 @@ What `plan` prints for the step, in the column style of every step (an action, t
   pick             armsx2         pick /storage/emulated/0/ROMs/ps2 as armsx2's roms folder (it has ROMs/psx)
   copy             retroarch      3 files /storage/emulated/0/BIOS/sega_cd -> /storage/emulated/0/RetroArch/system
   warning          duckstation    sony_playstation may not work without a file of 512 KiB, 4089584 bytes or 4 MiB: none in /storage/emulated/0/BIOS/sony_playstation
-  by hand          melonds        controls.layout: Settings > Input > Key mapping: A, B, X, Y = A on the south button, B east, X west, Y north
+  by hand          melonds        controls.layout: Settings > Input > Key mapping, after Clear on each of these rows: A, B, X, Y = A on the south button, B east, X west, Y north
   warning          writing settings closes retroarch and esde: save any game in progress first
   note             ppsspp hotkeys.show_fps: no key for it
 ```
@@ -87,7 +88,8 @@ What `plan` prints for the step, in the column style of every step (an action, t
 - **`copy`:** one system's files that `apply` copies into the app's folder ([System files](#system-files)).
 - **`pick`:** an instruction to pick a folder in the app's picker; reap creates the folder first. `(it has ROMs/psx)` at its
   end names a wrong ROM folder the app holds ([The ROM folder an app is asked for](#the-rom-folder-an-app-is-asked-for)).
-- **`by hand`:** any other instruction.
+- **`by hand`:** any other instruction. `(it has Auto)` at its end is the value the app has now, for a setting of yours a
+  settings copy shows undone ([Reading a setting back](#reading-a-setting-back)).
 - **`warning`:** for an app, the items left in a folder a place leaves, a system that needs a system file and has none, and
   a system file of yours that can't be used as it is ([System files](#system-files)); for the step, once, the apps `apply`
   closes.
@@ -110,7 +112,7 @@ arrangement ([devices.md](devices.md#controllers)):
 - **A model with one arrangement,** such as the Pocket DMG, has no switch (`controller.switch` is
   `null`); the probe names that arrangement `xbox`. A value that doesn't match the model's one
   arrangement gets a note, not a failure, and the binds use that one arrangement.
-- **A model with no controller facts** (no `controller` in its profile) gets a note, and its apps get no
+- **A model with no controller facts** (no `controller` in its profile) gets a note, and reap writes its apps no
   binds ([Controller binds](#controller-binds)).
 
 ## Routes
@@ -122,7 +124,7 @@ Each setting reaches its app by the route its mapping names:
 | **file** | reads the file over adb and lists each managed key, old → new | closes the app, writes only the managed keys, then reads the file back |
 | **app import** | lists the import the first time, then only when a value in it changes | writes the import file to shared storage, then starts the import, or asks you to tap Import in the app |
 | **automation** | lists the actions the first time, then only when the value changes | runs the mapping's actions over adb (`input`, `uiautomator`) |
-| **by hand** | lists the setting, its value and where it is in the app, the first time and then only when that text changes | nothing on the device. The outcome is pending until you do it |
+| **by hand** | lists the setting, its value and where it is in the app, the first time and then only when that text changes; where the app keeps a settings copy of the key, by [what the copy shows](#reading-a-setting-back) | nothing on the device. The outcome is pending until you do it |
 
 The app import and automation routes aren't built yet: a setting on one gets a note, `<app> <setting>:
 the <route> route isn't built`, and nothing else. No shipped mapping uses either.
@@ -201,9 +203,11 @@ lasts only until the app next saves: reap writes it like any other key, and `pla
   is reported as unverified.
 - **by hand:** reap tells you the value and where it is in the app, as `<setting>: <where> = <value>`
   (for a hotkey on an app that takes chords, `<modifier> + <button>`; `none` on the
-  modifier's own button, [with a note](#hotkeys)), and records that it did. Where the mapping's line names a key, its label, its value
+  modifier's own button, [with a note](#hotkeys)), and records that it did. Where the app keeps a settings copy of the key,
+  reap [reads the setting back](#reading-a-setting-back). Where the mapping's line names a key, its label, its value
   in the app and, for a key with a `menu_path`, the screen it's on come from the stored scan, and a value the app starts with isn't listed, unless an instruction for that setting is
-  on record: then it's what puts it back.
+  on record: then it's what puts it back. The same holds for a by-hand `binds` block, by the stored defaults of its slots'
+  keys ([Controller binds](#controller-binds)).
 - **every setting by hand:** an app whose mapping says `by_hand` (DuckStation, NetherSX2: no public source, no
   stored scan yet) gets no file read and no build check; `plan` lists each setting's value once, as
   `<setting> = <value>, <where>`, and records it as for a by-hand route. A folder set to `none` is left out. Its
@@ -212,9 +216,51 @@ lasts only until the app next saves: reap writes it like any other key, and `pla
   wanted emulator (an app a system names as its `emulator`) with no mapping at all gets one note: `<app>: reap has no
   facts about its settings`. Any other app with no mapping, such as Obtainium, gets none.
 
-reap can't read a setting from private storage, so for these routes it records the instruction it listed,
-and lists it again only when that text changes ([What reap records](#what-reap-records)). That keeps those lines out
-of a second `plan`; `reap by-hand` lists them all ([What is yours to do](#what-is-yours-to-do)).
+reap can't read private storage, so for these routes it records the instruction it listed, and lists it again only when that
+text changes ([What reap records](#what-reap-records)), unless a settings copy shows what the app has (below). That keeps
+those lines out of a second `plan`; `reap by-hand` lists them all ([What is yours to do](#what-is-yours-to-do)).
+
+### Reading a setting back
+
+Some apps write their private keys to a file adb can reach as well: a settings copy, such as ARMSX2's
+`armsx2-settings.json` ([scanning.md](scanning.md#places)). An instruction that names a key such a copy carries, whether a
+by-hand line's or one of `apps.<app>.raw`, goes by what the copy shows:
+
+| the copy shows | `plan` |
+|---|---|
+| the wanted value | lists nothing, recorded or not, whoever set the value |
+| another value, and the wanted one is yours | lists the instruction on every run until the copy shows the wanted value, with the one the app has |
+| another value, and the wanted one is built in | lists the instruction as if there were no copy |
+| no such key, in an object that should have it, or no such object in the one above (`{}` or `{"global": {}}`) | goes by the key's stored `default`, as [the file route](#the-file-route) does for a key a file doesn't hold: the rows above say what it lists. With no stored default, as if there were no copy |
+| an object, a list or `null` at the key, which is no one value; or anything but an object above it, `null` and a list included (`{"global": null}`) | lists the instruction as if there were no copy |
+| no copy there, or one reap can't read or parse | lists the instruction [as any by-hand one](#the-other-routes): not where the app starts with the value, else once for each text |
+
+```
+  by hand          armsx2         display.aspect: All Settings > Renderer > Display & Resolution: Display Mode = 4:3 (it has Auto)
+```
+
+- **Only a value of yours makes a line repeat:** one your config sets, at any tier or for the app alone, or any key of
+  `apps.<app>.raw`. It repeats even where it's the value the app starts with, since the app no longer has it. A built-in
+  value doesn't, because you may have set the other one in the app on purpose.
+- **A line that repeats is pending each time,** so `apply` exits 2 until it's done.
+- **The value the app has** is shown as the instruction shows the wanted one: by the app's name for it, `on` or `off` for true
+  or false, `(secret)` for a secret key, and `(empty)` for no text. A number the app has no name for is shown to six places at
+  most, so a custom scale of 110%, saved as `1.100000023841858`, is `1.1`. It isn't part of the text reap records.
+- **Values are compared as the app takes them:** a number as a number, and true or false in the key's own words.
+- **A copy reap can't read or parse** is a note, not a problem, since reap writes nothing to it: `armsx2:
+  armsx2-settings.json: not JSON (…); it is armsx2's own copy of its settings, so what is by hand is listed as if it weren't
+  there`. A copy that isn't there gets no note.
+- **A copy the app writes only while keys have given values** (its `written` has conditions) isn't read back yet: reap doesn't
+  judge the conditions, so it lists the instruction as if there were no copy.
+- **What isn't read back:** an instruction that names no key, such as a hotkey's; a by-hand button layout; and a folder to pick
+  or set, which goes by [where the place is now](#where-a-place-is-now). A raw key the stored scan has no name for keeps its
+  note ([An app's own keys](#an-apps-own-keys)).
+- **Two limits:** reap reads an old copy where the data has moved and reap can't see it. What it then lists goes by the old
+  copy: a setting of yours you have done since is listed on every run. Delete the old `armsx2-settings.json` and it ends.
+  - A data folder moved back to the app's own leaves its old copy behind, and the app keeps its grant on that folder, so reap
+    takes the data to be there still.
+  - ARMSX2's setup can put its data in the SD card's own `Android/data`, with no pick reap could see, so reap reads the copy
+    left in the internal folder, where there is one.
 
 ### An app's own keys
 
@@ -230,7 +276,8 @@ A key under `apps.<app>.raw` ([settings.md](settings.md#an-apps-own-keys)) goes 
 - **A file in the app's own storage:** an instruction, with the app's name for the key, its name for the value and the screen it's on, from the
   stored scan. Where the scan has no screen, it ends `in <app>'s settings`. A key the scan has no name for gets a note on every
   run, `<app>: reap can't write <file> <key>, which is in the app's own storage, and doesn't know where the app shows it`. Either
-  is left out for a value the app starts with, as for a setting, unless you were asked for another one before.
+  is left out for a value the app starts with, as for a setting, unless you were asked for another one before. Where the app
+  keeps a settings copy of the key, the instruction goes by [what the copy shows](#reading-a-setting-back).
 - **One record for one key:** where a setting's line names the same key, or a folder's preference is that key, a raw key is recorded as that setting, so going from
   either to the other lists what to do again. A secret one is listed and recorded as `(secret)`, so a changed password isn't
   listed again; `reap by-hand` has it.
@@ -268,11 +315,13 @@ north, east, south and west are the four face buttons, by where they sit
 ```
 
 - **It is for whoever holds the device,** who may not be the one who ran `apply`. It's plain text, to print or send.
-- **`to do`** is what reap can see isn't done: a pick it can read back, a BIOS the app lacks, an app to open once,
-  an import missing from Obtainium's list. It comes first in each app, and goes when it's done.
+- **`to do`** is what reap can see isn't done: a pick it can read back, a setting of yours a settings copy shows undone (with
+  the value the app has, `(it has Auto)`), a BIOS the app lacks, an app to open once, an import missing from Obtainium's
+  list. It comes first in each app, and goes when it's done.
 - **`check`** is what reap can't see. It stays, whether or not you have done it: the line says what the app should show.
   reap keeps no record that you did it.
-- **What it leaves out** is what `plan` leaves out for good: a value the app starts with, a folder set to `none`. A system file
+- **What it leaves out** is what `plan` leaves out for good: a value the app starts with, one a settings copy shows the app
+  has, a folder set to `none`. A system file
   you have yet to supply is a warning in `plan`, and a private key reap has no name for is a note there.
 - **It works out the whole plan,** apps still to be installed included, and says when `apply` still has changes of its own.
   Where part of the plan failed, it says that an app may be missing, and exits 1.
@@ -555,7 +604,9 @@ writes the slots it is given, on every model, and nothing else. A maintainer cho
 - **An app that doesn't detect the pad** takes every slot its console has a control for: the buttons, the sticks, the
   triggers and the d-pad. Dolphin's mapping is the GameCube pad on port 1. A Wii Remote's controls aren't mapped, and
   rumble is off once reap has written the pad's binds to a fresh install: you set both in Dolphin.
-- **An app with no binds file reap can write** has no `binds`: ES-DE, melonDS, WatermelonDS, ARMSX2 and hakuX.
+- **An app that keeps its binds in its own storage** takes the four face slots, by hand: melonDS, WatermelonDS, ARMSX2 and
+  hakuX.
+- **ES-DE** has no `binds`.
 
 How the step writes them:
 
@@ -568,7 +619,7 @@ How the step writes them:
   `controls.layout`. Otherwise the four face slots are swapped: south takes east's input and west takes
   north's, and the other way round.
 - **A bind that already holds its value isn't listed,** so an app already set costs nothing.
-- **A model with no controller facts** gives its apps no binds, with a note.
+- **A model with no controller facts** gives an app whose binds reap writes none, with a note.
 - **A slot with several keys** gets its input in each of them: a GameCube trigger has one key for the light press and
   one for the full press.
 - **An app that ties its binds to one pad** names the pad in a key of its own, the mapping's `binds.device`, such as
@@ -578,6 +629,24 @@ How the step writes them:
 - **An app that keeps a file for each pad,** as Flycast does, has the pad's name in the file's path instead. On a model
   with no controller facts, or a pad whose name holds a character no file name should, reap can't tell which file it is,
   and says so in a note.
+
+**By hand.** Where the mapping's `binds` say `route: by_hand`, `plan` works each slot out the same way, and lists the layout as
+one instruction in place of the binds: `controls.layout: <where> = <label> on the <position> button, <label> <position>, …`,
+each `<label>` the app's own name for the slot's key (a slot's several keys are joined by `and`).
+
+- **It's listed only where the app doesn't have the layout already:** when every slot's key starts, by its stored default, as
+  what its position sends here, there is nothing to do, and the line is listed only to undo one listed before. A key with no
+  stored default counts as different.
+- **What reap can't tell:** it records the line's text, which is in positions, not the keycodes behind them. When
+  `device.controller_mode` changes and changes back, or changes under a layout whose line was never listed, buttons you set by
+  hand in the app send other keycodes, and the line may not be listed though the layout is now wrong. It's listed again
+  when its text changes.
+- **It names every slot** the encoder can write here, not only the ones that differ, so its text says the whole layout you want.
+- **On a model with no controller facts** reap can't tell what the app starts with, so the line is listed. It names positions,
+  which need no facts.
+- **`apps.<app>.raw` can't set one of its buttons,** nor any key of a binds file only the app writes
+  ([settings.md](settings.md#an-apps-own-keys)), so one line says it all.
+- **A slot the encoder can't write here** is left out, with the same note as for a file.
 
 A wrong full binding can leave an app with no input at all (Dolphin, for example, ties its binds to a
 device name), so `plan` lists every bind before `apply` writes it.
@@ -1116,8 +1185,8 @@ per-system files](#retroarchs-per-core-and-per-system-files)), and `none` there 
 
 ## Encoders and formats
 
-- **Format handlers** read a file, change named keys, and write it back. Six are built, for the files
-  the shipped mappings write:
+- **Format handlers** read a file, change named keys, and write it back. Seven are built, for the files the shipped mappings
+  write and the settings copies reap reads:
   - `retroarch_cfg`, RetroArch's cfg, its overrides included;
   - `ini`, PPSSPP's `ppsspp.ini` and `controls.ini`, Dolphin's `Dolphin.ini`, `GFX.ini` and `GCPadNew.ini`, and Flycast's
     `emu.cfg`, and the format of Eden's and Azahar's files;
@@ -1139,11 +1208,15 @@ per-system files](#retroarchs-per-core-and-per-system-files)), and `none` there 
     reads another way than reap does, such as a chord in `[digital]` or a comment after a section's name;
   - `shader_preset`, RetroArch's preset: `#reference` lines and `key = "value"` lines, read by the rules of RetroArch's
     own parser ([scanning.md](scanning.md#the-shader-pack)). It only reads: a preset is written whole
-    ([RetroArch's shader presets](#retroarchs-shader-presets)), so changing one key is refused.
+    ([RetroArch's shader presets](#retroarchs-shader-presets)), so changing one key is refused;
+  - `json`, a settings copy ([Reading a setting back](#reading-a-setting-back)): an object, read by nested names. A value reads
+    as text: `true` or `false`, a whole number without a point (`2.0` is `2`), and any other to six places at most. An
+    object, a list or `null` is no one value. A file that isn't JSON, is nested too deeply to read, or whose top level isn't
+    an object, is refused. It only reads, so changing a key is refused.
 
   Each of the first five keeps every other line, line ending and byte as it was; a repeated key reads as its last occurrence
   and is written at every occurrence. The other formats wait for the apps that need them: `xml` (Cemu),
-  `yaml` (Vita3K, aPS3e and ARMSX3), `toml` (Xendroid) and `json`. `preferences` is never written: adb can't
+  `yaml` (Vita3K, aPS3e and ARMSX3) and `toml` (Xendroid). `preferences` is never written: adb can't
   reach private storage.
 - **Encoders** turn a value into the form one app writes. For example, a button can be written as the
   keycode the model sends, or as an app's own bind expression. Each mapping line names its encoder.
@@ -1170,9 +1243,11 @@ per-system files](#retroarchs-per-core-and-per-system-files)), and `none` there 
   so a new value, a new modifier for a chord, or a new place or name for it, in the mapping or the stored scan, lists it once more. Going back from `none` to the
   folder there was before doesn't: its text is still on record. One that reap can see isn't done is listed on every run,
   recorded or not: a folder to pick that the app doesn't hold, where the pick is kept in the grant table or in a key reap can
-  read, and an app's own folder still without the BIOS a system needs ([System files](#system-files)). An app reinstalled
+  read, a setting of yours a settings copy shows undone ([Reading a setting back](#reading-a-setting-back)), and an app's own
+  folder still without the BIOS a system needs ([System files](#system-files)). One a settings copy shows done isn't listed,
+  and its record stays. An app reinstalled
   since (another `firstInstallTime`) lost its settings, so its records are dropped and everything is listed again, but a by-hand value it starts with
-  ([The other routes](#the-other-routes)). An
+  ([The other routes](#the-other-routes)) or one a settings copy shows it has. An
   instruction that failed, because its folder couldn't be made or the device was lost, isn't recorded, so it's listed again.
 - **`places` in `state.json`,** by app key and place, for each place of a purpose you set a folder for
   (and the data place, when you set `data_folder`), and each system-files place, that reap found by its marker, a grant or a
@@ -1195,7 +1270,8 @@ recorded.
 
 - **A setting that fails** stops only that setting. The app's other settings, and the other apps,
   carry on.
-- **A file that can't be found, read, parsed or written** fails that file's settings.
+- **A file that can't be found, read, parsed or written** fails that file's settings. A settings copy that can't be is a note
+  at most ([Reading a setting back](#reading-a-setting-back)).
 - **A command the device refuses** (it exits non-zero while the device still answers) fails what it was
   for: a file, a folder's move, the copying of a system's files, the controller mode, or, while `apply` works an app out
   again, that app. The rest carry on. After a failed command reap sends `true`; when that fails too, adb has lost the

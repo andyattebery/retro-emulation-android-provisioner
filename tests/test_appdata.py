@@ -13,6 +13,7 @@ from reap.appdata import (
     Apps,
     BiosFile,
     Build,
+    Carried,
     Chords,
     Command,
     CoreOption,
@@ -42,6 +43,7 @@ from reap.appdata import (
     System,
     SystemFeed,
     SystemFiles,
+    Written,
     check_mapping,
     check_raw_value,
     controller_from,
@@ -70,6 +72,7 @@ from reap.appdata import (
     stored_rate,
     system_item,
     text,
+    written_copies,
 )
 from reap.config.builtin import load_builtin
 from reap.errors import ConfigError
@@ -493,6 +496,79 @@ def test_a_bios_folder_may_say_what_it_holds():
     assert '"holds": [{"name": "bios7.bin", "sizes": [16384]}, {"name": "firmware.bin", "sizes": [131072, 262144, 524288]}, {"name": "nand.bin"}]' in text
 
 
+SETTINGS_XML = "app.xml"
+CARRIED = Carried(SETTINGS_XML, ("global",), ("config.global",))
+
+
+def settings_copy(carries=(CARRIED,), written=Written("always"), **fields):
+    fields = {"format": "json", "keys_from": "carried", "at": (Alternative("app_external", "copy.json"),), **fields}
+    return Place("file", carries=carries, written=written, **fields)
+
+
+def with_copies(**copies):
+    """The facts of an app that keeps its keys in private storage, with the settings copies given."""
+    places = {SETTINGS_XML: Place("file", format="preferences", keys_from="own", at=(Alternative("private", SETTINGS_XML),)), **copies}
+    keys = (Key(SETTINGS_XML, ("config.global", "aspect"), "int", "1"), Key(SETTINGS_XML, ("pad",), "int"))
+    return Facts(FACTS.build, "1", places, None, keys)
+
+
+def test_a_settings_copy_says_what_it_carries_and_when_it_is_written(tmp_path):
+    switched = Written("key", (Condition(SETTINGS_XML, ("pad",), "1"),))
+    whole = settings_copy((Carried(SETTINGS_XML, ("all",)),), switched, at=(Alternative("app_external", "whole.json"),))
+    unwritten = settings_copy(written=None, at=(Alternative("app_external", "read.json"),))
+    stored = StoredScan("app", SOURCE, with_copies(copy=settings_copy(), read=unwritten, whole=whole))
+    text = dump_stored(stored)
+    assert '"moved_by": [], "carries": [{"file": "app.xml", "from": ["config.global"], "under": ["global"]}], "written": {"when": "always"}}' in text
+    assert '"carries": [{"file": "app.xml", "under": ["all"]}], "written": {"when": "key", "if": [{"file": "app.xml", "key": ["pad"], "is": "1"}]}}' in text
+    assert "written" not in place_json(unwritten) and not {"carries", "written"} & set(place_json(PLACES[CFG]))
+    (tmp_path / "app.scan.json").write_text(text, encoding="utf-8")
+    assert load_stored(tmp_path, "app") == stored
+
+
+def test_a_settings_copys_shape_is_checked():
+    carries = "a copy's keys_from is carried, and only a copy says what it carries"
+    with pytest.raises(ValueError, match=carries):
+        settings_copy(carries=(), written=None)
+    with pytest.raises(ValueError, match=carries):
+        settings_copy(keys_from="own")
+    for fields in ({"takes": "all"}, {"scope": "game", "layering": "first", "at": (Alternative("data", "{game_id}.json"),)}):
+        with pytest.raises(ValueError, match="a copy is a file with a format, and takes no scope or takes"):
+            settings_copy(**fields)
+    with pytest.raises(ValueError, match="only a copy says when it is written"):
+        settings_copy(carries=(), keys_from="own")
+    for when, conditions in (("key", ()), ("always", (Condition(SETTINGS_XML, ("pad",), "1"),))):
+        with pytest.raises(ValueError, match="written when: key needs its if conditions, and always takes none"):
+            Written(when, conditions)
+    with pytest.raises(ValueError, match="when must be one of always, key"):
+        Written("sometimes")
+    for under, from_, name in ((("",), (), "under"), (("global",), (1,), "from")):
+        with pytest.raises(ValueError, match=f"{name} is a key path"):
+            Carried(SETTINGS_XML, under, from_)
+
+
+def test_a_settings_copy_carries_keys_the_app_has():
+    for file in ("nowhere.xml", "copy"):  # no place, and a file that lists no keys of its own
+        with pytest.raises(ValueError, match=f"place copy: carries {file}, which isn't a file place with its own keys"):
+            with_copies(copy=settings_copy((Carried(file, ("global",)),)))
+    with pytest.raises(ValueError, match="place copy: carries app.xml's keys under config.game, which has none"):
+        with_copies(copy=settings_copy((Carried(SETTINGS_XML, ("game",), ("config.game",)),)))
+    with pytest.raises(ValueError, match="place copy: written names nowhere.xml, which isn't a file place"):
+        with_copies(copy=settings_copy(written=Written("key", (Condition("nowhere.xml", ("pad",), "1"),))))
+    facts = with_copies(copy=settings_copy())
+    with pytest.raises(ValueError, match="takes copy's keys from carried"):
+        Facts(facts.build, "1", facts.places, None, (*facts.keys, Key("copy", ("global", "aspect"), "int")))
+
+
+def test_written_copies_finds_a_key_in_each_copy_the_app_writes():
+    aspect = (SETTINGS_XML, ("config.global", "aspect"))
+    whole = settings_copy((Carried(SETTINGS_XML, ("all",)),), at=(Alternative("app_external", "whole.json"),))
+    facts = with_copies(copy=settings_copy(), whole=whole)
+    assert written_copies(facts, *aspect) == [("copy", ("global", "aspect")), ("whole", ("all", "config.global", "aspect"))]
+    assert written_copies(facts, SETTINGS_XML, ("pad",)) == [("whole", ("all", "pad"))]  # outside the first one's from
+    assert written_copies(facts, "other.xml", ("config.global", "aspect")) == []
+    assert written_copies(with_copies(copy=settings_copy(written=None)), *aspect) == []  # one the app only reads
+
+
 def test_cross_references_are_checked():
     file = {CFG: PLACES[CFG]}
     with pytest.raises(ValueError, match="key nowhere.cfg video_smooth: nowhere.cfg isn't a file place"):
@@ -762,6 +838,12 @@ def test_a_mapping_carries_first_run_chords_binds_and_refusals(tmp_path):
      "binds: device: written_as is text holding {name} once and no other placeholder, not 'Android/1'"),
     ("binds: {file: retroarch.cfg, encoder: keycode, slots: {l2: [a]}, device: {key: [d], encoder: device_name, written_as: 'Android/{n}/{name}'}}\n",
      "binds: device: written_as is text holding {name} once and no other placeholder, not 'Android/{n}/{name}'"),
+    ("binds: {route: by_hand, file: retroarch.cfg, encoder: keycode, slots: {l2: [a]}}\n", "binds: by-hand binds need where: where in the app they are set"),
+    ("binds: {route: by_hand, where: '', file: retroarch.cfg, encoder: keycode, slots: {l2: [a]}}\n", "binds: where is non-empty text, not ''"),
+    ("binds: {route: by_hand, where: w, file: retroarch.cfg, encoder: keycode, slots: {l2: [a]}, device: {key: [d], encoder: device_name}}\n",
+     "binds: by-hand binds take no device key"),
+    ("binds: {where: w, file: retroarch.cfg, encoder: keycode, slots: {l2: [a]}}\n", "binds: only by-hand binds take where"),
+    ("binds: {route: import, file: retroarch.cfg, encoder: keycode, slots: {l2: [a]}}\n", "binds: route must be one of file, by_hand, not 'import'"),
     ("data_folder: {refuse: [{named: PSP}]}\n", "data_folder: each refusal has named and why"),
     ("system_files: {bios: {ask: in setup}}\n", "system_files: bios: takes systems or cores, and one of them"),
     ("system_files: {bios: {systems: {s: {needs: [[{name: a}]]}}}}\n", "system_files: bios.systems.s: needs and source go together"),
@@ -895,6 +977,56 @@ def test_every_shipped_system_files_block_names_systems_and_cores_reap_has():
             assert set(files.cores) <= set(defaults["cores"]), path.stem
             for systems in (files.systems, *files.cores.values()):
                 assert set(systems) <= set(defaults["systems"]), path.stem
+
+
+def test_by_hand_binds_send_you_to_their_keys_so_each_has_a_label(tmp_path):
+    slots = "file: retroarch.cfg, encoder: keycode, slots: {south: [input_a], l2: [[pad, l], [pad, l2]]}"
+    by_hand = write(tmp_path, f"binds: {{route: by_hand, where: Settings > Pad, {slots}}}\n")
+    names = (("input_a",), ("pad", "l"), ("pad", "l2"))
+    assert (by_hand.binds.route, by_hand.binds.where) == ("by_hand", "Settings > Pad")
+    assert by_hand.shows() == by_hand.uses() == {("retroarch.cfg", key) for key in names}
+
+    def stored(*unnamed, base="private"):
+        places = {CFG: Place("file", format="preferences", keys_from="own", at=(Alternative(base, CFG),))}
+        keys = tuple(Key(CFG, key, "button", label=None if key in unnamed else "/".join(key).upper()) for key in names)
+        return StoredScan("retroarch", Source("r", "v1", "abc"), Facts(FACTS.build, "1", places, None, keys))
+
+    check_mapping(by_hand, stored(), SETTINGS)
+    with pytest.raises(ConfigError) as info:
+        check_mapping(by_hand, stored(("pad", "l2")), SETTINGS)
+    assert str(info.value) == "retroarch.yaml:\n  binds.l2: pad/l2 has no label in the stored scan to send you to"
+    written = write(tmp_path, f"binds: {{{slots}}}\n")
+    assert written.binds.route == "file" and written.shows() == set() and written.uses() == by_hand.uses()
+    check_mapping(written, stored(*names, base="app_external"), SETTINGS)  # reap writes these, so they need no name
+
+
+def test_binds_go_by_hand_exactly_where_the_file_is_the_apps_own_and_its_layout_has_one_line(tmp_path):
+    slots = "file: retroarch.cfg, encoder: keycode, slots: {south: [a]}"
+    by_hand, written = write(tmp_path, f"binds: {{route: by_hand, where: Pad, {slots}}}\n"), write(tmp_path, f"binds: {{{slots}}}\n")
+
+    def problem(mapping, *bases):
+        """What check_mapping says of it, with the file at each of these bases."""
+        place = Place("file", format="ini", keys_from="own", at=tuple(Alternative(base, CFG, when) for base, when in zip(bases, ("always", "fallback"))))
+        facts = Facts(FACTS.build, "1", {CFG: place, "data": Place("folder", purpose="data", at=(Alternative("app_external"),))}, None,
+                      (Key(CFG, ("a",), "button", label="A"),))
+        try:
+            check_mapping(mapping, StoredScan("retroarch", Source("r", "v1", "abc"), facts), SETTINGS)
+        except ConfigError as exc:
+            return str(exc).removeprefix("retroarch.yaml:\n  ")
+
+    assert problem(by_hand, "private") is None and problem(written, "data") is None
+    assert problem(by_hand, "data") == "binds: retroarch.cfg isn't in the app's own storage alone, so reap writes it: leave route and where out"
+    assert problem(written, "private") == "binds: retroarch.cfg is in the app's own storage, where reap can't write, so they need route: by_hand"
+    assert problem(by_hand, "private", "data") is not None and problem(written, "private", "data") is None  # it can be reached
+    layout = "settings:\n  controls.layout: {route: by_hand, where: Pad}\n"
+    twice = write(tmp_path, f"binds: {{route: by_hand, where: Pad, {slots}}}\n{layout}")
+    assert problem(twice, "private") == "binds: settings.controls.layout is by hand too, and an app's layout is one line"
+
+
+def test_a_mapping_shows_the_keys_of_its_by_hand_routes_and_of_its_by_hand_binds(tmp_path):
+    both = write(tmp_path, "binds: {route: by_hand, where: Pad, file: retroarch.cfg, encoder: keycode, slots: {south: [a]}}\n"
+                           "settings:\n  display.filter: {route: by_hand, where: Video, file: retroarch.cfg, key: smooth, values: {nearest: n}}\n")
+    assert both.shows() == both.uses() == {("retroarch.cfg", ("a",)), ("retroarch.cfg", ("smooth",))}
 
 
 def test_a_mapping_holds_only_its_blocks(tmp_path):

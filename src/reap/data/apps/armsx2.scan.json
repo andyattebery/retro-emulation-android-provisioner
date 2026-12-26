@@ -6,6 +6,7 @@
   "version": "3.0.6",
   "places": {
     "ARMSX2.xml": {"kind": "file", "format": "preferences", "keys_from": "own", "at": [{"base": "private", "path": "shared_prefs/ARMSX2.xml", "when": "always"}], "moved_by": []},
+    "armsx2-settings.json": {"kind": "file", "format": "json", "keys_from": "carried", "at": [{"base": "data", "path": "armsx2-settings.json", "when": "always"}], "moved_by": [], "carries": [{"file": "ARMSX2.xml", "from": ["config.global"], "under": ["global"]}], "written": {"when": "always"}},
     "bios": {"kind": "folder", "purpose": "bios", "at": [{"base": "app_external", "path": "bios", "when": "always"}], "moved_by": []},
     "data": {"kind": "folder", "purpose": "data", "at": [{"base": "app_external", "when": "always"}], "moved_by": [{"by": "picker", "kept": "grant"}], "marker": "PCSX2-Android.ini"},
     "roms": {"kind": "folder", "purpose": "roms", "at": [{"base": "none", "when": "always"}], "moved_by": [{"by": "picker", "kept": "grant"}]},

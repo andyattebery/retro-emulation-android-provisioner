@@ -13,7 +13,10 @@ from contextlib import suppress
 from dataclasses import dataclass, replace
 
 from reap.access import MANAGE_OP, Access, op_allowed, predict, read
-from reap.appdata import Apps, Arrangement, Controller, Facts, Mapping, Setting, StoredScan, controller_from, find_key, text
+from reap.appdata import (
+    Apps, Arrangement, Controller, Facts, Key, Mapping, Setting, StoredScan, controller_from, find_key, raw_text, same_value, text,
+    written_copies,
+)
 from reap.config.settings import effective
 from reap.device.adb import DeviceLike, MissingFile
 from reap.device.facts import PackageInfo, package_info, uri_grants
@@ -255,6 +258,57 @@ def _lines(work: AppWork, moving: bool) -> list[str]:
     return lines
 
 
+def _copy_shows(reads: Reads, facts: Facts, file: str, key: tuple[str, ...]) -> str | None:
+    """What a settings copy shows for one of the app's keys, as the app holds it; None with no copy there, with something at
+    the key that is no one value, or with anything but an object above it. A key that its object in the copy lacks, or whose
+    object the one above lacks, reads as its stored default. A copy the app writes only under conditions isn't read: nothing
+    here judges them."""
+    stored = find_key(facts, file, key)
+    for copy, path in written_copies(facts, file, key):
+        if facts.places[copy].written.when != "always":
+            continue
+        doc = reads.copy(copy)
+        if doc is None:
+            continue
+        value = doc.get(path)
+        if value is None:
+            return stored.default if stored is not None and doc.lacks(path) else None
+        if stored is not None and stored.type == "bool" and value in ("true", "false"):
+            return raw_text(facts, stored, value == "true")  # in the key's own words
+        return value
+    return None
+
+
+def _in_words(facts: Facts, key: Key, value: str) -> str:
+    """A key's value as the app shows it, by its stored scan, as an instruction for it says the wanted one."""
+    if key.secret:
+        return "(secret)"
+    if key.type == "bool":
+        for state, word in ((True, "on"), (False, "off")):
+            if value == raw_text(facts, key, state):
+                return word
+    return dict(key.values or ()).get(value) or value or "(empty)"
+
+
+def _read_back(
+    reads: Reads, facts: Facts, wanted: list[KeyChange | Instruction | Note]
+) -> list[KeyChange | Instruction | Note]:
+    """`wanted`, each instruction that names a key judged by a settings copy of it the app keeps where adb can read
+    (docs/topics/writing.md#reading-a-setting-back): one the copy shows done is dropped; one it shows undone, for a value
+    of yours, is listed on every run until it is, with the value the app has. A built-in value the app doesn't hold is
+    left as it was, since you may have set the other in the app on purpose. So is a key with no copy there."""
+    got: list[KeyChange | Instruction | Note] = []
+    for item in wanted:
+        if isinstance(item, Instruction) and item.ref is not None and item.value is not None:
+            key, shown = find_key(facts, *item.ref), _copy_shows(reads, facts, *item.ref)
+            if shown is not None and same_value(key, shown, item.value):
+                continue
+            if shown is not None and item.yours:
+                item = replace(item, repeats=True, has=_in_words(facts, key, shown), is_default=False)
+        got.append(item)
+    return got
+
+
 class SettingsStep:
     name = "settings"
 
@@ -384,6 +438,11 @@ class SettingsStep:
             work.later = f"{key}: {LATER}" in work.notes
             wanted += scoped
             self._files(run, reads, work, wanted, fresh=app_plan.outcome == "install" or info is None, pending=pending)
+            wanted = _read_back(reads, stored.facts, wanted)
+            work.notes += [
+                f"{why}; it is {key}'s own copy of its settings, so what is by hand is listed as if it weren't there"
+                for why in reads.unread.values()
+            ]
             if looks is not None:
                 looks.close(work)
             keyed = _key_folders(work.files)  # a key's files move only when the key is written

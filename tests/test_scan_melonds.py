@@ -5,6 +5,7 @@ from reap.errors import ScanError
 from reap.scan.apps import SCANNERS, melonds, melondsfamily
 from reap.scan.tree import DictTree
 from tests.melonds_tree import (
+    BIND_KEYS,
     CODE_KEYS,
     FILES,
     FRAGMENTS,
@@ -207,12 +208,12 @@ def test_every_call_on_a_line_is_read():
     scan = melonds.scan(tree(files))
     assert key(scan, "rom_sorting_mode") == Key(PREFS, ("rom_sorting_mode",), "string", "alphabetically")  # its own default, not the line's tail
     assert key(scan, "old_sorting_mode") == Key(PREFS, ("old_sorting_mode",), "string", "by_name")
-    assert scan.where[key_item(PREFS, ("old_sorting_mode",))] == f"{melonds.REPOSITORY}:66"
+    assert scan.where[key_item(PREFS, ("old_sorting_mode",))] == f"{melonds.REPOSITORY}:82"
 
 
 def test_a_float_call_is_a_scanner_problem():
     files = edit(melonds.REPOSITORY, 'preferences.getString("input_layout_id", null)', 'preferences.getFloat("speed_factor", 1.0f)')
-    with pytest.raises(ScanError, match=r'SharedPreferencesSettingsRepository\.kt:115: getFloat names "speed_factor", a Float key, which this scanner doesn\'t type'):
+    with pytest.raises(ScanError, match=r'SharedPreferencesSettingsRepository\.kt:131: getFloat names "speed_factor", a Float key, which this scanner doesn\'t type'):
         melonds.scan(tree(files))
 
 
@@ -263,7 +264,7 @@ def test_saves_beside_scanned_roms_with_the_fallback_and_the_switch_then_pick_mo
         at=(Alternative("beside_rom", when="in_roms"), Alternative("app_external", "saves")),
         moved_by=(Mover("picker", kept="grant", needs=(Condition(PREFS, ("use_rom_dir",), "false"),)),),
     )
-    assert scan.where[place_item("saves")] == f"{melonds.REPOSITORY}:88"
+    assert scan.where[place_item("saves")] == f"{melonds.REPOSITORY}:104"
 
 
 def test_a_changed_saves_rule_is_a_scanner_problem():
@@ -280,7 +281,7 @@ def test_a_changed_saves_rule_is_a_scanner_problem():
 
 def test_a_saves_rom_branch_that_no_longer_returns_the_roms_folder_is_a_scanner_problem():
     files = edit(melonds.REPOSITORY, "                getRomParentDirectory(rom)\n", "                getRomSearchRoot(rom)\n")
-    with pytest.raises(ScanError, match=r"SharedPreferencesSettingsRepository\.kt:89: the saves rule's ROM branch no longer returns getRomParentDirectory\(rom\)"):
+    with pytest.raises(ScanError, match=r"SharedPreferencesSettingsRepository\.kt:105: the saves rule's ROM branch no longer returns getRomParentDirectory\(rom\)"):
         melonds.scan(tree(files))
     files = edit(melonds.REPOSITORY, "uriHandler.getUriTreeDocument(rom.parentTreeUri)?.uri", "uriHandler.getUriTreeDocument(romSearchRoot(rom))?.uri")
     with pytest.raises(ScanError, match="the saves rule no longer has 'uriHandler.getUriTreeDocument"):
@@ -296,7 +297,7 @@ def test_a_saves_pick_that_no_longer_persists_its_grant_is_a_scanner_problem():
 def test_states_follow_saves_and_move_by_a_preference():
     scan = melonds.scan(tree())
     assert scan.facts.places["states"] == Place("folder", purpose="states", at=(Alternative("saves"),), moved_by=(Mover("preference", name="save_state_location"),))
-    assert scan.where[place_item("states")] == f"{melonds.REPOSITORY}:99"
+    assert scan.where[place_item("states")] == f"{melonds.REPOSITORY}:115"
 
 
 def test_a_states_default_that_disagrees_with_the_screen_is_a_scanner_problem():
@@ -341,6 +342,98 @@ def test_a_bios_picker_without_a_console_is_a_scanner_problem():
 def test_a_picked_folder_with_a_default_is_a_scanner_problem():
     files = edit(melonds.REPOSITORY, 'preferences.getStringSet("bios_dir", null)', 'preferences.getStringSet("bios_dir", setOf(defaultBiosDirectory()))')
     with pytest.raises(ScanError, match=r"SharedPreferencesSettingsRepository\.kt: the DS BIOS folder's getter no longer has"):
+        melonds.scan(tree(files))
+
+
+BINDS = melondsfamily.BINDS
+
+
+def test_the_binds_file_is_a_private_place_with_a_key_for_each_input():
+    scan = melonds.scan(tree())
+    assert scan.facts.places[BINDS] == Place("file", format="melonds_binds", keys_from="own", at=(Alternative("private", f"files/{BINDS}"),))
+    assert names(scan, BINDS) == BIND_KEYS
+    assert {k for k in scan.facts.keys if k.file == BINDS} == {
+        Key(BINDS, ("A",), "binding", "97", label="A"),
+        Key(BINDS, ("B",), "binding", "96", label="B"),
+        Key(BINDS, ("X",), "binding", "100", label="X"),
+        Key(BINDS, ("Y",), "binding", "99", label="Y"),
+        Key(BINDS, ("LEFT",), "binding", "15-,0-", label="Left"),
+        Key(BINDS, ("RIGHT",), "binding", "15+,0+", label="Right"),
+        Key(BINDS, ("UP",), "binding", "16-,1-", label="Up"),
+        Key(BINDS, ("DOWN",), "binding", "16+,1+", label="Down"),
+        Key(BINDS, ("L",), "binding", "102", label="L"),
+        Key(BINDS, ("R",), "binding", "103", label="R"),
+        Key(BINDS, ("START",), "binding", "108", label="Start"),
+        Key(BINDS, ("SELECT",), "binding", "109", label="Select"),
+        Key(BINDS, ("PAUSE",), "binding", "110", label="Pause"),
+        Key(BINDS, ("HINGE",), "binding", "none", label="Toggle Lid"),
+        Key(BINDS, ("FAST_FORWARD",), "binding", "none", label="Fast Forward (Toggle)"),
+        Key(BINDS, ("MICROPHONE",), "binding", "none", label="Toggle Microphone"),
+        Key(BINDS, ("RESET",), "binding", "none", label="Reset"),  # its text is another's name, @string/reset
+        Key(BINDS, ("SWAP_SCREENS",), "binding", "none", label="Swap Screens"),
+        Key(BINDS, ("QUICK_SAVE",), "binding", "none", label="Quick Save"),
+        Key(BINDS, ("QUICK_LOAD",), "binding", "none", label="Quick Load"),
+        Key(BINDS, ("REWIND",), "binding", "none", label="Rewind"),
+    }
+    assert scan.where[place_item(BINDS)] == f"{melonds.REPOSITORY}:10"
+    assert scan.where[key_item(BINDS, ("B",))] == f"{melondsfamily.DEFAULT_BINDS}:14, {melondsfamily.INPUT_SCREEN}:14"  # the default, then the label
+    assert scan.where[key_item(BINDS, ("REWIND",))] == f"{melondsfamily.CONTROLLER_CONFIGURATION}:26, {melondsfamily.INPUT_SCREEN}:33"  # no default bind
+
+
+FILES_DIR = "File(context.filesDir, CONTROLLER_CONFIG_FILE)"
+A_BIND = "InputConfig(Input.A, InputConfig.Assignment.Key(null, KeyEvent.KEYCODE_BUTTON_B)),"
+
+
+@pytest.mark.parametrize("path, old, new, problem", [
+    # where the file is, and what the app has without it
+    (melonds.REPOSITORY, '"controller_config.json"', '"binds.json"', ": the binds file's name no longer has the line "),
+    (melonds.REPOSITORY, FILES_DIR, "File(context.getExternalFilesDir(null), CONTROLLER_CONFIG_FILE)", ":16: the binds are read another way than this scanner knows: "),
+    (melonds.REPOSITORY, "controllerConfigurationFactory.buildDefaultControllerConfiguration()", "shippedConfiguration(context)", ":22: the binds are read another way than this scanner knows: "),
+    (melonds.REPOSITORY, "MutableStateFlow(initialConfiguration)", "MutableStateFlow(initialConfiguration.adapted())", ":25: the binds are read another way than this scanner knows: "),
+    (melonds.REPOSITORY, "private val controllerConfiguration by lazy {", "private val controllerConfiguration by lazy(lock) {", ": how the binds are read no longer has the line "),
+    (melondsfamily.INPUT_CONFIG_DTO, '@SerialName("input") val input: Input,', '@SerialName("input") val input: InputDto,', ": an input's name in the binds file no longer has the line "),
+    (melondsfamily.MELON_MODULE, "DefaultControllerConfigurationFactory()", "DeviceControllerConfigurationFactory()", ": the class with the default binds no longer has the line "),
+    (melondsfamily.CONTROLLER_CONFIGURATION, "?: InputConfig(input)", "?: fallback(input)", ": an input the default binds leave out no longer has the line "),
+    (melondsfamily.CONTROLLER_CONFIGURATION, "configurableInput.map { input ->", "allInputs.map { input ->", ": the inputs a map has no longer has the line "),
+    (melondsfamily.INPUT_CONFIG, "val assignment: Assignment = Assignment.None,", "val assignment: Assignment = Assignment.Key(null, 0),", ": an input with no bind no longer has the line "),
+    (melondsfamily.INPUT_CONFIG, "val altAssignment: Assignment = Assignment.None,", "val altAssignment: Assignment = assignment,", ": an input with no second bind no longer has the line "),
+    (melondsfamily.INPUT_SCREEN, "getInputName(config.input)", "nameOf(config.input)", ": the inputs' names on the screen no longer has the line "),
+    # the inputs
+    (melondsfamily.CONTROLLER_CONFIGURATION, "configurableInput = listOf(", "configurableInput = inputs(", ": configurableInput isn't one list of inputs this scanner reads"),
+    (melondsfamily.CONTROLLER_CONFIGURATION, "            Input.B,\n", "            Input.B,\n            *extra,\n", ":8: configurableInput has an entry this scanner doesn't read: *extra"),
+    (melondsfamily.CONTROLLER_CONFIGURATION, "            Input.B,\n", "            Input.B,\n            Input.B,\n", ":8: configurableInput has B twice"),
+    # the default binds
+    (melondsfamily.DEFAULT_BINDS, "return ControllerConfiguration(inputList)", "return ControllerConfiguration(inputList.reversed())", ": buildDefaultControllerConfiguration isn't one list of binds this scanner reads"),
+    (melondsfamily.DEFAULT_BINDS, "        val inputList", "        if (isThor()) return thor()\n        val inputList", ": buildDefaultControllerConfiguration isn't one list of binds this scanner reads"),
+    (melondsfamily.DEFAULT_BINDS, "val inputList = listOf(", "val inputList = binds(", ": buildDefaultControllerConfiguration isn't one list of binds this scanner reads"),
+    (melondsfamily.DEFAULT_BINDS, A_BIND, A_BIND + "\n            " + A_BIND, ":14: the default binds have A twice"),
+    (melondsfamily.DEFAULT_BINDS, A_BIND, "keyBind(Input.A),", ":13: the default binds have an entry this scanner doesn't read: keyBind(Input.A)"),
+    (melondsfamily.DEFAULT_BINDS, A_BIND, "InputConfig(Input.A),", ":13: the default binds have an entry this scanner doesn't read: InputConfig(Input.A)"),
+    (melondsfamily.DEFAULT_BINDS, "Key(null, KeyEvent.KEYCODE_BUTTON_B)", "Key(1, KeyEvent.KEYCODE_BUTTON_B)", ":13: A's default is a bind this scanner doesn't read: InputConfig.Assignment.Key(1, KeyEvent.KEYCODE_BUTTON_B)"),
+    (melondsfamily.DEFAULT_BINDS, "KEYCODE_BUTTON_B", "KEYCODE_ASSIST", ":13: A's default is ASSIST, whose number this scanner doesn't know"),
+    (melondsfamily.DEFAULT_BINDS, "AXIS_X, InputConfig.Assignment.Axis.Direction.NEGATIVE", "AXIS_TILT, InputConfig.Assignment.Axis.Direction.NEGATIVE", ":17: LEFT's default is TILT, whose number this scanner doesn't know"),
+    # the names
+    (melondsfamily.INPUT_SCREEN, "        Input.B -> R.string.input_b\n", "", ": getInputName has nothing for B"),
+    (melondsfamily.INPUT_SCREEN, "        Input.B -> R.string.input_b\n", "        Input.B -> R.string.input_b\n        Input.B -> R.string.input_a\n", ":15: getInputName has B twice"),
+    (melondsfamily.INPUT_SCREEN, "Input.B -> R.string.input_b", "Input.B -> nameOf(input)", ":14: getInputName has a line this scanner doesn't read: Input.B -> nameOf(input)"),
+    (melondsfamily.INPUT_SCREEN, "return stringResource(resource)", "return stringResource(resource).uppercase()", ": getInputName isn't one list of names this scanner reads"),
+    (melonds.STRINGS, 'name="input_b"', 'name="input_bee"', f": no string input_b, which {melondsfamily.INPUT_SCREEN} refers to"),
+    (melonds.STRINGS, '<string name="reset">Reset<', '<string name="reset">@string/input_reset<', ": input_reset names itself"),
+    (melonds.STRINGS, '<string name="reset">Reset<', '<string name="reset">Reset %1$s<', ":31: reset is a text this scanner doesn't read: Reset %1$s"),
+])
+def test_binds_this_scanner_cant_read_are_a_scanner_problem(path, old, new, problem):
+    with pytest.raises(ScanError) as caught:
+        melonds.scan(tree(edit(path, old, new)))
+    said = str(caught.value)
+    assert said.startswith(path + problem) if problem.endswith(" ") else said == path + problem
+
+
+def test_the_lists_of_inputs_binds_and_names_have_to_agree():
+    files = edit(melondsfamily.CONTROLLER_CONFIGURATION, "            Input.B,\n", "")
+    with pytest.raises(ScanError, match=r"DefaultControllerConfigurationFactory\.kt:14: the default binds have B, which configurableInput doesn't"):
+        melonds.scan(tree(files))
+    files = edit(melondsfamily.CONTROLLER_CONFIGURATION, "            Input.B,\n", "            Input.B,\n            Input.LAYOUT,\n")
+    with pytest.raises(ScanError, match=r"InputSetupScreen\.kt: getInputName has nothing for LAYOUT"):
         melonds.scan(tree(files))
 
 
@@ -399,7 +492,7 @@ def test_where_covers_every_fact():
     scan = melonds.scan(tree())
     expected = {"build", "version", "input"} | {place_item(name) for name in scan.facts.places} | {key_item(k.file, k.key) for k in scan.facts.keys}
     assert set(scan.where) == expected
-    assert len(scan.facts.keys) == 27 and len(scan.facts.places) == 7
+    assert len(scan.facts.keys) == 48 and len(scan.facts.places) == 8
 
 
 def test_the_whole_commit_is_fetched_before_the_first_read():

@@ -20,7 +20,7 @@ data class EmuCoreSettings(
 
 data class DisplaySettings(
     val gsSplitChoice: Int = Settings.THREAD_AUTO,
-    val showOverscan: Boolean = false,
+    val showOverscan: Boolean = false, val hwAccurateAlphaTest: Boolean = false,
 )
 
 data class OutputSettings(
@@ -103,12 +103,58 @@ data class Settings(
         put("displayZoom", output.displayZoom)
         put("enableWideScreenPatches", output.enableWideScreenPatches)
         put("autoProgressiveScan", output.autoProgressiveScan)
+        put("hwAccurateAlphaTest", display.hwAccurateAlphaTest)
         put("shaderChainParams", shaderChainParamsToJson(graphics.shaderChainParams))
     }
 
     companion object {
         const val THREAD_AUTO = 0
         const val RENDERER_VULKAN = "vulkan"
+
+        fun fromJson(json: JSONObject): Settings {
+            val def = Settings()
+            return Settings(
+                emuCore = EmuCoreSettings(
+                    achievements = AchievementsSettings(
+                        enabled = json.optBoolean("achievementsEnabled", def.emuCore.achievements.enabled),
+                    ),
+                ),
+                display = DisplaySettings(
+                    gsSplitChoice = threadChoice(json.optInt("gsSplitChoice", def.display.gsSplitChoice)),
+                    showOverscan = json.optBoolean("showOverscan", def.display.showOverscan),
+                    hwAccurateAlphaTest = json.optBoolean(
+                    "hwAccurateAlphaTest",
+                    json.optBoolean("hwAat", def.display.hwAccurateAlphaTest),
+                ),
+                ),
+                output = OutputSettings(
+                    aspectRatio = json.optInt("aspectRatio", def.output.aspectRatio),
+                    autoProgressiveScan = json.optBoolean("autoProgressiveScan", def.output.autoProgressiveScan),
+                    cropLeft = json.optInt("cropLeft", def.output.cropLeft),
+                    cropTop = json.optInt("cropTop", def.output.cropTop),
+                    cropRight = json.optInt("cropRight", def.output.cropRight),
+                    cropBottom = json.optInt("cropBottom", def.output.cropBottom),
+                    displayZoom = json.optInt("displayZoom", def.output.displayZoom),
+                    customAspectRatio = json.optDouble("customAspectRatio", def.output.customAspectRatio.toDouble()).toFloat(),
+                    deinterlaceMode = json.optInt("deinterlaceMode", def.output.deinterlaceMode),
+                    enableWideScreenPatches = json.optBoolean("enableWideScreenPatches", def.output.enableWideScreenPatches),
+                    framerateNtsc = json.optDouble("framerateNtsc", def.output.framerateNtsc.toDouble()).toFloat(),
+                    renderer = json.optString("renderer", def.output.renderer),
+                    stretchY = json.optInt("stretchY", def.output.stretchY),
+                    upscaleFloat = json.optDouble("upscaleFloat", def.output.upscaleFloat.toDouble()).toFloat(),
+                ),
+                graphics = GraphicsSettings(
+                    displayBilinear = json.optInt("displayBilinear", def.graphics.displayBilinear),
+                    fxaa = json.optBoolean("fxaa", def.graphics.fxaa),
+                    overlayArt = json.optString("overlayArt", def.graphics.overlayArt),
+                    overlayOpacity = json.optInt("overlayOpacity", def.graphics.overlayOpacity),
+                    shaderChainEnabled = json.optBoolean("shaderChainEnabled", def.graphics.shaderChainEnabled),
+                ),
+                network = NetworkSettings(
+                    localLinkRoomCode = json.optString("localLinkRoomCode", def.network.localLinkRoomCode),
+                ),
+            )
+        }
     }
 }
 """
@@ -116,9 +162,59 @@ STORE_KT = """package com.armsx2.config
 
 object ConfigStore {
     private const val KEY_GLOBAL = "config.global"
+    /** The copy in the data folder ([BACKUP_FILENAME]). */
+    internal const val BACKUP_FILENAME = "armsx2-settings.json"
 
     fun saveGlobal(s: Settings) {
+        if (!canEdit(KEY_GLOBAL, SettingsScope.Global)) return
         MainActivityRuntime.prefs.edit { putString(KEY_GLOBAL, s.toGlobalJson().toString()) }
+        written()
+    }
+
+    fun clearOverrides(serial: String) {
+        prefs.edit { remove(keyForGame(serial)) }
+        written()
+    }
+
+    private fun backupFile(): File? {
+        val root = MainActivityRuntime.currentInitDataRoot()?.takeIf { it.isNotBlank() } ?: return null
+        return File(root, BACKUP_FILENAME)
+    }
+
+    internal fun mirrorSnapshot(values: Map<String, *>): JSONObject {
+        val root = JSONObject()
+        val games = JSONObject()
+        for ((key, raw) in values) {
+            if (key == KEY_GLOBAL) root.put("global", forEdit(raw as String, SettingsScope.Global))
+            if (key.startsWith("config.game.")) {
+                val game = forEdit(raw as String, SettingsScope.Game)
+                if (game != null && game.length() > 0) games.put(key.removePrefix("config.game."), game)
+            }
+        }
+        if (games.length() > 0) root.put("games", games)
+        return root
+    }
+
+    internal fun replaceMirror(file: File, write: (java.io.FileOutputStream) -> Unit) {
+        file.outputStream().use(write)
+    }
+
+    @Synchronized
+    private fun written() {
+        writes.intValue++
+        writeBackupMirror()
+    }
+
+    /** Write the in-folder settings mirror. Silently no-ops until the data root is known. */
+    @Synchronized
+    private fun writeBackupMirror() {
+        val file = backupFile() ?: return
+        if (!MainActivityRuntime.prefs.getBoolean(KEY_FOLDER_RECONCILE, false)) return
+        runCatching {
+            val root = mirrorSnapshot(MainActivityRuntime.prefs.all)
+            file.parentFile?.mkdirs()
+            replaceMirror(file) { it.write(root.toString().toByteArray()) }
+        }.onFailure { println("Settings backup failed: $it") }
     }
 }
 """

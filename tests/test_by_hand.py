@@ -6,7 +6,9 @@ from reap.appdata.mapping import ByHand, Mapping
 from reap.pipeline import DevicePlan, render_by_hand
 from tests.test_plan_apply_commands import device, run, web, workspace
 from tests.test_settings_flycast import on
-from tests.test_settings_step import ROMS, STORAGE, enabled, fresh_ppsspp, melonds_bench, ppsspp_bench, rom_bench
+from tests.test_settings_step import (
+    ASPECT as MODE, ROMS, STORAGE, copy_bench, enabled, fresh_ppsspp, melonds_bench, ppsspp_bench, rom_bench,
+)
 
 ASPECT = "display.aspect = original, in its settings"
 
@@ -102,3 +104,12 @@ def test_a_device_whose_planning_stopped_isnt_said_to_have_nothing_for_you(tmp_p
     state.write_text("{")
     code, text = run(tmp_path, ["by-hand"], device(), web())
     assert code == 1 and "planning stopped, so this isn't everything" in text and "nothing for you to do" not in text
+
+
+def test_a_setting_a_settings_copy_shows_undone_is_to_do_with_what_the_app_has(tmp_path):
+    b = copy_bench(tmp_path, copy={"global": {"aspectRatio": 1}})
+    for _run in range(2):  # told or not, reap can see it isn't done
+        plan = b.step.plan(b.run, b.earlier)
+        text = render_by_hand(DevicePlan(b.run.facts, b.run, {"settings": plan}))
+        assert f"\n  to do  {MODE}4:3 (it has Auto)\n" in text
+        b.step.apply(b.run, plan, b.earlier)

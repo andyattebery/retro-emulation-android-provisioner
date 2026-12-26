@@ -2,6 +2,7 @@
 come from an apps plan and a grants plan, as the pipeline hands them over, and its files live in `remote_files`."""
 
 import io
+import json
 import shlex
 import shutil
 from dataclasses import replace
@@ -12,11 +13,12 @@ import pytest
 from reap.access import LEGACY, Access
 from reap.apk.inspect import inspect_apk
 from reap.appdata import (
-    Alternative, Apps, Build, Facts, Input, Key, ListRule, Mover, Place, Source, StoredScan, data_dir, save_stored,
+    Alternative, Apps, Build, Condition, Facts, Input, Key, ListRule, Mover, Place, Source, StoredScan, Written, data_dir, save_stored,
 )
 from reap.commands.common import load_configs
 from reap.config.resolve import resolve
 from reap.context import Context
+from reap.device.adb import MissingFile
 from reap.device.facts import installed_packages, read_facts
 from reap.errors import DeviceError
 from reap.install.apply import NOT_ATTEMPTED
@@ -821,7 +823,7 @@ MELONDS = "me.magnum.melonds"
 MELON = "apps: {melonds: {install: true}}\n"
 MELON_NONE = "apps: {melonds: {install: true, settings: {hotkeys: {modifier: none}}}}\n"
 MELON_LINES = [
-    f"  {'by hand':<16} {'melonds':<14} controls.layout: Settings > Input > Key mapping: A, B, X, Y = A on the south button, B east, X west, Y north",
+    f"  {'by hand':<16} {'melonds':<14} controls.layout: Settings > Input > Key mapping, after Clear on each of these rows: A, B, X, Y = A on the south button, B east, X west, Y north",
     f"  {'pick':<16} {'melonds':<14} pick /storage/emulated/0/ROMs as melonds's roms folder",
     f"  {'pick':<16} {'melonds':<14} pick /storage/emulated/0/Save Files as melonds's saves folder; first set use_rom_dir = false in the app",
     f"  {'by hand':<16} {'melonds':<14} set melonds's save_state_location to /storage/emulated/0/Save States in the app",
@@ -859,6 +861,23 @@ def test_melonds_with_the_default_modifier_is_one_note_and_with_none_is_by_hand(
     assert b.step.plan(b.run, b.earlier).lines == [
         f"  {'by hand':<16} {'melonds':<14} hotkeys.menu: Settings > Input > Key mapping: Pause = north", *MELON_LINES[1:3]
     ]
+
+
+@pytest.mark.parametrize("app, package", [("melonds", MELONDS), ("watermelonds", "me.magnum.melondualds")])
+@pytest.mark.parametrize("model, layout, listed", [
+    ("rp-nova", "xbox", True), ("rp-nova", "nintendo", False),  # its south sends A's keycode, which the DS apps start with on B
+    ("thor", "xbox", False), ("thor", "nintendo", True),  # and the Thor's sends B's
+])
+def test_a_ds_apps_layout_is_by_hand_only_where_it_doesnt_start_with_it(tmp_path, app, package, model, layout, listed):
+    dev = nova_device()
+    dev.switch = "1"
+    install(dev, package, 36, Apps().mapping(app).reviewed.version, uid=10130)
+    config = "apps: {%s: {install: true, settings: {controls: {layout: %s}}}}\n" % (app, layout)
+    b = bench(tmp_path, dev, [planned(tmp_path, app, package, target_sdk=36, permissions=())], config=config)
+    b.run.values["controller"] = json.loads((data_dir() / "models" / f"{model}.json").read_text(encoding="utf-8"))["controller"]
+    faces = {"xbox": "A on the south button, B east, X west, Y north", "nintendo": "A on the east button, B south, X north, Y west"}[layout]
+    line = f"  {'by hand':<16} {app:<14} controls.layout: Settings > Input > Key mapping, after Clear on each of these rows: A, B, X, Y = {faces}"
+    assert [each for each in b.step.plan(b.run, b.earlier).lines if "controls.layout" in each] == ([line] if listed else [])
 
 
 def test_a_by_hand_value_the_app_starts_with_is_listed_only_to_go_back_to_it(tmp_path):
@@ -916,28 +935,29 @@ HAKUX = "com.rfandango.haku_x"
 XBOX = "systems: {microsoft_xbox: {enabled: true}}\napps: {hakux: {settings: {folders: {roms: ROMs/xbox}, controls: {layout: %s}}}}\n"
 
 
-@pytest.mark.parametrize("layout, faces", [
-    ("xbox", "A on the south button, B east, X west, Y north"), ("nintendo", "A on the east button, B south, X north, Y west"),
+@pytest.mark.parametrize("model, layout, faces", [
+    ("rp-nova", "xbox", None), ("rp-nova", "nintendo", "A on the east button, B south, X north, Y west"),  # its south sends A's keycode
+    ("thor", "xbox", "A on the south button, B east, X west, Y north"), ("thor", "nintendo", None),  # and the Thor's sends B's
 ])
-def test_hakux_is_one_line_by_hand_and_one_pick(tmp_path, layout, faces):
+def test_hakux_is_one_pick_and_its_layout_by_hand_only_where_it_doesnt_start_with_it(tmp_path, model, layout, faces):
     dev = nova_device()
     dev.switch = "1"
     install(dev, HAKUX, 36, "1.3.0", uid=10140)
     b = bench(tmp_path, dev, [planned(tmp_path, "hakux", HAKUX, target_sdk=36, permissions=())], config=XBOX % layout)
+    b.run.values["controller"] = json.loads((data_dir() / "models" / f"{model}.json").read_text(encoding="utf-8"))["controller"]
     plan = b.step.plan(b.run, b.earlier)
     where = "Settings > Physical controllers > your controller (check with Test, change with Swap A/B and X/Y)"
-    assert plan.lines == [
-        f"  {'by hand':<16} {'hakux':<14} controls.layout: {where} = {faces}",
-        f"  {'pick':<16} {'hakux':<14} pick /storage/emulated/0/ROMs/xbox as hakux's roms folder",
-    ]
+    by_hand = [f"  {'by hand':<16} {'hakux':<14} controls.layout: {where} = {faces}"] if faces else []
+    assert plan.lines == [*by_hand, f"  {'pick':<16} {'hakux':<14} pick /storage/emulated/0/ROMs/xbox as hakux's roms folder"]
+    assert [each.text for each in plan.asked if "controls.layout" in each.text] == [line[34:] for line in by_hand]
     assert plan.notes == [
         "hakux keeps its saves in a folder reap can't see", "hakux keeps its states in a folder reap can't see",
     ]
     outcomes = b.step.apply(b.run, plan, b.earlier)
-    assert len(outcomes) == 2 and all(o.ok and o.pending for o in outcomes)
+    assert len(outcomes) == len(plan.lines) and all(o.ok and o.pending for o in outcomes)
     assert "mkdir -p /storage/emulated/0/ROMs/xbox" in dev.commands and dev.reads == []  # nothing of hakuX's is read or written
     assert not [c for c in dev.commands if c.startswith(("am force-stop ", "monkey -p "))]  # and it isn't closed or launched
-    assert b.step.plan(b.run, b.earlier).lines == plan.lines[1:]  # the pick, until it's made
+    assert b.step.plan(b.run, b.earlier).lines == plan.lines[-1:]  # the pick, until it's made
 
 
 def test_hakux_with_its_folder_picked_lists_no_pick(tmp_path):
@@ -950,9 +970,9 @@ def test_hakux_with_its_folder_picked_lists_no_pick(tmp_path):
         f"    UriPermission{{2 {TREE}primary%3AROMs%2Fxbox/document/primary%3AROMs%2Fxbox%2FGame.iso [user 0]}}\n"
     )
     b = bench(tmp_path, dev, [planned(tmp_path, "hakux", HAKUX, target_sdk=36, permissions=())], config=XBOX % "xbox")
-    assert [line.split()[0] for line in b.step.plan(b.run, b.earlier).lines] == ["by"]
+    assert [line.split()[0] for line in b.step.plan(b.run, b.earlier).lines] == []
     dev.grant_table = dev.grant_table.splitlines(True)[0] + dev.grant_table.splitlines(True)[2]  # the game's grant alone
-    assert [line.split()[0] for line in b.step.plan(b.run, b.earlier).lines] == ["by", "pick"]
+    assert [line.split()[0] for line in b.step.plan(b.run, b.earlier).lines] == ["pick"]
     assert Apps().mapping("hakux").first_run.asks == "pick"
 
 
@@ -1155,6 +1175,36 @@ def fakeapp_bench(tmp_path, **made_up):
     dev.remote_files.update({f"{FAKE_FILES}/a.ini": b"[Input]\nLayout = 1\n", f"{FAKE_FILES}/b.ini": b"[Hotkeys]\nMenu = 0\n", CFG_PATH: CFG})
     apps = [planned(tmp_path, "fakeapp", FAKEAPP, target_sdk=34, permissions=()), planned(tmp_path, "retroarch", RETROARCH)]
     return bench(tmp_path, dev, apps, step=SettingsStep(apps=made_up_apps(tmp_path, **made_up)))
+
+
+def test_a_layout_the_app_starts_with_is_listed_only_to_go_back_to_it(tmp_path):
+    apps_dir = tmp_path / "apps"
+    apps_dir.mkdir()
+    place = Place("file", format="preferences", keys_from="own", at=(Alternative("private", "shared_prefs/pad.xml"),))
+    keys = (Key("pad.xml", ("a",), "button", default="96", label="A"), Key("pad.xml", ("b",), "button", default="97", label="B"))
+    facts = Facts(Build(FAKEAPP, None, 34), "1.0", {"pad.xml": place}, None, keys)
+    save_stored(apps_dir, StoredScan("fakeapp", Source("r", "v1", "c"), facts))
+    (apps_dir / "fakeapp.yaml").write_text(
+        "reviewed: {release: v1, commit: c, version: '1.0'}\n"
+        "binds: {route: by_hand, where: Pad, file: pad.xml, encoder: keycode, slots: {south: [a], east: [b]}}\n"
+    )
+    dev = nova_device()
+    dev.switch = "1"
+    install(dev, FAKEAPP, 34, "1.0")
+
+    def layout(value):
+        """What a run lists and asks for under this layout, which it then records."""
+        app = planned(tmp_path, "fakeapp", FAKEAPP, target_sdk=34, permissions=())
+        b = bench(tmp_path, dev, [app], config=f"settings: {{controls: {{layout: {value}}}}}\n", step=SettingsStep(apps=Apps(apps_dir)))
+        plan = b.step.plan(b.run, b.earlier)
+        b.step.apply(b.run, plan, b.earlier)
+        b.run.state.save()
+        return [line[34:] for line in plan.lines], [each.text for each in plan.asked]
+
+    xbox, nintendo = (f"controls.layout: Pad = A on the {a} button, B {b}" for a, b in (("south", "east"), ("east", "south")))
+    assert layout("xbox") == ([], [])
+    assert layout("nintendo") == ([nintendo], [nintendo]) and layout("nintendo") == ([], [nintendo])
+    assert layout("xbox") == ([xbox], [xbox]) and layout("xbox") == ([], [xbox])
 
 
 def test_a_lost_device_fails_the_file_and_marks_the_rest_not_attempted(tmp_path):
@@ -2223,3 +2273,196 @@ def test_on_screen_controls_are_left_alone_until_set_and_one_system_can_keep_its
     b.step.apply(b.run, plan, b.earlier)
     assert b'input_overlay_enable = "false"\n' in b.dev.remote_files[CFG_PATH]
     assert set_lines(b.step.plan(b.run, b.earlier)) == []
+
+
+PS2 = "systems: {sony_playstation_2: {enabled: true}}\n"
+ARMSX2_DATA = f"{STORAGE}/Android/data/org.example.armsx2/files"
+ASPECT = "display.aspect: All Settings > Renderer > Display & Resolution: Display Mode = "
+
+
+def copy_bench(tmp_path, display="aspect: '4:3'", extra="", copy=None, grants=()):
+    """ARMSX2 from its shipped facts, with these `display` settings and its settings copy holding `copy`."""
+    config = PS2 + f"apps: {{armsx2: {{install: true, settings: {{display: {{{display}}}}}{extra}}}}}\n"
+    b = rom_bench(tmp_path, "armsx2", config, grants=grants)
+    copied(b, copy)
+    return b
+
+
+def copied(b, copy, folder=ARMSX2_DATA):
+    """The app's settings copy now holds `copy`: bytes as they are, anything else as JSON, None for no file."""
+    path = f"{folder}/armsx2-settings.json"
+    if copy is None:
+        b.dev.remote_files.pop(path, None)
+    else:
+        b.dev.remote_files[path] = copy if isinstance(copy, bytes) else json.dumps(copy).encode()
+
+
+def display_run(b, apply=True):
+    """A plan's by-hand lines for a display setting, and what `reap by-hand` asks for one, as (text, unseen, told); then,
+    by default, its apply."""
+    plan = b.step.plan(b.run, b.earlier)
+    assert not plan.problems and not plan.failed
+    asked = [(each.text, each.unseen, each.told) for each in plan.asked if each.text.startswith("display.")]
+    if apply:
+        b.step.apply(b.run, plan, b.earlier)
+    return [line[34:] for line in plan.lines if line[34:].startswith("display.")], asked
+
+
+def built_in(monkeypatch):
+    """Every value in effect as one reap ships."""
+    real = step_module.effective
+    monkeypatch.setattr(
+        step_module, "effective",
+        lambda *args, **kwargs: {name: each._replace(yours=False) for name, each in real(*args, **kwargs).items()},
+    )
+
+
+def test_with_no_settings_copy_a_step_is_listed_once_and_nothing_is_said_of_the_copy(tmp_path):
+    b = copy_bench(tmp_path)
+    assert not [note for note in b.step.plan(b.run, b.earlier).notes if "own copy" in note]
+    assert display_run(b) == ([ASPECT + "4:3"], [(ASPECT + "4:3", True, False)])
+    assert display_run(b) == ([], [(ASPECT + "4:3", True, True)])
+
+
+@pytest.mark.parametrize("yours", [True, False])
+def test_a_step_the_settings_copy_shows_done_is_neither_listed_nor_asked_and_stays_on_record(tmp_path, monkeypatch, yours):
+    if not yours:
+        built_in(monkeypatch)
+    assert display_run(copy_bench(tmp_path / "never told", copy={"global": {"aspectRatio": 2}})) == ([], [])
+    b = copy_bench(tmp_path / "told")
+    display_run(b)
+    copied(b, {"global": {"aspectRatio": 2}})
+    assert display_run(b) == ([], [])
+    assert b.run.state.listed("armsx2")["display.aspect"] == ASPECT + "4:3"
+
+
+@pytest.mark.parametrize("copy, has", [
+    ({"global": {"aspectRatio": 3}}, "16:9"),
+    ({"global": {}}, "Auto"), ({}, "Auto"),  # the key isn't there: what ARMSX2 starts with
+    ({"global": {"aspectRatio": ""}}, "(empty)"), ({"global": {"aspectRatio": 99}}, "99"),
+])
+def test_a_step_of_yours_the_settings_copy_shows_undone_is_listed_on_every_run_with_what_the_app_has(tmp_path, copy, has):
+    b = copy_bench(tmp_path, copy=copy)
+    line = f"{ASPECT}4:3 (it has {has})"
+    for _run in range(2):
+        plan = b.step.plan(b.run, b.earlier)
+        assert display_run(b, apply=False) == ([line], [(line, False, False)])
+        assert Outcome(True, f"armsx2: {ASPECT}4:3", pending=True) in b.step.apply(b.run, plan, b.earlier)
+        assert b.run.state.listed("armsx2")["display.aspect"] == ASPECT + "4:3"  # without what the app has
+    copied(b, {"global": {"aspectRatio": 2}})
+    assert display_run(b) == ([], [])
+
+
+def test_a_value_of_yours_that_the_app_starts_with_is_listed_once_the_app_no_longer_has_it(tmp_path):
+    b = copy_bench(tmp_path, display="aspect: original")
+    for copy in (None, {"global": {}}, {"global": {"aspectRatio": 1}}):
+        copied(b, copy)
+        assert display_run(b) == ([], [])
+    copied(b, {"global": {"aspectRatio": 2}})
+    line = ASPECT + "Auto (it has 4:3)"
+    assert display_run(b) == display_run(b) == ([line], [(line, False, False)])
+
+
+def test_a_built_in_value_the_settings_copy_shows_undone_is_listed_as_if_there_were_no_copy(tmp_path, monkeypatch):
+    built_in(monkeypatch)
+    starts = copy_bench(tmp_path / "starts with it", display="aspect: original", copy={"global": {"aspectRatio": 2}})
+    assert display_run(starts) == ([], [])
+    b = copy_bench(tmp_path / "another", copy={"global": {"aspectRatio": 3}})
+    assert display_run(b) == ([ASPECT + "4:3"], [(ASPECT + "4:3", True, False)])
+    assert display_run(b) == ([], [(ASPECT + "4:3", True, True)])
+
+
+@pytest.mark.parametrize("copy", [
+    *({"global": {"aspectRatio": value}} for value in ({"x": 1}, {}, [2], None)),  # at the key, but no one value
+    *({"global": value} for value in (5, "2", None, [], [1])),  # and above it
+])
+def test_a_settings_copy_with_no_one_value_for_the_key_says_nothing(tmp_path, copy):
+    b = copy_bench(tmp_path, copy=copy)
+    assert display_run(b) == ([ASPECT + "4:3"], [(ASPECT + "4:3", True, False)])
+    assert display_run(b) == ([], [(ASPECT + "4:3", True, True)])
+
+
+def with_facts(monkeypatch, change):
+    """ARMSX2's stored scan as `change` makes its facts."""
+    stored = Apps().stored("armsx2")
+    monkeypatch.setattr(Apps, "stored", lambda self, app: replace(stored, facts=change(stored.facts)))
+
+
+def test_a_key_with_no_stored_default_that_the_settings_copy_lacks_says_nothing(tmp_path, monkeypatch):
+    with_facts(monkeypatch, lambda facts: replace(facts, keys=tuple(
+        replace(key, default=None) if key.key[-1] == "aspectRatio" else key for key in facts.keys
+    )))
+    b = copy_bench(tmp_path, copy={"global": {}})
+    assert display_run(b) == ([ASPECT + "4:3"], [(ASPECT + "4:3", True, False)])
+
+
+@pytest.mark.parametrize("value", [2, 3])
+def test_a_settings_copy_written_only_under_conditions_isnt_read_back(tmp_path, monkeypatch, value):
+    written = Written("key", (Condition("ARMSX2.xml", ("bios",), "x"),))
+    with_facts(monkeypatch, lambda facts: replace(facts, places={
+        name: replace(place, written=written) if place.written is not None else place for name, place in facts.places.items()
+    }))
+    b = copy_bench(tmp_path, copy={"global": {"aspectRatio": value}})
+    assert display_run(b) == ([ASPECT + "4:3"], [(ASPECT + "4:3", True, False)])
+    assert not [command for command in b.dev.commands if "armsx2-settings.json" in command]
+
+
+@pytest.mark.parametrize("unreadable, why", [(False, "armsx2-settings.json: not JSON ("), (True, "but reap can't read it")])
+def test_a_settings_copy_reap_cant_read_is_one_note_and_no_problem(tmp_path, monkeypatch, unreadable, why):
+    b = copy_bench(tmp_path, display="aspect: '4:3', filter: nearest", copy=b"{nope")
+    if unreadable:
+        real = b.dev.read
+
+        def refused(path):
+            if path.endswith("armsx2-settings.json"):
+                raise MissingFile(path)
+            return real(path)
+
+        monkeypatch.setattr(b.dev, "read", refused)
+    plan = b.step.plan(b.run, b.earlier)
+    (note,) = [note for note in plan.notes if "armsx2-settings.json" in note]
+    assert note.startswith("armsx2: armsx2-settings.json") and why in note
+    assert note.endswith("; it is armsx2's own copy of its settings, so what is by hand is listed as if it weren't there")
+    listed, _asked = display_run(b)
+    assert len(listed) == 2 and not any("it has" in line for line in listed)
+    assert display_run(b)[0] == []
+
+
+def test_a_number_in_the_settings_copy_is_compared_as_the_app_holds_it(tmp_path):
+    b = copy_bench(tmp_path, display="resolution_scale: 2", copy={"global": {"upscaleFloat": 2.0}})
+    assert display_run(b) == ([], [])
+    copied(b, {"global": {"upscaleFloat": 1.0}})
+    line = "display.resolution_scale: All Settings > Renderer > Display & Resolution: Upscale = 2x (it has {})"
+    assert display_run(b)[0] == [line.format("Native")]
+    copied(b, {"global": {"upscaleFloat": 1.100000023841858}})  # a custom scale of 110%
+    assert display_run(b)[0] == [line.format("1.1")]
+
+
+def test_the_settings_copy_is_read_from_the_data_folder_the_app_holds(tmp_path):
+    extra = ", data_folder: Emulators/ARMSX2"
+    folder = f"{STORAGE}/Emulators/ARMSX2"
+    held = copy_bench(tmp_path / "held", extra=extra, copy={"global": {"aspectRatio": 3}}, grants=["primary%3AEmulators%2FARMSX2"])
+    held.dev.remote_files[f"{folder}/PCSX2-Android.ini"] = b"[Folders]\n"
+    copied(held, {"global": {"aspectRatio": 2}}, folder)
+    plan = held.step.plan(held.run, held.earlier)
+    assert display_run(held) == ([], [])
+    (work,) = plan.data.apps
+    assert work.located["armsx2-settings.json"] == f"{folder}/armsx2-settings.json"
+    assert work.found == held.run.state.places_found("armsx2") == {"data": folder}  # a file is no folder to record
+    assert work.picked == []
+    not_held = copy_bench(tmp_path / "not held", extra=extra, copy={"global": {"aspectRatio": 3}})
+    copied(not_held, {"global": {"aspectRatio": 2}}, folder)
+    assert display_run(not_held)[0] == [ASPECT + "4:3 (it has 16:9)"]
+
+
+def test_apply_goes_by_what_the_settings_copy_shows_then_and_keeps_to_the_plan(tmp_path):
+    def outcomes(b, then):
+        plan = b.step.plan(b.run, b.earlier)
+        copied(b, then)
+        return [outcome for outcome in b.step.apply(b.run, plan, b.earlier) if "display.aspect" in outcome.message]
+
+    done, undone = {"global": {"aspectRatio": 2}}, {"global": {"aspectRatio": 3}}
+    assert outcomes(copy_bench(tmp_path / "done since", copy=undone), done) == []
+    assert outcomes(copy_bench(tmp_path / "undone since", copy=done), undone) == [
+        Outcome(False, f"armsx2: {ASPECT}4:3: not in the plan; run plan again")
+    ]

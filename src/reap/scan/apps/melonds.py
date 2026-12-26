@@ -5,10 +5,10 @@ reap.scan.apps.android.
 At the release's commit it reads the preference screens from pref_main.xml; the settings repository, the
 RetroAchievements store and repository, the migrator, the backup manager (its restore takes its keys from the backup
 file and is skipped by name) and the gitHubProd update repository for the keys no screen declares; the saves,
-save-state and ROM-scan rules; the BIOS verifier; the picker and its persisted grant; the input processor; and the
-build files. The tokens below are the facts the places rest on: one that has gone is a
-ScanError (docs/topics/scanning.md#building-or-fixing-a-scanner). The private binds file controller_config.json
-and the per-ROM rom_data.json are not places: no reap setting reaches them.
+save-state and ROM-scan rules; the BIOS verifier; the picker and its persisted grant; the private binds file, with
+each input's name and the binds it starts with; the input processor; and the build files. The tokens below are the
+facts the places rest on: one that has gone is a ScanError (docs/topics/scanning.md#building-or-fixing-a-scanner).
+The per-ROM rom_data.json is not a place: no reap setting reaches it.
 """
 
 from __future__ import annotations
@@ -117,7 +117,7 @@ SPEC = Spec(
         Unread(PKG + "ui/settings/fragments/GeneralPreferencesFragment.kt", "a screen fragment: it reads by keys its screens declare and writes none"),
         Unread(PKG + "ui/settings/fragments/InputPreferencesFragment.kt", "a screen fragment: it reads by keys its screens declare and writes none"),
     ),
-    beyond=("controller_config.json, the binds", "rom_data.json, the per-ROM settings"),
+    beyond=("rom_data.json, the per-ROM settings",),
 )
 BEYOND = SPEC.beyond
 

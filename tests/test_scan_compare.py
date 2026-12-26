@@ -1,6 +1,6 @@
 from dataclasses import replace
 
-from reap.appdata import Alternative, BiosFile, Build, Command, Facts, Input, Native, Place, Scan, Key, Source, StoredScan, System, place_item, key_item, system_item
+from reap.appdata import Alternative, BiosFile, Build, Carried, Command, Facts, Input, Native, Place, Scan, Key, Source, StoredScan, System, Written, place_item, key_item, system_item
 from reap.scan.compare import compare, reproduce
 
 FILE = Place("file", format="ini", keys_from="own", at=(Alternative("app_external", "a.cfg"),))
@@ -188,6 +188,17 @@ def test_a_changed_holds_is_reported():
     after = Scan(Facts(BUILD, "1.0", {"a.cfg": FILE, "bios_ds": grown}, None, (Key("a.cfg", ("speed",), "int", "1"),)), where)
     assert compare("app", "v2", "c2c2c2c2", stored, after, set()).changed == [
         'place bios_ds: holds [{"name": "bios7.bin", "sizes": [16384]}] -> [{"name": "bios7.bin", "sizes": [16384]}, {"name": "bios9.bin", "sizes": [4096]}] (Verifier.kt:9)',
+    ]
+
+
+def test_what_a_settings_copy_carries_and_when_it_is_written_are_compared():
+    copy = Place("file", format="json", keys_from="carried", at=(Alternative("app_external", "copy.json"),), carries=(Carried("a.cfg", ("global",)),), written=Written("always"))
+    old = make_scan({"speed": ("int", "1")}, places={"a.cfg": FILE, "copy.json": copy})
+    stored = StoredScan("app", STORED.source, old.facts)
+    moved = replace(copy, carries=(Carried("a.cfg", ("all",)),), written=None)
+    new = make_scan({"speed": ("int", "1")}, places={"a.cfg": FILE, "copy.json": moved})
+    assert compare("app", "v2", "c2c2c2c2", stored, new, set()).changed == [
+        'place copy.json: carries [{"file": "a.cfg", "under": ["global"]}] -> [{"file": "a.cfg", "under": ["all"]}], written {"when": "always"} -> null (Paths.java:3)',
     ]
 
 

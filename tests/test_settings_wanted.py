@@ -12,6 +12,7 @@ from reap.config.builtin import load_builtin
 from reap.config.resolve import Resolved
 from reap.config.settings import InEffect, effective
 from reap.settings.encoders import HANDLERS, Unencodable
+from reap.settings.raw import raw_wanted
 from reap.settings.rules import Fit
 from reap.settings.wanted import (
     SWAP, Instruction, KeyChange, Note, Scoped, app_wanted, arrangement_for, frontend_changes,
@@ -225,6 +226,57 @@ def test_no_bind_is_written_without_the_device_key(monkeypatch):
     assert len(pad_binds(RP5.arrangements["xbox"], binds=dataclasses.replace(PAD, device=None))) == 4  # an app with no device key
 
 
+FACES = {"south": "Cross", "east": "Circle", "west": "Square", "north": "Triangle"}
+HAND = Binds("pad.xml", "keycode", {slot: [name] for slot, name in FACES.items()}, route="by_hand", where="Settings > Pad")
+
+
+def hand_binds(arrangement, layout=None, defaults=("96", "97", "99", "100"), binds=HAND):
+    """The layout's step and its notes for a made-up app that keeps its binds to itself, each key starting as in
+    `defaults`. `layout` is a value of yours."""
+    place = Place("file", format="preferences", keys_from="own", at=(Alternative("private", "shared_prefs/pad.xml"),))
+    keys = tuple(Key("pad.xml", (name,), "button", default=default, label=name) for name, default in zip(FACES.values(), defaults))
+    stored = StoredScan("fakeapp", Source("r", "v1", "c"), Facts(Build("org.example", None, 34), "v1", {"pad.xml": place}, None, keys))
+    got = app_wanted("fakeapp", Mapping("fakeapp", None, {}, binds=binds), stored, settings,
+                     eff(**{"controls.layout": layout}) if layout else eff(), arrangement)
+    assert not [item for item in got if isinstance(item, KeyChange)]
+    return [item for item in got if isinstance(item, Instruction)], notes(got)
+
+
+XBOX_FACES = "controls.layout: Settings > Pad = Cross on the south button, Circle east, Square west, Triangle north"
+NINTENDO_FACES = "controls.layout: Settings > Pad = Cross on the east button, Circle south, Square north, Triangle west"
+
+
+@pytest.mark.parametrize("controller, layout, text, is_default", [
+    (RP5, "xbox", XBOX_FACES, True), (RP5, "nintendo", NINTENDO_FACES, False),  # its south sends 96
+    (THOR, "xbox", XBOX_FACES, False), (THOR, "nintendo", NINTENDO_FACES, True),  # its south sends 97
+])
+def test_by_hand_binds_are_one_step_and_the_apps_default_where_its_keys_start_so(controller, layout, text, is_default):
+    assert hand_binds(controller.arrangements["xbox"], layout) == ([Instruction("controls.layout", text, is_default=is_default)], [])
+
+
+def test_a_by_hand_bind_with_no_stored_default_is_never_the_apps_default():
+    ((step,), _notes) = hand_binds(RP5.arrangements["xbox"], defaults=("96", "97", "99", None))
+    assert step.text == XBOX_FACES and not step.is_default
+
+
+def test_by_hand_binds_without_controller_facts_are_still_listed():
+    assert hand_binds(None) == ([Instruction("controls.layout", XBOX_FACES)], [])
+
+
+def test_a_by_hand_slot_that_cant_be_worked_out_is_a_note_and_the_others_are_listed():
+    binds = dataclasses.replace(HAND, slots={"r2": ["Cross"], "east": ["Circle"]})
+    (step,), said = hand_binds(THOR.arrangements["xbox"], binds=binds)  # the Thor's r2 is an axis
+    assert step.text == "controls.layout: Settings > Pad = Circle on the east button"
+    assert said == ["fakeapp bind r2: r2 sends only an axis on this model; probe it with reap-scan models probe --slots r2"]
+
+
+def test_a_by_hand_slot_with_several_keys_names_each():
+    binds = dataclasses.replace(HAND, slots={"south": [["Cross"], ["Circle"]], "west": ["Square"]})
+    (step,), _notes = hand_binds(RP5.arrangements["xbox"], binds=binds)
+    assert step.text == "controls.layout: Settings > Pad = Cross and Circle on the south button, Square west"
+    assert not step.is_default  # Circle starts on another button
+
+
 def test_a_route_that_isnt_built_is_a_note():
     mapping = Mapping("fakeapp", None, {"controls.layout": Route("automation", actions=("input tap 1 1",))})
     got = app_wanted("fakeapp", mapping, None, settings, eff(), None)
@@ -348,7 +400,7 @@ def test_arrangement_for_takes_the_mode_where_the_model_has_it():
 
 
 def test_arrangement_for_no_facts_is_a_note():
-    assert arrangement_for(None, "xbox") == (None, "no controller facts for this model: the controller mode isn't set and its apps get no binds")
+    assert arrangement_for(None, "xbox") == (None, "no controller facts for this model: the controller mode isn't set, and reap writes its apps no binds")
 
 
 def test_scoped_fills_every_placeholder_or_refuses():
@@ -415,3 +467,18 @@ def test_frontend_changes_take_the_preferred_label_among_several():
     elsewhere = dataclasses.replace(ESDE, emulator=dataclasses.replace(ESDE.emulator, prefer={"aps3e": "Snes9x - Current"}))
     got = frontend(ps3, {"aps3e": "aenu.aps3e"}, mapping=elsewhere)  # a label of another system's: ignored
     assert [g.value for g in got if isinstance(g, KeyChange)] == [PS3[0]] and len(notes(got)) == 1
+
+
+def test_an_instruction_that_names_a_key_says_the_value_there_and_whether_it_is_yours():
+    values = {**eff(**{"display.aspect": "4:3"}), "display.filter": InEffect("nearest", "settings", False)}
+    got = {item.label: item for item in wanted("armsx2", values) if isinstance(item, Instruction)}
+    assert (got["display.aspect"].value, got["display.aspect"].yours) == ("2", True)  # as ARMSX2 holds it
+    assert (got["display.filter"].value, got["display.filter"].yours) == ("0", False)
+    assert got["hotkeys.menu"].ref is None and got["hotkeys.menu"].value is None
+
+
+def test_a_raw_key_over_a_built_in_setting_is_yours_with_its_own_value():
+    raw = raw_wanted("armsx2", {"ARMSX2.xml": {"config.global": {"displayBilinear": 2}}}, apps.stored("armsx2"))
+    values = {**eff(), "display.filter": InEffect("nearest", "settings", False)}
+    (item,) = [item for item in wanted("armsx2", values, raw=raw) if isinstance(item, Instruction) and item.label == "display.filter"]
+    assert (item.value, item.yours) == ("2", True)

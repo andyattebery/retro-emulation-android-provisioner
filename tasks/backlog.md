@@ -473,9 +473,8 @@ From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-w
 - 2026-12-24 shader plan S2 → whoever builds the nightly run: `reap-scan shaders scan` isn't in its specification
   (scanning.md, "Keeping up with releases", names `reap-scan apps scan` alone), so a RetroArch release that changes the
   pack is seen only when a maintainer runs it. It downloads a 184 MB APK once for each release. (docs/topics/scanning.md)
-- 2026-12-25 private-apps-route → the plans for pieces 1 to 4 of the approved design, not written: binds by any route and what an app starts with;
-  copies and reading one back; the import route with WatermelonDS's file, then ARMSX2's; ARMSX2's button-map file. 1 and 2
-  don't depend on each other. (plans/2026-12-25-private-apps-route-design.md, "The pieces, in build order")
+- 2026-12-25 private-apps-route → the plans for pieces 3a, 3b and 4 of the approved design, not written: the import route with WatermelonDS's file,
+  then ARMSX2's; ARMSX2's button-map file. (plans/2026-12-25-private-apps-route-design.md, "The pieces, in build order")
 - 2026-12-25 private-apps-route → scripted taps (piece 5): a design round of its own once checks 9 to 13 are answered; the user chose "After its
   checks". (plans/2026-12-25-private-apps-route-design.md, "Piece 5")
 - 2026-12-25 private-apps-route → DuckStation's scanner (piece 6), after check 16: its design has to tell the old build from the rewritten one under
@@ -483,6 +482,14 @@ From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-w
 - 2026-12-25 private-apps-route → the plan for piece 3a: decision 2 ("Hold it back") means an app that released since its last accept gets by-hand
   lines on a fresh handheld too, so the docs say to run `reap-scan` for apps with an import before a handheld is set up.
   (plans/2026-12-25-private-apps-route-design.md, "The decisions")
+- 2026-12-25 private apps, pieces 1 and 2 → the plan for piece 3a: what piece 2 left to it. The step doesn't read back a settings copy whose
+  `written` has conditions (WatermelonDS's), since nothing judges them against the app's private keys (`_copy_shows` in
+  `src/reap/settings/step.py`); a copy whose folder hangs on such keys has no way to be located (`in`); and nothing tells which copy
+  is this install's own. (plans/2026-12-25-private-apps-pieces-1-2.md, "What differs from the approved design")
+- 2026-12-25 private apps, pieces 1 and 2 → the plan for piece 3a, which adds records of what reap asked an app for: record what each
+  slot of a by-hand layout was asked to send beside the line's text. The text is in positions, so a change of
+  `device.controller_mode` and back, or one under a layout never listed, can leave the buttons wrong with no line.
+  (docs/topics/writing.md, "Controller binds"; tasks/2026-12-25-private-apps-pieces-1-2.md)
 - 2026-12-25 core-options design → the core options plans (the design was approved on 2026-12-25): seven pieces in order (the
   reader for 21 cores, built 2026-12-25; the check against the built core; the config; writing; frame sizes that know their options; the
   mapping per core; the readers for fbneo, mame2003_plus and neocd), each its own plan. The user's three decisions
@@ -501,6 +508,9 @@ From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-w
 - 2026-12-25 core-options design → the adopt-from-device follow-up: options are left when changed on the device (the
   user, decision 1), and every other key in a file is still put back; that follow-up is where the two meet.
   (plans/2026-12-25-core-options-design.md, section 3)
+- 2026-12-25 private apps, pieces 1 and 2 → the next change to ARMSX2's scanner: two things its settings copy rests on aren't
+  held. `backupFile()` is checked by two tokens, so a new condition in it would pass; and what `forEdit` filters out of the
+  copy isn't read. (src/reap/scan/apps/armsx2.py, `_settings_copy`; tasks/2026-12-25-private-apps-pieces-1-2.md)
 
 ## Anyone, when passing
 
@@ -715,12 +725,10 @@ Recovered from the earlier runs' task files on 2026-10-17 (`tasks/2026-10-17-bac
 - 2026-12-22 armsx2 research → ARMSX1's and ARMSX3's scanners: `settings.md` and `scanning.md` say their data folder
   moves by a first-run pick, from the earlier project; ARMSX2's turned out to be the folder picker with a grant. ARMSX1
   and ARMSX3 weren't read. (tasks/2026-12-22-armsx2-research.md)
-- 2026-12-22 armsx2 research → the display settings revision: ARMSX2 rewrites `armsx2-settings.json` in its data folder
-  at every save, so reap could read its private settings there, though not write them.
-  (tasks/2026-12-22-armsx2-research.md)
 - 2026-12-22 armsx2 plan → `places.py`: an app's first-run choice of the SD card's own `Android/data` folder can't be seen
-  (ARMSX2's setup offers it), so `plan` names the internal folder for its saves and states; the marker could be looked
-  for on each volume. (tasks/2026-12-22-armsx2-research.md)
+  (ARMSX2's setup offers it), so `plan` names the internal folder for its saves and states, and reads a settings copy left there:
+  a setting of yours done on the card is then listed on every run until the old `armsx2-settings.json` is deleted. The marker
+  could be looked for on each volume. (tasks/2026-12-22-armsx2-research.md; docs/topics/writing.md, "Reading a setting back")
 - 2026-12-22 armsx2 run: `GitCache.read` gives None for a file whose name starts with `:`, which `git ls-tree -- <path>`
   takes as pathspec magic; no scanned app has one. (tasks/2026-12-22-armsx2-scanner-run.md)
 - 2026-12-22 armsx2 run → `places.py`: a place whose app keeps its grant after moving back to its default folder reads as
@@ -986,10 +994,6 @@ From the by-hand list and raw keys, 2026-12-25 (`tasks/2026-12-25-by-hand-list-a
   in case, nor how a list of text is joined for a person. (tests/test_settings_raw.py)
 
 From the design for the apps reap can't write, 2026-12-25 (`tasks/2026-12-25-private-apps-route.md`):
-- 2026-12-25 private-apps-route → anyone, at the next change to WatermelonDS's or melonDS's mapping: their `controls.layout` line doesn't say to clear a
-  row first. A key pressed on a row already bound becomes a second bind and the first stays, so following the line as
-  written leaves A on both buttons. (tasks/2026-12-25-private-apps-route-research.md, "WatermelonDS 0.8.1", Scripted taps;
-  WatermelonDS `ui/inputsetup/InputSetupViewModel.kt:202-219`)
 - 2026-12-25 private-apps-route → anyone: ARMSX2's on-screen controls are a private number, `touch.visibilityMode`, that its scan doesn't hold, so
   `controls.on_screen` has no line for ARMSX2. (the research, "ARMSX2 3.0.5", Where reap's settings live)
 - 2026-12-25 private-apps-route → anyone: ARMSX2's setup can be skipped by a start with a game once a BIOS is in its folder (`adoptPreparedSetup`), by

@@ -141,13 +141,14 @@ def _listing(dev: DeviceLike, folder: str) -> list[str]:
 class Reads:
     """What one app's work asks the device, each asked once: whether a path is there, where each place is, and each
     file's Document, a scoped place's for each of its files asked for. A file that can't be read or parsed has its
-    problem in `problems`, by its shown name, and no Document. `ctx` is set once the AppContext holding `read_key` and
-    `exists` is built."""
+    problem in `problems`, by its shown name, and no Document; a settings copy's is in `unread` instead.
+    `ctx` is set once the AppContext holding `read_key` and `exists` is built."""
 
     def __init__(self, dev: DeviceLike, app: str, facts: Facts):
         self.dev, self.app, self.facts = dev, app, facts
         self.ctx: AppContext | None = None
         self.problems: dict[str, str] = {}
+        self.unread: dict[str, str] = {}
         self._exists: dict[str, bool] = {}
         self._located: dict[tuple, Located] = {}
         self._docs: dict[tuple[str, Scoped | None], Document | None] = {}
@@ -191,6 +192,14 @@ class Reads:
         except (DeviceError, FormatError) as exc:
             self.problems[shown] = f"{self.app}: {shown}: {exc}"
         return self._docs[(file, scoped)]
+
+    def copy(self, file: str) -> Document | None:
+        """A settings copy the app keeps of its own keys, parsed; None when it isn't there. One reap can't read or parse
+        is no problem of reap's work, since reap writes nothing to it: it goes in `unread`, by its shown name, for a note."""
+        doc, path = self.document(file), self.located(file).path
+        if path is not None and (shown := shown_name(file, path, None)) in self.problems:
+            self.unread[shown] = self.problems.pop(shown)
+        return doc
 
     def read_key(self, file: str, key: tuple[str, ...]) -> str | None:
         doc = self.document(file)
