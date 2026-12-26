@@ -146,7 +146,7 @@ the item, and where the detail is.
   folders under `/storage/emulated/0`. (src/reap/settings/step.py, `_inside`)
 - 2026-11-09 impl-09 final review → the next change to how reap creates a file: an override reap creates in RetroArch's
   `Android/data` folder is one RetroArch can't save over, being the shell user's (check 13); in shared storage it can (check 16).
-  Either `plan` notes it, or reap opens the file up: in the earlier project `chmod 666` on the file, and `777` on the folders adb
+  Either `plan` notes it, as it does since 2026-12-26 for a core's options file, or reap opens the file up: in the earlier project `chmod 666` on the file, and `777` on the folders adb
   made, let RetroArch save over it there (Nova, 2026-09-13). (docs/topics/writing.md "The file route", step 4;
   tasks/2026-12-22-old-project-survey.md, 2.1b)
 - 2026-12-22 system-files design → the next change to DuckStation's mapping: it imports a BIOS file you pick, and takes no folder
@@ -226,8 +226,8 @@ From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-w
 - 2026-12-24 shader S1 → display plan 4, or whoever routes the aspect ratio: RetroArch's stored scan still holds no values
   for `aspect_ratio_index`. It is what is left of the 2026-12-22 display-research line on the stored scan, and of the
   shader design's line for S1, which are otherwise done. (tasks/2026-12-24-shader-s1-retroarch-scanner.md)
-- 2026-12-22 copy-library-facts → the next plan that edits settings.md or writing.md: Famicom Disk System is the case a system's
-  RetroArch file misses, since its games are in subfolders; multi-disc games are flat. (tasks/2026-12-22-copy-library-facts.md, R6)
+- 2026-12-22 copy-library-facts → the next plan that edits writing.md on RetroArch's overrides (its options files say so now): Famicom Disk System is the case a
+  system's RetroArch file misses, since its games are in subfolders; multi-disc games are flat. (tasks/2026-12-22-copy-library-facts.md, R6)
 - 2026-11-08 impl-09 plan → when copy-library is published (a git remote, Python 3.11 or reap drops it): the folder table
   imported by `reap-scan folders import` could become a dependency on `retro-emulation-library-copy`, as the user asked
   on 2026-10-14; the import keeps the same data either way.
@@ -395,8 +395,6 @@ From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-w
   at its defaults (with no app asking, Android keeps the Nova's panel at 60 Hz, and RetroArch's file says 60); the
   Thor's bottom screen's and the DMG's modes. The first needs a game started on a Nova.
   (tasks/2026-12-22-display-shaders-core-options-research.md, section 9)
-- 2026-12-22 display research → core options piece 4: RetroArch reads one options file (a folder's replaces its core's) and
-  rewrites it with every option when the core closes. (tasks/2026-12-22-core-options-read.md; the research file, section 3)
 - 2026-12-22 display research → a 120 Hz follow-up, after the display plan (the user: "the full on by default120hz
   support should be a follow up item"): 120 Hz on by default on a panel that has the mode, with the CRT systems on the
   beam-simulator recipe and the handheld systems on RetroArch's own `video_black_frame_insertion`, no shader; it needs
@@ -488,7 +486,7 @@ From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-w
   `device.controller_mode` and back, or one under a layout never listed, can leave the buttons wrong with no line.
   (docs/topics/writing.md, "Controller binds"; tasks/2026-12-25-private-apps-pieces-1-2.md)
 - 2026-12-25 core-options design → the core options plans (the design was approved on 2026-12-25): seven pieces in order (the
-  reader for 21 cores, built 2026-12-25; the check against the built core, built 2026-12-25; the config, built 2026-12-25; writing; frame sizes that know their options; the
+  reader for 21 cores, built 2026-12-25; the check against the built core, built 2026-12-25; the config, built 2026-12-25; writing, built 2026-12-26; frame sizes that know their options; the
   mapping per core; the readers for fbneo, mame2003_plus and neocd, built 2026-12-26), each its own plan. The user's three decisions
   are in it. (plans/2026-12-25-core-options-design.md, "The pieces, in build order")
 - 2026-12-25 core-options design → piece 6's plan: the resolution mapping acts only where the model's screen is read,
@@ -1043,11 +1041,6 @@ From core options piece 2, the check against the built core, 2026-12-25 (`tasks/
   names another; only a finding's wording goes by it. (src/reap/scan/corespecs.py)
 
 From core options piece 3, options in the config, 2026-12-25 (`tasks/2026-12-25-core-options-config.md`):
-- 2026-12-25 core-options config → core options piece 4: which value is in effect for a system: its own over its core's, and any of yours over a built-in one (the design,
-  section 4). Nothing works it out or says it yet, so `config show` doesn't mark a built-in system's option that yours for the core beats. No built-in option exists.
-  (src/reap/config/options.py)
-- 2026-12-25 core-options config → core options piece 4: what goes when options are written: the note `reap doesn't write core options yet` (`_option_notes` in
-  src/reap/settings/step.py) and the sentences that say so in settings.md ("A core's options"), writing.md, retroarch.md and spec.md (Status and feature 12).
 - 2026-12-25 core-options config → whoever meets it: an unquoted date given to an option is refused without the hint to quote it. No core has a choice that is one.
   (src/reap/config/validate.py, `_check_options`)
 - 2026-12-25 core-options config → anyone, if people ask for it: `reap config options sega_game_gear` lists the cores and doesn't say which one the system runs on; the command reads no
@@ -1061,3 +1054,19 @@ From core options piece 7, the readers for fbneo, mame2003_plus and neocd, 2026-
   `if` with no braces, and any change in how a family's keys are built. While it stops, the core keeps its stored options. (src/reap/scan/assembled.py; src/reap/scan/corespecs.py)
 - 2026-12-26 core-options three readers → whoever meets it: what the reader can't see: an option no game gets any more while its statement stays, and a macro that changes an
   option from a header the `Options` doesn't name. (docs/topics/scanning.md, "A core that puts its list together")
+
+From core options piece 4, writing options, 2026-12-26 (`tasks/2026-12-26-core-options-writing.md`):
+- 2026-12-26 core-options writing → whoever has a handheld out anyway: check 67, that RetroArch reads an options file reap wrote. (docs/topics/devices.md, "Open checks")
+- 2026-12-26 core-options writing → whoever meets it: an option taken out of the config leaves the record only in an `apply` with something else to do for RetroArch. Put back with
+  no such `apply` between, after the device's was changed, it's left with "was changed on the device"; another value and then the first one writes it.
+  (src/reap/settings/step.py, `_apply_app`; src/reap/state.py, `keep_options`)
+- 2026-12-26 core-options writing → whoever meets it: a system's options file reap made and you removed is still on record as made by reap, so one you then save from
+  RetroArch's menu counts as reap's, and a core's option of yours is written over what it holds, shown by `plan` first. (src/reap/state.py, `OptionsRecord.made`)
+- 2026-12-26 core-options writing → whoever meets it: a core's option and one of its systems' both on record, the core's changed in the config, adb lost just after the core's copy
+  landed, and then the core's option taken out of the config: the system's value is left, with a note that says the core's file was changed on the device, though reap wrote it.
+  Found by a review, with a sequence made for it; no small fix. (src/reap/settings/options.py, `_own`)
+- 2026-12-26 core-options writing → piece 6, which brings values nobody typed: a new system's file is a copy of its core's, and a value there that reap wrote and the config has since
+  stopped naming isn't on record for the copy, so a built-in value for that option is then left with a note that says it's on the device. No built-in option exists today.
+  (src/reap/settings/options.py, `_system`)
+- 2026-12-26 core-options writing → the next change to how `plan` lines are laid out: `(new)` after an options file's name, and a long core's name, run over the file's column.
+  (src/reap/settings/step.py, `_lines`)

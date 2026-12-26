@@ -16,7 +16,9 @@ changed on the device since.
 **Spec:** `plans/2026-12-25-core-options-design.md`, section 3 with decision 1 as answered, section 6, and piece 4 of the table. The docs are already
 written on this branch: `docs/topics/writing.md`, "RetroArch's core options files", is what the code has to do.
 
-**Status:** written and pre-flighted, not run.
+**Status:** run 2026-12-26, all four tasks; the record is `tasks/2026-12-26-core-options-writing.md`. The blocks below are what Tasks 1 to 3 built (`22ad7ff`, `fe037ba`,
+`91be384`). The fixes after them (`315d1b0`, `b2c0d9f`, `7a93f6b`) changed `options.py`, `state.py`, `files.py`, `step.py`, their tests and `writing.md`, so for the code read the
+branch.
 
 **Pre-flight, 2026-12-26,** by a fresh agent on a copy of its own: every diff applied and every count came as written. One Critical finding, four Important,
 five Minor, all fixed in the blocks below:
