@@ -16,7 +16,8 @@ options the config names and the ones the settings reach together, most specific
 **Spec:** `plans/2026-12-25-core-options-design.md`, sections 4 and 5, "Broken" in "A new release", and row 6 of the piece table. The docs are already written on this branch
 (`docs/topics/settings.md`, "A setting that reaches a core's option"; `docs/topics/scanning.md`, "A core's mapping"; `writing.md`, `defaults.md`, `devices.md`, `architecture.md`).
 
-**Status:** pre-flighted 2026-12-26, ready to build. The record is `tasks/2026-12-26-core-options-mapping.md`.
+**Status:** run 2026-12-26; the record is `tasks/2026-12-26-core-options-mapping.md`. The blocks below are what Tasks 1 to 3 built (`fba999a`, `b978210`, `6f1f176`). The fixes after them (`c82a1aa`,
+`95f1ba0`) changed the source, tests and docs, so for the code read the branch.
 
 **Pre-flight, 2026-12-26,** by a fresh agent on a copy of its own: every patch applied and each task passed the whole suite by itself. Nothing Critical, one Important, four Minor:
 

@@ -1073,7 +1073,8 @@ From core options piece 5, frame sizes that know their options, 2026-12-26 (`tas
 
 From core options piece 6, a mapping per core, 2026-12-26 (`tasks/2026-12-26-core-options-mapping.md`):
 - 2026-12-26 core-options mapping → whoever next changes the options record: a write the device refused counts as landed once the file holds anything but the value before, so a value you typed can be left
-  with a note though reap never wrote it; naming another value and then the first one writes it. By piece 4's rule; found by a review. (src/reap/state.py, `OptionsRecord.known`)
+  with a note though reap never wrote it; naming another value and then the first one writes it. The other way round, after a write that landed and was never confirmed, a menu change back to the value before
+  it is taken for a write that never landed, and reap writes its value over it, a worked-out size included. By piece 4's rule; found by a review. (src/reap/state.py, `OptionsRecord.known`)
 - 2026-12-26 core-options mapping → whoever meets it: with `auto_overrides_enable` false, a value set for a core with no mapping, or for one of its systems, gets no `no key for it` note. The same for any setting the
   core can't take, from before this piece. (src/reap/settings/scoped.py, `_layered`)
 - 2026-12-26 core-options mapping → anyone, if people ask for it: `reap config show` doesn't say what `auto` comes to for a core; `plan` does, on the line that writes it. (src/reap/settings/rules.py, `answers`)
