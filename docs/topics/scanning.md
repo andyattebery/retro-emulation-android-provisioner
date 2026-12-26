@@ -690,22 +690,26 @@ Which options a core has rests on what its `Options` says the build defines. An 
 it, for `scan` and for `accept`. The build is the first the core has in `defaults.yaml`: the core's own name, or the `Spec`'s
 `build` (Mupen64Plus-Next's, for OpenGL ES 3). A key counts only as a whole text: `handy_frameskip` is also the start of
 `handy_frameskip_threshold`. A core whose options aren't read isn't downloaded.
+The keys of the rows the build leaves out come from a second reading of the list, in every branch of every condition; a key the
+build declares that this one doesn't find is a scanner problem.
 
 | what it finds | what follows |
 |---|---|
 | an option the build was judged to declare, whose key isn't in the core | a scanner problem: `accept` stores nothing |
-| none of a core's keys in it, where it has two or more | a scanner problem worded apart: the start the keys share is read wrong |
+| none of a core's keys in it, where it has two or more | a scanner problem worded apart: the start the keys share is read wrong, or it isn't the core's build |
 | an option the build was judged not to declare (its row is in the list, under a condition that doesn't hold), whose key is in the core | a line for a person to act on, which neither fails the scan nor stops `accept`. A core may ask RetroArch for an option it doesn't declare; then `by_name` in its `Options` lists the key with the line that asks, which has to go on matching one place, and the scan says no more of it |
+| a row in a branch the build leaves out whose key can't be read, such as one that uses another platform's macro | a line naming it, which neither fails the scan nor stops `accept` |
 | the core can't be had: the buildbot doesn't answer, or no longer lists the build | a scanner problem |
 
 **A wrong judgement, or a core older than its source?** The buildbot builds nightly, so an option added today isn't in today's
 core. Each finding says which it is, as far as it can be told:
 
-- the core holds the first seven characters of the commit read, as most do in their version: it isn't older, so a judgement
-  is wrong;
-- it doesn't, and the commit was made more than a day before the day the index gives the core: it isn't older, unless the
-  commit was pushed later than it was made. Mesen, Mesen-S, PokeMini, Stella and Virtual Jaguar hold no commit;
-- otherwise it may be older: scan again once the buildbot has built it.
+- most cores' version holds the first seven characters of the commit they were built from. Where that is the commit read, the core
+  isn't older, so a judgement is wrong. Where it isn't, the core was built from another: scan again once the buildbot has
+  built this one;
+- Mesen, Mesen-S and PokeMini name none (`names_commit` in their `Spec`s). Where the commit read was made more than a day before
+  the day the index gives the core, the core isn't older, unless the commit was pushed later than it was made. Otherwise
+  it may be: scan again.
 
 **It's evidence, and no proof.** A core may ask by name for an option its build doesn't declare, so a key that is there doesn't
 show the option is declared. And it says nothing of a condition around a choice, a label or a default, nor of a name whose

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import datetime
 import re
+import zlib
 from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
@@ -71,25 +72,29 @@ class BuiltCores:
         except ValueError as exc:
             raise ScanError(f"the buildbot's index gives {build} the day {written!r}, which isn't a date") from exc
         try:
-            return BuiltCore(build, day, fetch_core(self._http, self._folder, ABI, build, crc).read_bytes())
+            path = fetch_core(self._http, self._folder, ABI, build, crc)
+            data = path.read_bytes()
         except (ReapError, OSError) as exc:
             raise ScanError(str(exc)) from exc
+        if f"{zlib.crc32(data):08x}" != crc:  # fetch_core checks a download, and takes what the cache holds by its name
+            raise ScanError(f"{path} isn't the file the buildbot built: delete it, and scan again")
+        return BuiltCore(build, day, data)
 
 
 @dataclass(frozen=True)
 class Checked:
-    """What the check found: `problem` stops the scan, and `note` is for a person to look at."""
+    """What the check found: `problem` stops the scan, and `notes` are for a person to look at."""
 
     problem: str | None = None
-    note: str | None = None
+    notes: tuple[str, ...] = ()
 
 
-def check(read: OptionsReading, core: BuiltCore, commit: str, committed: datetime.datetime) -> Checked:
+def check(read: OptionsReading, core: BuiltCore, commit: str, committed: datetime.datetime, names_commit: bool) -> Checked:
     """Every option the build was judged to declare is looked for in the built core, and every one it was judged not to.
-    `commit` is the source's, and `committed` when it was made."""
-    problem = note = None
+    `commit` is the source's, `committed` when it was made, and `names_commit` the Spec's."""
+    problem, notes = None, []
     missing = {
-        key: f"{where}, there only as the end of a longer text" if core.ends(key) else where
+        key: f"{where}, there only as the end of a longer text, as a linker may store it" if core.ends(key) else where
         for key, where in read.where.items() if not core.holds(key)
     }
     if missing:
@@ -98,28 +103,32 @@ def check(read: OptionsReading, core: BuiltCore, commit: str, committed: datetim
         if len(missing) == len(read.where) > 1:
             what = f"none of the {len(missing)} options' names is in the built core {core.build} ({core.day}), the first {_listed([next(iter(missing.items()))])}"
             wrong = "the start they share is read wrong, or this isn't the core's build"
-        problem = f"{what}. {_lag(core, commit, committed, wrong)}"
+        problem = f"{what}. {_lag(core, commit, committed, names_commit, wrong)}"
     unlisted = [(key, where) for key, where in read.left_out.items() if core.holds(key)]
     if unlisted:
         wrong = "the core asks for it by name, and the Options lists it in `by_name` with the line, or a name the Options settles is settled wrong"
-        note = (
+        notes.append(
             f"{_count(len(unlisted), 'option')} the build was judged not to declare, and the built core {core.build} ({core.day}) holds the name: {_listed(unlisted)}. "
-            f"{_lag(core, commit, committed, wrong)}"
+            f"{_lag(core, commit, committed, names_commit, wrong)}"
         )
-    return Checked(problem, note)
+    if read.unread:
+        notes.append(f"{_count(len(read.unread), 'line')} of the list in a branch the build leaves out with a key that can't be read, so it isn't looked for in the built core: {', '.join(read.unread)}")
+    return Checked(problem, tuple(notes))
 
 
 def _listed(keys: Iterable[tuple[str, str]]) -> str:
     return ", ".join(f"{key} ({where})" for key, where in keys)
 
 
-def _lag(core: BuiltCore, commit: str, committed: datetime.datetime, wrong: str) -> str:
-    """Whether the core may be older than the source, and what follows. Most cores hold the start of the commit they were built
-    from, in their version, which settles it. For another, the day it was built is weaker evidence: the index gives no hour, so
-    a day either way counts, and a commit can be pushed long after it was made."""
+def _lag(core: BuiltCore, commit: str, committed: datetime.datetime, names_commit: bool, wrong: str) -> str:
+    """Whether the core may be older than the source, and what follows. A core that names the commit it was built from settles it.
+    For one that names none, the day it was built is weaker evidence: the index gives no hour, so a day either way counts, and a
+    commit can be pushed long after it was made."""
     short, day = commit[:7], committed.date()
     if re.search(rb"(?<![0-9a-f])" + short.encode(), core.data):
         return f"The core holds {short}, the commit read, so it isn't older than the source: {wrong}"
+    if names_commit:
+        return f"The core doesn't hold {short}, the commit read, and it names the one it was built from, so that was another: scan again once the buildbot has built this one, and if this stays, {wrong}"
     if day < core.day - datetime.timedelta(days=1):
-        return f"The core doesn't hold {short}, the commit read, but that was made on {day}, before the core was built, so unless it was pushed later the core isn't older than the source: {wrong}"
-    return f"The core doesn't hold {short}, the commit read, which was made on {day}, so it may be older than the source: scan again once the buildbot has built it, and if this stays, {wrong}"
+        return f"The core names no commit, and the one read was made on {day}, before the core was built, so unless it was pushed later the core isn't older than the source: {wrong}"
+    return f"The core names no commit, and the one read was made on {day}, so the core may be older than the source: scan again once the buildbot has built it, and if this stays, {wrong}"

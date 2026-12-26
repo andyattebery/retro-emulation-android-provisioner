@@ -20,7 +20,8 @@ class Spec:
     #ifndef fallback the build's value overrides; its source is the build recipe, as the branch's is. `native` holds, for
     each of reap's systems the core may run, how the frame it draws while a game runs is read. `options` says where the core's
     own options are read, None for a core whose options no reader reads yet. `build` is the buildbot's name for the build
-    they're checked against, the first of the core's builds in defaults.yaml, where it isn't the core's own key."""
+    they're checked against, the first of the core's builds in defaults.yaml, where it isn't the core's own key, and
+    `names_commit` whether that build's version holds the start of the commit it was built from."""
 
     repository: str
     branch: str
@@ -30,6 +31,7 @@ class Spec:
     native: dict[str, Frame | PerGame] = field(default_factory=dict)
     options: Options | None = None
     build: str | None = None
+    names_commit: bool = True
 
 
 def _default(file: str, key: str, value: str, table: str = "") -> Pin:
@@ -643,6 +645,7 @@ SPECS: dict[str, Spec] = {
         "https://github.com/libretro/Mesen.git", "master", "Libretro/libretro.cpp",
         native={"nintendo_famicom_disk_system": _MESEN, "nintendo_nes": _MESEN},
         options=Options(_MESEN_OPTIONS),
+        names_commit=False,
     ),
     "mesen-s": Spec(
         "https://github.com/libretro/Mesen-S.git", "master", _MESEN_S,
@@ -651,6 +654,7 @@ SPECS: dict[str, Spec] = {
             "nintendo_super_game_boy": _MESEN_S_SUPER_GAME_BOY,
         },
         options=Options(_MESEN_S),
+        names_commit=False,
     ),
     "mgba": Spec(
         "https://github.com/libretro/mgba.git", "master", _MGBA,
@@ -727,6 +731,7 @@ SPECS: dict[str, Spec] = {
             Stated(96 / 64, ((_POKEMINI, r"^\s*info->geometry\.aspect_ratio = \(float\)video_width / \(float\)video_height;"), _POKEMINI_WIDTH, _POKEMINI_HEIGHT)),
         )},
         options=Options("libretro/libretro_core_options.h", flags=_unset(("jni/Android.mk", "jni/Application.mk", "build/Makefile.common"), "_3DS")),
+        names_commit=False,
     ),
     "prosystem": Spec(
         "https://github.com/libretro/prosystem-libretro.git", "master", _PROSYSTEM,

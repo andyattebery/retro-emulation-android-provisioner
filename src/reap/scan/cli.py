@@ -254,7 +254,7 @@ def _against_built(core: str, spec: cores.Spec, read: OptionsReading | None, cac
     if read is None:
         return Checked()
     try:
-        return check(read, built.get(spec.build or core), commit, cache.committed(spec.repository, commit))
+        return check(read, built.get(spec.build or core), commit, cache.committed(spec.repository, commit), spec.names_commit)
     except ScanError as exc:
         return Checked(f"couldn't check the options against the built core: {exc}")
 
@@ -293,7 +293,7 @@ def _scan_cores(names: list[str], specs: dict[str, cores.Spec], cache: Any, buil
             report = cores.compare(core, release, stored, name, where, natives, read)
             checked = _against_built(core, spec, read, cache, built, commit)
             report.problems += problems + ([checked.problem] if checked.problem else [])
-            report.notes += [checked.note] if checked.note else []
+            report.notes += checked.notes
         if spec.options is None:
             report.notes.append(NOT_READ)
         print(report.render(), file=out)
@@ -323,9 +323,8 @@ def _accept_core(core: str, specs: dict[str, cores.Spec], cache: Any, built: Bui
     appdata.save_core(cores_dir, appdata.StoredCore(core, appdata.CoreSource(spec.repository, spec.branch, commit), name, native, options))
     counts = " and ".join(_count(len(facts), word) for facts, word in ((native, "system"), (options, "option")) if facts)
     print(f"{core}: accepted {release.name} ({commit[:7]}): library_name {json.dumps(name, ensure_ascii=False)}{f', with {counts}' if counts else ''}", file=out)
-    for note in (NOT_READ if spec.options is None else None, checked.note):
-        if note:
-            print(f"  {note}", file=out)
+    for note in ([NOT_READ] if spec.options is None else checked.notes):
+        print(f"  {note}", file=out)
     return 0
 
 

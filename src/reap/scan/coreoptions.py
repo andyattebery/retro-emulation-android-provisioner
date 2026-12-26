@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable, Iterator
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from reap.appdata import CoreOption
 from reap.errors import ScanError
@@ -79,12 +79,14 @@ class Options:
 class OptionsReading:
     """What was read: the options by key, the path:line of each, and the keys whose declared default is none of the
     option's choices, or is left out, so that RetroArch starts them at the first. `left_out` gives the path:line of each
-    option the list has and the build doesn't declare, but for those of the Options' `by_name`."""
+    option the list has and the build doesn't declare, but for those of the Options' `by_name`, and `unread` that of each
+    row the build leaves out whose key can't be read."""
 
     options: dict[str, CoreOption]
     where: dict[str, str]
     first_choice: tuple[str, ...] = ()
     left_out: dict[str, str] = field(default_factory=dict)
+    unread: tuple[str, ...] = ()
 
 
 _ANDROID = ("ANDROID", "__ANDROID__")  # what the toolchain defines for every Android build: the one list here held to no line
@@ -412,20 +414,27 @@ def read_options(tree: Tree, options: Options) -> OptionsReading:
         raise ScanError(f"{options.file}:{start}: the list holds no option")
     if unused := options.filled.keys() - filled:
         raise ScanError(f"{options.file}: declares no {', '.join(sorted(unused))}, which the core's Options says how the core fills")
-    keys = dict(_keys(build, start, column, end))
+    keys: dict[str, int] = {}
+    unread: dict[str, None] = {}
+    for key, number in _keys(build, start, column, end):
+        if key is None:
+            unread[f"{options.file}:{number}"] = None
+        else:
+            keys[key] = number
     if lost := read.keys() - keys.keys():
         raise ScanError(f"{options.file}:{start}: {', '.join(sorted(lost))} not found again among the list's rows in every branch: teach _keys the row's form")
     left_out = {key: f"{options.file}:{number}" for key, number in keys.items() if key not in read}
     for key, pins in options.by_name.items():
         held(tree, f"{key} being asked for by name", pins, "find whether the core still asks for it, and fix the core's Options")
         if left_out.pop(key, None) is None:
-            raise ScanError(f"{options.file}: {key}, which the core's Options says the build doesn't declare, {f'is declared at {where[key]}' if key in read else 'is in no row of the list'}")
-    return OptionsReading(read, where, tuple(sorted(first_choice)), left_out)
+            raise ScanError(f"{options.file}: {key}, which the core's Options says the build doesn't declare, {f'is declared at {where[key]}' if key in read else 'is in no row of the list: the row has gone, or the start of every key is read wrong'}")
+    return OptionsReading(read, where, tuple(sorted(first_choice)), left_out, tuple(unread))
 
 
-def _keys(build: _Build, start: int, column: int, end: int) -> Iterator[tuple[str, int]]:
+def _keys(build: _Build, start: int, column: int, end: int) -> Iterator[tuple[str | None, int]]:
     """The key and line of each row of the list, in every branch of every condition. A branch begins as deep in braces as
-    the #if it belongs to, since the list has to be whole whichever the build takes."""
+    the #if it belongs to, since the list has to be whole whichever the build takes. A key is None where it can't be read,
+    as in a branch for another platform, whose names nothing here defines: that's no reason to stop, since the build has no such row."""
     source = build.sources[-1]
     depth, keys = 0, ()  # `keys`: what the key being read may be so far, by the branches it has passed; none outside a key
     opened: list[tuple[int, tuple[str, ...], list[str], bool]] = []  # per open #if: the depth and `keys` it began with, the `keys` its branches gave, whether it has an #else
@@ -446,22 +455,30 @@ def _keys(build: _Build, start: int, column: int, end: int) -> Iterator[tuple[st
             continue
         for raw in build.tokens([(number, line[column:] if number == start else line)]):
             try:
-                tokens = list(build.spelled_out([raw])) if depth == 0 or keys else [raw]  # a name may stand for a key, or for a whole row
-                for token in tokens:
-                    if keys and token.kind == "text":
-                        keys = tuple(key + _unescaped(token.text, f"{source.file}:{number}") for key in keys)
-                        continue
+                tokens = [
+                    replace(token, text=_unescaped(token.text, "")) if keys and token.kind == "text" else token
+                    for token in (build.spelled_out([raw]) if depth == 0 or keys else (raw,))  # a name may stand for a key, or for a whole row
+                ]
+            except ScanError:
+                yield None, number
+                keys = ()
+                continue
+            for token in tokens:
+                if keys and token.kind == "text":
+                    keys = tuple(key + token.text for key in keys)
+                    continue
+                if any(keys):
                     yield from ((key, number) for key in keys if key)
-                    keys = ()
-                    if token.kind == "{":
-                        depth += 1
-                        keys = ("",) if depth == 1 else ()
-                    elif token.kind == "}":
-                        depth -= 1
-                        if depth < 0:
-                            return
-            except ScanError as exc:
-                raise ScanError(f"{exc} (in a row the build leaves out, whose key is read to look for it in the built core)") from exc
+                elif keys and token.kind not in ("null", ",", "}"):  # a row that opens with something else: `.key = "…"`, say
+                    yield None, number
+                keys = ()
+                if token.kind == "{":
+                    depth += 1
+                    keys = ("",) if depth == 1 else ()
+                elif token.kind == "}":
+                    depth -= 1
+                    if depth < 0:
+                        return
 
 
 def _list(build: _Build, calls: set[str]) -> tuple[str, int, int]:

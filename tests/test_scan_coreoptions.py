@@ -140,11 +140,22 @@ def test_the_options_the_build_leaves_out_are_named_with_their_lines():
 ], ids=["macro-row", "macro-key", "label", "nested", "tail", "branches", "no-else", "opened", "no-key"])
 def test_a_left_out_key_is_read_in_the_forms_a_row_takes(left_out, found):
     above = f'#define PREFIX "core_" // {{\n#define ROW {row("core_whole").strip()}'
-    assert sorted(read(file(left_out + row(), above=above), JNI, flags=NET).left_out) == sorted(found)
+    reading = read(file(left_out + row(), above=above), JNI, flags=NET)
+    assert sorted(reading.left_out) == sorted(found) and reading.unread == ()
 
 
-def test_a_left_out_key_that_cant_be_read_is_a_scanner_problem_that_says_so():
-    problem(r"options.h:6: PSP_KEY has no text this reader finds.* \(in a row the build leaves out", file("#ifdef PSP\n" + row().replace('"core_a"', "PSP_KEY") + "#endif\n" + row()), JNI, flags=NET)
+@pytest.mark.parametrize("left_out, lines", [
+    (row().replace('"core_a"', "PSP_KEY"), (6,)),  # a name only the other platform defines
+    (row().replace('"core_a"', 'KEY("core_x")'), (6,)),
+    ('ROW("core_x"),\n' + row().replace('"core_a"', '("core_x")'), (6, 7)),
+    (row().replace('"core_a"', '.key = "core_x"'), (6,)),
+    (row("core_\\xC2"), (6,)),
+    ("this isn't C at all\n", (6,)),
+], ids=["name", "macro", "row-macro", "designated", "escape", "prose"])
+def test_a_left_out_key_that_cant_be_read_is_given_by_its_line_and_stops_nothing(left_out, lines):
+    found = read(file("#ifdef PSP\n" + left_out + row("core_low") + "#endif\n" + row()), JNI, flags=NET)
+    assert list(found.options) == ["core_a"] and list(found.left_out) == ["core_low"]
+    assert found.unread == tuple(f"options.h:{line}" for line in lines)
 
 
 def test_a_row_lost_among_the_branches_is_a_scanner_problem():
@@ -157,7 +168,7 @@ def test_a_name_the_core_only_asks_for_is_listed_with_its_line():
     assert read(file(rows), files, flags=NET, by_name={"core_psp": asks}).left_out == {"core_low": "options.h:7"}
     problem("core.c: .*, which core_psp being asked for by name rests on, matches nothing: find whether the core still asks", file(rows), {**files, "core.c": ""}, flags=NET, by_name={"core_psp": asks})
     problem("options.h: core_a, which the core's Options says the build doesn't declare, is declared at options.h:9", file(rows), files, flags=NET, by_name={"core_a": asks})
-    problem("options.h: core_b, which the core's Options says the build doesn't declare, is in no row of the list", file(rows), files, flags=NET, by_name={"core_b": asks})
+    problem("options.h: core_b, which the core's Options says the build doesn't declare, is in no row of the list: the row has gone, or the start of every key is read wrong", file(rows), files, flags=NET, by_name={"core_b": asks})
 
 
 def test_a_name_the_file_or_a_header_works_out_is_followed():

@@ -750,10 +750,12 @@ def test_an_option_the_built_core_lacks_stops_the_scan_and_accept(tmp_path):
     spec = replace(CORE, options=Options("options.h"), build="app_gles3")
     web = buildbot(b"\0app_a\0", build="app_gles3")
     code, out, _err = run_cores(tmp_path, with_options("app_a", "app_b", name="App2"), "scan", spec=spec, web=web)
-    assert code == 1 and "  Scanner problem (1):\n    1 option not in the built core app_gles3 (2026-12-25): app_b (options.h:3). The core doesn't hold master-, the commit read, but that was made on 2026-12-20" in out
+    assert code == 1 and "  Scanner problem (1):\n    1 option not in the built core app_gles3 (2026-12-25): app_b (options.h:3). The core doesn't hold master-, the commit read, and it names the one it was built from" in out
     assert (tmp_path / "var" / "sources" / "cores").is_dir()
     code, _out, err = run_cores(tmp_path, with_options("app_a", "app_b"), "accept", "app", spec=spec, web=web)
     assert code == 1 and "reap-scan: error: 1 option not in the built core app_gles3" in err and not (tmp_path / "data" / "cores").exists()
+    code, out, _err = run_cores(tmp_path, with_options("app_a", "app_b"), "scan", spec=replace(spec, names_commit=False), web=web)
+    assert code == 1 and "The core names no commit, and the one read was made on 2026-12-20" in out
     # and so does a core that can't be had: the options are then checked by nothing
     down = FakeWeb({url: Page(status=503) for url in web.pages})
     code, out, _err = run_cores(tmp_path, with_options("app_a"), "scan", spec=spec, web=down)
