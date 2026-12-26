@@ -985,9 +985,8 @@ def test_by_hand_binds_send_you_to_their_keys_so_each_has_a_label(tmp_path):
     assert (by_hand.binds.route, by_hand.binds.where) == ("by_hand", "Settings > Pad")
     assert by_hand.shows() == by_hand.uses() == {("retroarch.cfg", key) for key in names}
 
-    places = {CFG: Place("file", format="preferences", keys_from="own", at=(Alternative("private", CFG),))}
-
-    def stored(*unnamed):
+    def stored(*unnamed, base="private"):
+        places = {CFG: Place("file", format="preferences", keys_from="own", at=(Alternative(base, CFG),))}
         keys = tuple(Key(CFG, key, "button", label=None if key in unnamed else "/".join(key).upper()) for key in names)
         return StoredScan("retroarch", Source("r", "v1", "abc"), Facts(FACTS.build, "1", places, None, keys))
 
@@ -997,7 +996,36 @@ def test_by_hand_binds_send_you_to_their_keys_so_each_has_a_label(tmp_path):
     assert str(info.value) == "retroarch.yaml:\n  binds.l2: pad/l2 has no label in the stored scan to send you to"
     written = write(tmp_path, f"binds: {{{slots}}}\n")
     assert written.binds.route == "file" and written.shows() == set() and written.uses() == by_hand.uses()
-    check_mapping(written, stored(*names), SETTINGS)  # reap writes these, so they need no name
+    check_mapping(written, stored(*names, base="app_external"), SETTINGS)  # reap writes these, so they need no name
+
+
+def test_binds_go_by_hand_exactly_where_the_file_is_the_apps_own_and_its_layout_has_one_line(tmp_path):
+    slots = "file: retroarch.cfg, encoder: keycode, slots: {south: [a]}"
+    by_hand, written = write(tmp_path, f"binds: {{route: by_hand, where: Pad, {slots}}}\n"), write(tmp_path, f"binds: {{{slots}}}\n")
+
+    def problem(mapping, *bases):
+        """What check_mapping says of it, with the file at each of these bases."""
+        place = Place("file", format="ini", keys_from="own", at=tuple(Alternative(base, CFG, when) for base, when in zip(bases, ("always", "fallback"))))
+        facts = Facts(FACTS.build, "1", {CFG: place, "data": Place("folder", purpose="data", at=(Alternative("app_external"),))}, None,
+                      (Key(CFG, ("a",), "button", label="A"),))
+        try:
+            check_mapping(mapping, StoredScan("retroarch", Source("r", "v1", "abc"), facts), SETTINGS)
+        except ConfigError as exc:
+            return str(exc).removeprefix("retroarch.yaml:\n  ")
+
+    assert problem(by_hand, "private") is None and problem(written, "data") is None
+    assert problem(by_hand, "data") == "binds: retroarch.cfg isn't in the app's own storage alone, so reap writes it: leave route and where out"
+    assert problem(written, "private") == "binds: retroarch.cfg is in the app's own storage, where reap can't write, so they need route: by_hand"
+    assert problem(by_hand, "private", "data") is not None and problem(written, "private", "data") is None  # it can be reached
+    layout = "settings:\n  controls.layout: {route: by_hand, where: Pad}\n"
+    twice = write(tmp_path, f"binds: {{route: by_hand, where: Pad, {slots}}}\n{layout}")
+    assert problem(twice, "private") == "binds: settings.controls.layout is by hand too, and an app's layout is one line"
+
+
+def test_a_mapping_shows_the_keys_of_its_by_hand_routes_and_of_its_by_hand_binds(tmp_path):
+    both = write(tmp_path, "binds: {route: by_hand, where: Pad, file: retroarch.cfg, encoder: keycode, slots: {south: [a]}}\n"
+                           "settings:\n  display.filter: {route: by_hand, where: Video, file: retroarch.cfg, key: smooth, values: {nearest: n}}\n")
+    assert both.shows() == both.uses() == {("retroarch.cfg", ("a",)), ("retroarch.cfg", ("smooth",))}
 
 
 def test_a_mapping_holds_only_its_blocks(tmp_path):

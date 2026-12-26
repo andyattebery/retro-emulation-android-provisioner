@@ -823,11 +823,20 @@ def check_mapping(mapping: Mapping, stored: StoredScan | None, settings: dict[st
 
         if mapping.binds is not None:
             binds = mapping.binds
+            layout = mapping.settings.get("controls.layout")
+            if binds.route == "by_hand" and layout is not None and layout.route == "by_hand":
+                problems.append("binds: settings.controls.layout is by hand too, and an app's layout is one line")
             if binds.file not in own:
                 problems.append(f"binds: {binds.file} isn't a file place with its own keys")
             elif problem := scoped_problem(binds.file):
                 problems.append(f"binds: {problem}")
             else:
+                at = own[binds.file].at
+                private = bool(at) and all(alternative.base == "private" for alternative in at)
+                if binds.route == "by_hand" and not private:
+                    problems.append(f"binds: {binds.file} isn't in the app's own storage alone, so reap writes it: leave route and where out")
+                elif binds.route == "file" and private:
+                    problems.append(f"binds: {binds.file} is in the app's own storage, where reap can't write, so they need route: by_hand")
                 keys = [(f"binds.{slot}", key) for slot, paths in binds.slots.items() for key in paths]
                 if binds.device is not None:
                     keys.append(("binds.device", binds.device.key))
