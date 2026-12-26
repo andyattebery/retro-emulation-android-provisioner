@@ -24,7 +24,8 @@ IDS = set(BUILTIN.defaults["systems"])
 @pytest.fixture
 def apps(tmp_path):
     for core, options in (("snes9x", SNES9X), ("mgba", MGBA), ("fbneo", None)):
-        save_core(tmp_path / "cores", StoredCore(core, CoreSource("u", "master", "c"), core, {}, options))
+        library_name = "Super Snes" if core == "snes9x" else core
+        save_core(tmp_path / "cores", StoredCore(core, CoreSource("u", "master", "c"), library_name, {}, options))
     return Apps(tmp_path / "apps", BUILTIN.settings)
 
 
@@ -56,6 +57,7 @@ def test_a_cores_options_are_checked_in_every_tier(apps):
     message = problems({"cores": {"snes9x": {"options": {"snes9x_blnd": "blur", "snes9x_blend": "x", "mgba_gb": True}}},
                         "profiles": [{"name": "a", "match": {"model": "M"}, "cores": {"mgba": {"options": {"mgba_gb": 1}}}}]}, apps)
     assert "cores.snes9x.options: `snes9x_blnd` isn't an option of `snes9x` (did you mean `snes9x_blend`?)" in message
+    assert "(did you mean `snes9x_blend`?); `reap config options snes9x` lists them" in message
     assert "cores.snes9x.options.snes9x_blend: expected one of" in message
     assert "cores.snes9x.options: `mgba_gb` isn't an option of `snes9x`; it is one of `mgba`'s" in message
     assert "profiles[0].cores.mgba.options.mgba_gb: expected one of" in message
@@ -66,6 +68,14 @@ def test_a_core_reap_knows_no_options_of_is_refused_with_why(apps):
     message = problems({"cores": {"fbneo": {"options": {"a": "b"}}, "snes9": {"options": {"a": "b"}}}}, apps)
     assert "cores.fbneo.options: reap doesn't know `fbneo`'s options: the core builds its list of them as it runs" in message
     assert "cores.snes9.options: reap has no facts of a core `snes9`, so it knows none of its options (did you mean `snes9x`?)" in message
+    message = problems({"cores": {"Super Snes": {"options": {"a": "b"}}, "myown": {"options": {"a": "b"}}}}, apps)
+    assert "a core `Super Snes`, so it knows none of its options (did you mean `snes9x`?)" in message  # by the name RetroArch shows
+    assert "a core `myown`, so it knows none of its options (the cores it has facts of: fbneo, mgba, snes9x)" in message
+
+
+def test_the_menus_name_for_an_option_gets_the_option(apps):
+    message = problems({"cores": {"mgba": {"options": {"game boy": "ON"}}}}, apps)
+    assert "`game boy` isn't an option of `mgba` (did you mean `mgba_gb`?)" in message
 
 
 @pytest.mark.parametrize("kind, name", [("cores", "snes9x"), ("systems", "nintendo_snes")])
@@ -163,5 +173,5 @@ def test_a_config_file_with_options_loads(tmp_path, apps):
     (tmp_path / "config.yaml").write_text("cores: {snes9x: {options: {snes9x_blend: no, snes9x_aspect: '4:3', snes9x_speed: 2}}}\n", encoding="utf-8")
     load_user(tmp_path / "config.yaml", IDS, apps=apps)
     (tmp_path / "config.yaml").write_text("cores: {snes9x: {options: {snes9x_aspect: 4:3}}}\n", encoding="utf-8")
-    with pytest.raises(ConfigError, match="not 243; YAML reads .* or 4:3 as a number.*quote it"):
+    with pytest.raises(ConfigError, match="not 243 .did you mean `'4:3'`"):
         load_user(tmp_path / "config.yaml", IDS, apps=apps)

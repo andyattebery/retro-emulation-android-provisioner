@@ -7,7 +7,7 @@ This doc covers the settings you declare:
 - an app's own data folder;
 - overrides for one app, one core or one system;
 - shaders: the table of looks;
-- an app's own keys;
+- an app's own keys, and a RetroArch core's own options;
 - how a setting is defined, and how a new one is added.
 
 How reap finds out what each app has, and how each setting reaches it, is in
@@ -432,10 +432,10 @@ any.
 - **An option goes by the core's own name for it, and a value by the core's own word.** `reap config options <core>` lists each
   option: its name, what RetroArch's menu calls it, its choices, each with the menu's word where that is another, and its default.
   It needs no device and doesn't read your config. A choice is shown as you'd type it, so one that needs quotes has them, and so has one with a bracket of its own:
-  `'mame (ym2612)'` is all one choice, and in `blur (Smoothed)` the bracket is the menu's word for `blur`.
+  `'mame (ym2612)'` is all one choice, and in `cc (Cosine)` the bracket is the menu's word for `cc`.
 - **Checked against the options reap has stored for the core** ([scanning.md](scanning.md#a-cores-options)), in every tier: an unknown option
-  gets the closest name, or the core that has it, and a value that isn't one of the option's choices gets the list, or, where the
-  list is very long, its length and the command that gives it.
+  gets the core that has it, or the closest name where one is close, and the command that lists them. A value that isn't one of the
+  option's choices gets the list, or its length where it is very long, and the choice you likely meant.
 - **What a value means:**
 
   | you write | it means |
@@ -445,14 +445,13 @@ any.
   | `false`, or YAML's other words for it (`off`, `No`) | the option's one choice that is a word for no: `disabled`, `off`, `false` or `no`, in any case |
   | `true`, or `on`, `Yes` | its one choice that is a word for yes: `enabled`, `on`, `true` or `yes`, in any case |
 
-  An option with no such choice, or two, doesn't take that value. A number that is no choice is refused with a hint to quote it, since YAML
-  reads an unquoted `4:3` as 243 and `0xd420` as 54304. The merged config holds the core's word, so `reap config show` says `disabled`
-  where you wrote `off`.
+  An option with no such choice, or two, doesn't take that value. YAML reads an unquoted `4:3` as 243 and `0xd420` as 54304, so a number that is
+  no choice is refused with the choice it stands for, `'4:3'`, or the one with a unit, `150%`, else with a hint to quote such a text. The merged config holds the core's word, so `reap config show` says `disabled`
+  where you wrote `off`, but for a value that does nothing (below).
 - **An option whose choices the core makes when it runs** (`open` in its stored facts) takes any text, which reap can't check, but for a line
   break or a double quote, which RetroArch's options file can't hold.
-- **A system's options are for the core that system runs on,** whichever tier picked it, so they are checked once the tiers have merged. For a system,
-  its own value beats its core's, but any value of yours beats a built-in one, as for a setting. One that belongs to another of reap's cores does nothing, and neither does any where the system isn't on RetroArch:
-  `reap config show` marks it `(unused)`, and `plan` notes it, with why, where the value is yours. Its value isn't checked. Only a
+- **A system's options are for the core that system runs on,** whichever tier picked it, so they are checked once the tiers have merged. One that belongs to another
+  of reap's cores does nothing, and neither does any where the system isn't on RetroArch: `reap config show` marks it `(unused)`, and `plan` notes it, with why, where the value is yours. Its value isn't checked. Only a
   name no core has is refused.
 - **Nothing is ever unset.** To go back to the core's default, write the default.
 - **A core reap knows no options of is refused, with why:** FinalBurn Neo, MAME 2003-Plus and NeoCD, which build their list as they run, and a

@@ -12,7 +12,7 @@ from typing import Any
 
 import yaml
 
-from reap.appdata.common import _QUOTE_IT, _built, _json, _lines, _record, _text_field, _write_atomic
+from reap.appdata.common import _QUOTE_IT, _built, _json, _lines, _record, _text_field, _write_atomic, text
 from reap.appdata.native import Native, native_from, native_json
 from reap.errors import ConfigError
 
@@ -39,6 +39,14 @@ class CoreSource:
     def __post_init__(self) -> None:
         for name in ("repository", "branch", "commit"):
             _text_field(f"source.{name}", getattr(self, name))
+
+
+def _bare(choice: str) -> Any:
+    """What YAML reads a choice as when it has no quotes; the choice itself where it can't, as for *x or 2001-99-99."""
+    try:
+        return yaml.safe_load(choice)
+    except (yaml.YAMLError, ValueError):
+        return choice
 
 
 @dataclass(frozen=True)
@@ -82,20 +90,24 @@ class CoreOption:
             return None
         return found[0] if len(found) == 1 else None
 
-    def check(self, value: Any) -> str | None:
-        """What is wrong with a config's value for this option, or None when it means one of the choices."""
+    def check(self, value: Any, core: str) -> str | None:
+        """What is wrong with a config's value for this option of `core`'s, or None when it means one of the choices."""
         if self.choice(value) is not None:
             return None
-        quote = _QUOTE_IT if isinstance(value, (bool, int, float)) else ""
-        if self.open and isinstance(value, str):
-            return "a value in RetroArch's options file can't hold a line break or a double quote"
         if self.open:
-            return f"the core makes its choices when it runs, so reap takes any text, not {value!r}{quote}"
-        hint = f" (did you mean `{self.typed(meant)}`?)" if isinstance(value, str) and (meant := self._meant(value)) else ""
+            if isinstance(value, str):
+                return "a value in RetroArch's options file can't hold a line break or a double quote"
+            return f"the core makes its choices when it runs, so reap takes any text, not {value!r}{_QUOTE_IT}"
         listed = ", ".join(self.typed(name) for name, _label in self.values)
         if len(listed) > _LISTED:
-            listed = f"its {len(self.values)} choices, which `reap config options <core>` lists"
-        return f"expected one of {listed}, not {value!r}{hint}{quote}"
+            listed = f"its {len(self.values)} choices, which `reap config options {core}` lists"
+        if isinstance(value, bool):  # quoting it wouldn't help: 'on' is no choice either
+            words, means = ("on or yes", "yes") if value else ("off or no", "no")
+            return f"expected one of {listed}; YAML reads an unquoted {words} as {text(value)}, and no one choice here means {means}"
+        if meant := self._meant(value) if isinstance(value, str) else self._meant_number(value):
+            return f"expected one of {listed}, not {value!r} (did you mean `{self.typed(meant)}`?)"
+        quote = "" if isinstance(value, str) else "; YAML reads an unquoted 4:3 or 0x1F as a number, so quote a text like those"
+        return f"expected one of {listed}, not {value!r}{quote}"
 
     def _meant(self, value: str) -> str | None:
         """The choice a text that is none was likely meant for: one in another case, one by the menu's word for it, or the
@@ -105,17 +117,22 @@ class CoreOption:
                 return name
         return next(iter(difflib.get_close_matches(value, [name for name, _label in self.values], n=1, cutoff=0.6)), None)
 
+    def _meant_number(self, value: int | float) -> str | None:
+        """The choice a number that is none was likely meant for: one YAML reads as that number when it has no quotes, such as
+        4:3, or the number with a unit, such as 150%."""
+        number = text(int(value) if isinstance(value, float) and value.is_integer() else value)
+        with_unit = re.compile(rf"\+?{re.escape(number)} ?[A-Za-z%].*")
+        names = [name for name, _label in self.values]
+        misread = [name for name in names if isinstance(bare := _bare(name), (int, float)) and not isinstance(bare, bool) and bare == value]
+        return next(iter(misread + [name for name in names if with_unit.fullmatch(name) and not name.startswith("0x")]), None)
+
     def typed(self, choice: str) -> str:
         """A choice as you'd type it in config.yaml: quoted where YAML would read the bare word as something this option
         doesn't match to it, such as '4:3', or would drop part of it, such as a space at its end; and quoted where it holds a
         bracket, so that nobody takes 'mame (ym2612)' for a choice `mame` and a remark."""
         style = "'" if "(" in choice else None
         dumped = yaml.safe_dump([choice], default_style=style, default_flow_style=True, allow_unicode=True, width=float("inf")).strip()[1:-1]
-        try:
-            bare = yaml.safe_load(choice)
-        except yaml.YAMLError:  # such as *x: only quoted is it a text
-            return dumped
-        return choice if isinstance(bare, (bool, int, float)) and self.choice(bare) == choice else dumped
+        return choice if isinstance(bare := _bare(choice), (bool, int, float)) and self.choice(bare) == choice else dumped
 
 
 def option_json(option: CoreOption) -> dict[str, Any]:

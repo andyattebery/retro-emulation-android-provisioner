@@ -14,7 +14,7 @@ def option(*choices, default=None, open=False, label="Label"):
 
 SNES9X = {
     "snes9x_aspect": option("4:3", "auto", "8:7"),
-    "snes9x_blend": option("disabled", "merge", ("blur", "Smoothed")),
+    "snes9x_blend": option(("disabled", "Disabled"), "merge", ("blur", "Smoothed")),
     "snes9x_speed": option("1.0", "2", "60"),
 }
 MGBA = {"mgba_gb": option("OFF", "ON", label="Game Boy"), "mgba_carts": option(default="none", open=True)}
@@ -54,34 +54,57 @@ def test_an_open_option_takes_any_text_and_its_own_listed_words():
     cartridge = option("none", "60", "off", open=True)
     assert cartridge.choice("Game (USA).crt") == "Game (USA).crt"
     assert (cartridge.choice(60), cartridge.choice(False)) == ("60", "off")
-    assert cartridge.choice(5) is None and "takes any text, not 5; YAML reads" in cartridge.check(5)
+    assert cartridge.choice(5) is None and "takes any text, not 5; YAML reads" in cartridge.check(5, "snes9x")
     for text in ('a "b"', "a\nb"):  # RetroArch's file has no way to hold them
-        assert cartridge.choice(text) is None and "can't hold a line break or a double quote" in cartridge.check(text)
+        assert cartridge.choice(text) is None and "can't hold a line break or a double quote" in cartridge.check(text, "snes9x")
 
 
 def test_a_wrong_value_gets_the_list_and_the_likely_choice():
     blend = SNES9X["snes9x_blend"]
-    assert blend.check("blur") is None and blend.check(False) is None
-    assert blend.check("blurr") == "expected one of disabled, merge, blur, not 'blurr' (did you mean `blur`?)"
-    assert "(did you mean `blur`?)" in blend.check("smoothed")  # the menu's word for it
-    assert "(did you mean `disabled`?)" in blend.check("Disabled")
-    assert "did you mean" not in blend.check("xyz")
-    assert blend.check(3).endswith("so quote it") and blend.check(True).endswith("so quote it")
-    assert SNES9X["snes9x_aspect"].check(243).startswith("expected one of '4:3', auto, '8:7', not 243; YAML reads")
-    assert "(did you mean `'4:3'`?)" in SNES9X["snes9x_aspect"].check("4;3")  # as you would type it
+    assert blend.check("blur", "snes9x") is None and blend.check(False, "snes9x") is None
+    assert blend.check("blurr", "snes9x") == "expected one of disabled, merge, blur, not 'blurr' (did you mean `blur`?)"
+    assert "(did you mean `blur`?)" in blend.check("smoothed", "snes9x")  # the menu's word for it
+    assert "(did you mean `disabled`?)" in blend.check("Disabled", "snes9x")
+    assert "did you mean" not in blend.check("xyz", "snes9x")
+    assert "(did you mean `'4:3'`?)" in SNES9X["snes9x_aspect"].check("4;3", "snes9x")  # as you would type it
+
+
+@pytest.mark.parametrize("choices, value, meant", [
+    (("4:3", "auto"), 243, "'4:3'"),  # what YAML makes of an unquoted 4:3
+    (("0xd420", "0xd500"), 0xd420, "'0xd420'"),
+    (("100%", "150%"), 150, "150%"),
+    (("original", "2x", "2x_hv"), 2.0, "2x"),
+    (("disabled", "+25%"), 25, "+25%"),
+    (("4 frames", "8:7"), 4, "4 frames"),
+])
+def test_a_number_that_is_no_choice_gets_the_one_it_stands_for(choices, value, meant):
+    assert option(*choices).check(value, "x").endswith(f"(did you mean `{meant}`?)")
+
+
+@pytest.mark.parametrize("choices, value", [
+    (("50", "60"), 55), (("50%", "60%"), 5), (("0xd420", "auto"), 0), (("1", "2"), float("nan")), (("8:7", "x"), 8), (("off", "x"), 0),
+])
+def test_a_number_that_stands_for_none_gets_the_word_about_quotes(choices, value):
+    message = option(*choices).check(value, "x")
+    assert "did you mean" not in message and message.endswith("so quote a text like those")
+
+
+def test_true_or_false_with_no_word_for_it_is_told_so_and_not_to_quote_it():
+    assert option("auto", "ntsc").check(False, "x") == "expected one of auto, ntsc; YAML reads an unquoted off or no as false, and no one choice here means no"
+    assert option("off", "weak").check(True, "x").endswith("reads an unquoted on or yes as true, and no one choice here means yes")
 
 
 def test_a_very_long_list_is_left_to_the_command_that_gives_it():
     many = option(*(f"palette number {n}" for n in range(200)))
-    message = many.check("palette numbr 7")
-    assert message.startswith("expected one of its 200 choices, which `reap config options <core>` lists, not") and "did you mean `palette number 7`?" in message
+    message = many.check("palette numbr 7", "gambatte")
+    assert message.startswith("expected one of its 200 choices, which `reap config options gambatte` lists, not") and "did you mean `palette number 7`?" in message
 
 
 @pytest.mark.parametrize("choice, typed", [
     ("60", "60"), ("off", "off"), ("auto", "auto"), ("+25%", "+25%"),
     ("4:3", "'4:3'"), ("0x1F", "'0x1F'"), ("null", "'null'"), ("ends in a space ", "'ends in a space '"),
     ("mame (ym2612)", "'mame (ym2612)'"),  # quoted for the reader: a bracket is where the listing puts the menu's word
-    ("*x", "'*x'"), ("[x", "'[x'"),
+    ("*x", "'*x'"), ("[x", "'[x'"), ("2001-99-99", "'2001-99-99'"),
 ])
 def test_a_choice_has_quotes_only_where_it_needs_them(choice, typed):
     assert option(choice, "other").typed(choice) == typed

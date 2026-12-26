@@ -49,7 +49,7 @@ def unused_options(values: dict[str, Any], apps: Apps) -> dict[tuple[str, ...], 
 
 
 def settle(values: dict[str, Any], apps: Apps) -> None:
-    """Each option in use in a checked config, put in its core's own word for the value. An unused one stays as typed."""
+    """Each option in use in a checked config, put in its core's own word for the value. An unused one stays as YAML read it."""
     for kind in ("cores", "systems"):
         for key, spec, name, value in list(_named(values, kind)):
             option = options_of(key if kind == "cores" else running_core(spec), apps).get(name)

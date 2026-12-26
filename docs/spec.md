@@ -247,7 +247,8 @@ checked, and on which device.
     own keys, which beat a setting that writes the same key.
   - A RetroArch core takes its own options, by the core's names for them and for their values, for the core or for one system
     on it. `reap config options <core>` lists a core's options, their choices and their defaults. An option or a value the
-    core hasn't got is refused when the config loads; one a system can't use, because it runs on another core or in another
+    core hasn't got is refused before anything reaches a device: a core's when the config loads, a system's once the tiers have
+    merged. One a system can't use, because it runs on another core or in another
     app, is only unused, and `reap config show` marks it. None is written to a device yet.
   - `device.controller_mode` picks the handheld's controller arrangement, `xbox` unless you say
     otherwise.

@@ -363,19 +363,33 @@ def _check_raw_level(level, path, prefix, facts, file, paths, problems, format, 
             problems.unknown(path, part, sorted(nexts))
 
 
+def _core_hint(word: str, apps: Apps) -> str:
+    """The core `word` was likely meant for: one in another case or by the name RetroArch shows, else the closest spelling."""
+    for core in apps.cores():
+        if word.casefold() in (core.casefold(), apps.core(core).library_name.casefold()):
+            return f" (did you mean `{core}`?)"
+    return _hint(word, apps.cores())
+
+
 def no_options(core: str, apps: Apps) -> str | None:
     """Why reap knows no options of a core, or None when it knows them."""
     stored = apps.core(core)
     if stored is None:
-        return f"reap has no facts of a core `{core}`, so it knows none of its options{_hint(core, apps.cores())}"
+        hint = _core_hint(core, apps) or f" (the cores it has facts of: {', '.join(apps.cores())})"
+        return f"reap has no facts of a core `{core}`, so it knows none of its options{hint}"
     if stored.options is None:
         return f"reap doesn't know `{core}`'s options: the core builds its list of them as it runs, which reap can't read yet"
     return None
 
 
 def _no_such_option(name: str, core: str, options: dict[str, CoreOption], apps: Apps) -> str:
-    whose = owner(name, apps)
-    return f"`{name}` isn't an option of `{core}`" + (f"; it is one of `{whose}`'s" if whose else _hint(name, options))
+    """What is said of a name that is no option of a core whose options reap knows: whose it is, or the option meant, by the
+    menu's name for it or the closest spelling."""
+    if (whose := owner(name, apps)) is not None:
+        return f"`{name}` isn't an option of `{core}`; it is one of `{whose}`'s"
+    by_label = [key for key, option in options.items() if option.label.casefold() == name.casefold()]
+    hint = f" (did you mean `{by_label[0]}`?)" if by_label else _hint(name, options)
+    return f"`{name}` isn't an option of `{core}`{hint}; `reap config options {core}` lists them"
 
 
 def _check_options(value, path, problems, *, core, apps) -> None:
@@ -396,7 +410,7 @@ def _check_options(value, path, problems, *, core, apps) -> None:
             problems.add(f"{path}.{name}: expected text, a number, or true or false")
         elif core is not None and name not in options:
             problems.add(f"{path}: {_no_such_option(name, core, options, apps)}")
-        elif core is not None and (message := options[name].check(val)) is not None:
+        elif core is not None and (message := options[name].check(val, core)) is not None:
             problems.add(f"{path}.{name}: {message}")
 
 
@@ -407,7 +421,7 @@ def _system_options(path: str, spec: dict, problems: _Problems, apps: Apps) -> N
     options = options_of(core, apps)
     for name, value in spec["options"].items():
         if name in options:
-            if (message := options[name].check(value)) is not None:
+            if (message := options[name].check(value, core)) is not None:
                 problems.add(f"{path}.{name}: {message}")
         elif owner(name, apps) is None:
             if core is None:
