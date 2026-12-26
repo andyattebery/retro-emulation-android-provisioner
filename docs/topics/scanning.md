@@ -9,8 +9,8 @@ current with `reap-scan`, usually an agent. Users never run `reap-scan`. What th
 - **`reap-scan apps`:** reads each app's source at a release, with one scanner per app, and records
   every key in the files the scanner parses ([Keeping up with releases](#keeping-up-with-releases)
   says what else a scanner promises).
-- **`reap-scan cores`:** reads each RetroArch core's `library_name`, and the frame it draws each system at, from its
-  source ([Cores](#cores)).
+- **`reap-scan cores`:** reads each RetroArch core's `library_name`, the frame it draws each system at and its own
+  options, from its source ([Cores](#cores)).
 - **`reap-scan models`:** probes a model's controller and reads its screens, on a device you hold.
 - **`reap-scan folders`:** imports each system's folder under the ROM folder from a library layout ([The folder
   table](#the-folder-table)).
@@ -243,8 +243,8 @@ files. Such a place has:
   `first`, are the exception: the step writes the content folder's, the core's and the global one from your looks
   ([writing.md](writing.md#retroarchs-shader-presets));
 - `keys_from`, which says where its keys are listed: `own` (they're listed with `file` set to this place),
-  `cores` (the options in the cores' stored facts, for RetroArch's core options files; they hold none yet,
-  [Cores](#cores)), `shaders` (the parameters of the shaders a preset loads, for RetroArch's shader presets, in the
+  `cores` (the options in the cores' stored facts, for RetroArch's core options files,
+  [A core's options](#a-cores-options)), `shaders` (the parameters of the shaders a preset loads, for RetroArch's shader presets, in the
   app's shader facts, [The shader pack](#the-shader-pack)), or the name of the file place whose keys it takes;
 - `takes`, where `keys_from` isn't `own`: which of those keys it takes, `all`, or, only for a `game` place,
   `per_game`, the keys of its source file marked `per_game`. RetroArch's overrides take `all` of
@@ -528,7 +528,10 @@ Each of reap's 24 cores has one file, `src/reap/data/cores/<core>.scan.json`, it
   "native": {
     "nintendo_snes": {"size": [256, 224], "aspect": 1.333}
   },
-  "options": null
+  "options": {
+    "snes9x_aspect": {"label": "Preferred Aspect Ratio", "default": "4:3", "values": [["4:3", null], …]},
+    …
+  }
 }
 ```
 
@@ -539,7 +542,7 @@ Each of reap's 24 cores has one file, `src/reap/data/cores/<core>.scan.json`, it
 | `source` | the `repository`, the `branch` the libretro buildbot builds the core from, and the `commit` at the branch's head when the facts were read |
 | `library_name` | the name the core sets in `retro_get_system_info`. RetroArch names the core's config, remap and options folders after it, so it's in the path of every per-core place of RetroArch's ([Places](#places)) |
 | `native` | for each of reap's systems the core may run, by default or by one of ES-DE's commands, the frame it draws ([Native sizes](#native-sizes)), or `null` where each game has its own size (the arcade systems, the Neo Geo, the Saturn). A system with no entry wasn't read |
-| `options` | `null`: the scanner doesn't read a core's options yet |
+| `options` | the core's own options, by key, one per line ([A core's options](#a-cores-options)); `null` for a core whose options aren't read |
 
 It's generated only, as a stored scan is: a file that isn't in the form `accept` writes is refused.
 
@@ -570,9 +573,12 @@ ls-remote`, and a branch that isn't there fails the fetch.
 
 **The report:** `reap-scan cores scan` reports each core against its stored facts' commit. A different
 `library_name` or frame is Changed, with the files and lines it was read at, a system only one side has is New or Gone,
-and none is ever Broken: reap goes by the stored facts until the new ones are accepted. A line a number rests on that
-matches nothing or two places is a scanner problem. Where a frame can't be read, the report still compares the name, and
-says nothing of the frames. With no stored facts, it gives the name `accept` would store, and with how many systems.
+and so is an option. An option whose label, default, choices or `open` differ is Changed, with its file and line. None is
+ever Broken: reap goes by the stored facts until the new ones are accepted. A line a number rests on that
+matches nothing or two places is a scanner problem. Where the frames or the options can't be read, the report still
+compares the rest, and says nothing of those. With no stored facts, it gives the name `accept` would store, and with how
+many systems and options. Two lines may follow that report no change: which options are declared with a default RetroArch
+can't use, and that a core's options aren't read.
 There's no `--reviewed`: a branch's head isn't a release. `accept` stores the facts at the branch's head, and replaces a
 stored file it can't read, saying so.
 
@@ -622,6 +628,60 @@ its aspect, but may be twice as high.
 **A config may run a system on another of reap's cores,** so each core has a frame for every system ES-DE has a command
 for it to run, not only for those it runs by default. A test holds the `Spec`s to ES-DE's stored scan: one that lists a
 new pair needs a new `Frame`.
+
+### A core's options
+
+A core declares its own options in its source, as one C list, and hands the list to RetroArch when it loads. RetroArch's
+menu shows them, and RetroArch keeps their values in its options files ([Places](#places)). reap stores the ones the
+core's Android arm64 build has:
+
+| field | holds |
+|---|---|
+| `label` | the option's plain name in RetroArch's menu, not the shorter one shown under a category |
+| `default` | the choice RetroArch starts at: the declared default where it's one of the choices, else the first choice, as RetroArch does |
+| `values` | the choices in the core's order, each with the menu's word for it, or `null` where the core gives none |
+| `open` | `true` where the core makes its choices when it runs, so `values` isn't the whole of them and may be empty; left out otherwise |
+
+One reader, `reap.scan.coreoptions`, serves 21 cores, each by the `Options` in its `Spec`. FinalBurn Neo, MAME 2003-Plus
+and NeoCD build their list as they run, from one struct or one call per option, which this reader doesn't follow: their
+`options` is `null`, and the scan says so. For each of the 21 it reads:
+
+- **The list RetroArch takes, chosen by its C type, never its name:** the v2 one (`retro_core_option_v2_definition`)
+  where the file has one, else the v1 one, else the `retro_variable` one. The file has to send that type to RetroArch, and
+  hold one list of it that the build compiles.
+- **The lines the build compiles.** A `#if` may cut a row, one choice, a default or the middle of a text. Only the
+  conditions around and inside the list, and around the definitions it uses, are asked.
+- **Names as the text they stand for:** a `#define` of a text or of a whole list, in the file or in a header the `Options`
+  names; a C++ text constant; a value the build passes with `-D`.
+
+**What the build defines.** Each name a condition asks for is settled one of four ways, and one that none settles is a
+scanner problem:
+
+- a `#define` in the file, or in a header the `Options` names, in effect at that line (Genesis Plus GX's `HAVE_EQ`, Beetle
+  VB's `VB_VR_ENABLED`);
+- `Set`: this core's build defines it, with the lines of the build files that do;
+- `Unset`: it doesn't, with the build files that must not hold the name. Another platform's name (`PSP`, `__APPLE__`) goes
+  this way too. Where a makefile sets the name for another build, `Unset` also names the lines that show it;
+- `ANDROID` and `__ANDROID__`, which every Android build has. They are typed, and held to no line.
+
+A person judges what a build defines, and code holds each judgement to its lines: one that matches nothing or two places is a
+scanner problem, and so is a name in a file that must not hold it. Where a makefile's variable decides, the line named is the
+last of its file that sets it, so a later one there that sets it again shows.
+
+**Choices made when the core runs** are named in the `Options` too, each with the lines that make them. A `Table` is an array
+in the source the core copies them from (mGBA's palettes), and the reader reads them there. An `Open` list comes from what
+the source can't say: files on the device (VICE's cartridges), players on the network (Virtual Jaguar's), or a table the
+core filters in code (VICE's 39 `vice_mapper_…` options). Any other option with fewer than two choices is a scanner problem.
+
+**No other file may send options.** A core sends its list by one of five named calls (`RETRO_ENVIRONMENT_SET_VARIABLES`,
+`RETRO_ENVIRONMENT_SET_CORE_OPTIONS`, and that with `_INTL`, `_V2` and `_V2_INTL`). The scan looks for them in every C and
+C++ file of the core's tree, comments, quoted texts and `libretro.h`'s own definitions aside. A file that makes one, and is
+neither the file read nor listed in `passed` with why, is a scanner problem naming it. So is one that defines or undefines a
+name `Set` or `Unset` settles. This fetches each tree's C files once, about 50 MB for the 21 cores; a later scan fetches what
+changed.
+
+What isn't caught: a core that starts to change a list of choices as it runs, in a way none of the lines above shows. Nor
+does anything here look at a built core, so a wrong judgement about a build that its lines still agree with stands.
 
 ### Apps with no public source
 
@@ -1149,8 +1209,8 @@ reap. Its git caches go under `var/sources/` in the workspace, the APKs `shaders
 
 The report has these sections:
 
-- **Scanner problem:** fix the scanner. There's no comparison until it's fixed, but for a core's name: where only a frame
-  can't be read, the name is still compared.
+- **Scanner problem:** fix the scanner. There's no comparison until it's fixed, but for a core's: where only its frames or
+  its options can't be read, the rest is still compared.
 - **Broken:** a key a mapping uses has gone, or, with no stored scan yet, isn't in the scan; or one a by-hand route names
   has lost its label, its `menu_path` or its values. Give that
   setting another route, or ask the user.
@@ -1158,7 +1218,7 @@ The report has these sections:
 - **No change:** accept the release.
 
 An app with no stored scan yet isn't listed key by key: unless something is Broken, the report gives the
-number of keys, places and systems that `accept` would store.
+number of keys, places, systems and, for a core, options that `accept` would store.
 
 `reap-scan` exits 1 when anything is Broken, a scanner problem is open, a fetch fails, or a reviewed scan
 doesn't reproduce its stored scan. `reap-scan models probe` exits 1 when it can't finish (no device to probe,

@@ -31,7 +31,7 @@ from reap.appdata.controller import (
     controller_from,
     controller_json,
 )
-from reap.appdata.cores import CORE_FORMAT, CoreSource, StoredCore, dump_core, load_core, save_core
+from reap.appdata.cores import CORE_FORMAT, CoreOption, CoreSource, StoredCore, dump_core, load_core, option_json, save_core
 from reap.appdata.folders import FOLDERS_FORMAT, Folders, dump_folders, load_folders, save_folders
 from reap.appdata.mapping import (
     ENCODERS,

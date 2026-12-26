@@ -3,9 +3,10 @@ import re
 import pytest
 import yaml
 
-from reap.appdata import Apps, CoreSource, Native, StoredCore, data_dir
+from reap.appdata import Apps, CoreOption, CoreSource, Native, StoredCore, data_dir
 from reap.errors import ScanError
 from reap.scan.apps.native import Frame, PerGame, Read, Reading
+from reap.scan.coreoptions import OptionsReading, Set, Unset
 from reap.scan.cores import SPECS, Spec, compare, library_name, newest
 from reap.scan.corespecs import _default, _within
 from reap.scan.release import Release
@@ -137,6 +138,49 @@ def test_compare_reports_a_frame_that_reads_differently_and_never_as_broken():
     assert compare("gx", release, same, "GX", "l.c:4", now | {"sega_saturn": Reading(None, "libretro.c:50")}).changed == [
         "native sega_saturn: size [320, 240], aspect 1.333 -> null (libretro.c:50)"
     ]
+
+
+def test_compare_reports_the_options_that_differ_and_never_as_broken():
+    release = Release("master", "refs/heads/master", "1234567890")
+    source = CoreSource("u", "master", "abcdef0123")
+    crop = CoreOption("Crop", "off", (("off", None), ("on", None)))
+    read = OptionsReading(
+        {"a_crop": crop, "a_new": crop, "a_size": CoreOption("Size", "2x", (("1x", None), ("2x", None)), open=True)},
+        {"a_crop": "o.h:4", "a_new": "o.h:9", "a_size": "o.h:14"}, ("a_new",),
+    )
+    first = compare("app", release, None, "App", "l.c:4", {"arcade": Reading(None, "video.c:66")}, read).render()
+    assert '  No stored facts yet: library_name "App", with 1 system and 3 options. Accept to store them.\n' in first
+    note = "  1 option declared with a default that is none of the choices, or none, so RetroArch starts at the first: a_new"
+    assert first.endswith(note)
+    # a core stored before its options were read
+    assert compare("app", release, StoredCore("app", source, "App"), "App", "l.c:4", {}, read).changed == ["options: none stored -> 3 options (o.h:4)"]
+    stored = StoredCore("app", source, "App", {}, {"a_crop": crop, "a_old": crop, "a_size": CoreOption("Scale", "1x", (("1x", None), ("2x", None)))})
+    report = compare("app", release, stored, "App", "l.c:4", {}, read)
+    assert report.new == ['option a_new: {"label": "Crop", "default": "off", "values": [["off", null], ["on", null]]} (o.h:9)']
+    assert report.gone == ['option a_old (was "Crop")']
+    assert report.changed == ['option a_size: label "Scale" -> "Size", default "1x" -> "2x", open null -> true (o.h:14)']
+    assert not report.failed
+
+    def choices(*values):
+        after = OptionsReading({"a": CoreOption("A", "x", values)}, {"a": "o.h:4"})
+        return compare("app", release, StoredCore("app", source, "App", {}, {"a": CoreOption("A", "x", (("x", None), ("y", "Y")))}), "App", "l.c:4", {}, after).changed
+
+    assert choices(("x", "X"), ("z", None)) == ['option a: values new "z"; gone "y"; "x" labelled null -> "X" (o.h:4)']
+    assert choices(("y", "Y"), ("x", None)) == ["option a: values in another order (o.h:4)"]
+    assert compare("app", release, StoredCore("app", source, "App", {}, read.options), "App", "l.c:4", {}, read).render().endswith(f"  No change.\n{note}")
+    assert compare("app", release, stored, "App", "l.c:4", {}, None).render().endswith("  No change.")  # not read: nothing is said of them
+
+
+def test_every_spec_says_where_its_options_are_but_those_with_a_reader_to_come():
+    assert {core for core, spec in SPECS.items() if spec.options is None} == {"fbneo", "mame2003_plus", "neocd"}
+    for core, spec in SPECS.items():
+        for name, flag in (spec.options.flags if spec.options else {}).items():
+            assert flag.rests_on or (isinstance(flag, Unset) and flag.absent_from), (core, name)  # held to a build file
+            for file, pattern in flag.rests_on:
+                assert file and re.compile(pattern), (core, name)
+            assert not isinstance(flag, Set) or flag.value, (core, name)
+        for name, why in (spec.options.passed if spec.options else {}).items():
+            assert name and why, (core, name)
 
 
 def test_every_spec_names_a_github_or_gitlab_repository_and_a_branch():

@@ -202,3 +202,21 @@ def test_branch_gives_the_heads_commit_and_refuses_an_unknown_branch(tmp_path, u
     assert cache.read(url, head, "dir/b.txt") == "bee\n"
     with pytest.raises(ScanError, match=re.escape(f"{url}: no branch develop")):
         cache.branch(url, "develop")
+
+
+def test_lines_holding_gives_the_lines_that_hold_a_text_and_downloads_nothing(tmp_path, upstream):
+    (upstream / "c.TXT").write_bytes(b"one\r\nbee: \x00 and\rtwo\r\n")
+    (upstream / "d.md").write_text("bee\n")
+    _git(upstream, "add", ".")
+    _git(upstream, "commit", "--quiet", "-m", "three")
+    url, commit = upstream.as_uri(), _git(upstream, "rev-parse", "main")
+    cache = GitCache(tmp_path / "cache")
+    cache.fetch(url, "refs/heads/main", commit)
+    with pytest.raises(ScanError, match="grep"):  # nothing is fetched yet, and it fetches nothing itself
+        cache.lines_holding(url, commit, ["bee"], ["a.txt", "dir/b.txt"])
+    cache.fetch_files(url, commit, ["a.txt", "dir/b.txt", "c.TXT"])
+    _git(cache.repo_dir(url), "config", "color.ui", "always")  # as a maintainer's own git may have it
+    # not d.md, which holds one and wasn't asked for
+    assert cache.lines_holding(url, commit, ["bee", "tw"], ["a.txt", "dir/b.txt", "c.TXT"]) == [("a.txt", "two"), ("c.TXT", "bee: \0 and"), ("dir/b.txt", "bee")]
+    assert cache.lines_holding(url, commit, ["b.e"], ["a.txt", "dir/b.txt"]) == []  # a text, not a pattern
+    assert cache.lines_holding(url, commit, ["bee", "tw"], ["a.txt"]) == [("a.txt", "two")] and cache.lines_holding(url, commit, ["bee"], []) == []

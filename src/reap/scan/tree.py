@@ -27,6 +27,11 @@ class Tree:
     def fetch(self, paths: Iterable[str]) -> None:
         """Fetch these files in one go, before they're read. Nothing to do where they're already here."""
 
+    def lines_holding(self, texts: Iterable[str], endings: tuple[str, ...]) -> list[tuple[str, str]]:
+        """(path, line) for each line that holds one of `texts`, in the files whose name ends in one of
+        `endings`, in any case. Every such file is fetched, in one go."""
+        raise NotImplementedError
+
     def __call__(self, path: str) -> str:
         return self.read(path)
 
@@ -46,6 +51,14 @@ class DictTree(Tree):
 
     def paths(self, prefix: str = "") -> list[str]:
         return sorted(path for path in self._files if path.startswith(prefix))
+
+    def lines_holding(self, texts: Iterable[str], endings: tuple[str, ...]) -> list[tuple[str, str]]:
+        texts = tuple(texts)
+        return [
+            (path, line)
+            for path, held in sorted(self._files.items()) if path.lower().endswith(endings)
+            for line in held.split("\n") if any(text in line for text in texts)
+        ]
 
 
 class GitTree(Tree):
@@ -70,3 +83,8 @@ class GitTree(Tree):
 
     def fetch(self, paths: Iterable[str]) -> None:
         self._cache.fetch_files(self._url, self._commit, paths)
+
+    def lines_holding(self, texts: Iterable[str], endings: tuple[str, ...]) -> list[tuple[str, str]]:
+        paths = [path for path in self.paths() if path.lower().endswith(endings)]
+        self.fetch(paths)
+        return self._cache.lines_holding(self._url, self._commit, texts, paths)

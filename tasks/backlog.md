@@ -8,8 +8,7 @@ the item, and where the detail is.
 ## Waits on the user
 
 - 2026-12-25 gc-ps2-rp5 → the user, in the desktop app: start the copy-library build (its five approved changes), in
-  `~/Projects/retro-emulation-library-copy`. Over Remote Control no session can start a thread in another folder. Core
-  options piece 1 is running. (tasks/2026-12-25-builds-to-start.md, brief 2)
+  `~/Projects/retro-emulation-library-copy`. Over Remote Control no session can start a thread in another folder. (tasks/2026-12-25-builds-to-start.md, brief 2)
 - 2026-12-24 gc-ps2-rp5 → the user's yes: deleting the 31 merged branches left after their worktrees were removed on
   2026-12-24 (every one is in `main`; the review thread's branch and worktree stay while it works).
   (tasks/2026-12-22-gc-ps2-rp5.md, "Where it stands")
@@ -228,8 +227,7 @@ From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-w
   RetroArch file misses, since its games are in subfolders; multi-disc games are flat. (tasks/2026-12-22-copy-library-facts.md, R6)
 - 2026-11-08 impl-09 plan → when copy-library is published (a git remote, Python 3.11 or reap drops it): the folder table
   imported by `reap-scan folders import` could become a dependency on `retro-emulation-library-copy`, as the user asked
-  on 2026-10-14; the import keeps the same data either way. Also the core options plan: the options reader over the
-  24 cores' `libretro_core_options.h` (v2, v1 and `retro_variable` forms), filling `options` in `data/cores/`.
+  on 2026-10-14; the import keeps the same data either way.
   (plans/2026-11-08-impl-09-design.md, decisions 1 and 3)
 - 2026-12-23 display plan 1 → the Nova, the Thor and the Pocket DMG, when at hand: `reap-scan models probe --screen`, then
   `accept`; nothing to press. Their models files hold `"screen": null` until then, so nothing that depends on the screen is
@@ -260,9 +258,10 @@ From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-w
   `controls.layout: xbox` needs `InputSwapButtons` flipped there. (plans/2026-10-18-phase-3-esde-design.md)
 - 2026-10-17 impl-07 → impl-08: `render(resolved, secret=)` defaults to no mask; the one production caller passes
   it. Consider making it required when `plan` gains its own secret handling.
-- 2026-10-17 impl-07, updated 2026-11-09 impl-09 → the core options plan: `_check_options` in `config/validate.py`
-  refuses every `cores.<core>.options` ("core options aren't read yet"), since every stored core holds `options:
-  null`; once that plan fills `options`, it replaces the refusal with a check against them.
+- 2026-10-17 impl-07, updated 2026-12-25 core-options reader → core options piece 3: `_check_options` in `config/validate.py`
+  still refuses every `cores.<core>.options` with "core options aren't read yet (the core's stored facts hold none)", which is
+  no longer so for 21 cores. Piece 1 left the words alone, since nothing a user sees was to change in it; piece 3 replaces
+  the refusal with a check. `docs/topics/configuration.md` quotes them.
 - 2026-10-17 impl-07 → a small change on `main` now that scanner-sweep merged: the scan report's line for a
   mapping's `first_run`/`chords` `checked_on` that no longer matches the scanned version (design decision 10,
   `scan/compare.py`).
@@ -271,7 +270,7 @@ From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-w
   WatermelonDS's receiver writes `frame_limit_speed_multiplier` as `1.0` where the stored value is `1`.
   (tasks/2026-10-15-melonds-scanner-task-3-stored-scan.md, 2026-10-15-ppsspp-scanner-task-3-stored-scan.md,
   2026-10-16-watermelonds-scanner-task-4-stored-scan.md)
-- 2026-10-14 impl-05, updated 2026-11-09 impl-09 → the core options plan: `--reviewed` re-checks a tag release only;
+- 2026-10-14 impl-05, updated 2026-12-25 core-options reader → anyone, if a core's stored facts are ever in doubt: `--reviewed` re-checks a tag release only;
   a scanner whose release is a branch needs a hook. `reap-scan cores` offers no `--reviewed`, so nothing re-checks
   that a core's stored commit still reads as its stored facts. (tasks/2026-10-14-impl-05-run.md)
 - 2026-10-16 melonds-scanner → melonDS's and WatermelonDS's next accept: pin which preferences file each code class
@@ -310,7 +309,7 @@ From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-w
 - 2026-10-21 impl-08 → RetroArch's next accept: RetroArch's path keys carry no `default` in its stored scan, so
   `places.py` treats RetroArch's word `default` as "unset" for every app's key mover, not only RetroArch's.
   (src/reap/settings/places.py:25)
-- 2026-11-09 impl-09 final review → the core options plan, the core reader's next change: it doesn't strip `/* */`
+- 2026-11-09 impl-09 final review → the next change to how a core's `library_name` is read (the options reader left it alone): it doesn't strip `/* */`
   block comments; a fact's `where` names the assignment line, not the macro file; a right-hand side that isn't a
   sequence counts as a call under a macro. (src/reap/scan/cores.py)
 - 2026-12-22 system-files design → its implementation: the case set's rows that rest on libretro's info files and docs alone,
@@ -397,11 +396,10 @@ From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-w
   at its defaults (with no app asking, Android keeps the Nova's panel at 60 Hz, and RetroArch's file says 60); the
   Thor's bottom screen's and the DMG's modes. The first needs a game started on a Nova.
   (tasks/2026-12-22-display-shaders-core-options-research.md, section 9)
-- 2026-12-22 display research → the core options plan: 7 of the 24 cores declare their options outside
-  `libretro_core_options.h`; 12 need the Android arm64 build's defines to resolve an `#if`; fbneo, mame2003_plus and
-  neocd need a reader of their own, and the first two's sets depend on the game; RetroArch reads one options file (a
-  folder's replaces its core's) and rewrites it with every option when the core closes; handy has 6 or 7 options by
-  one build flag. (tasks/2026-12-22-core-options-read.md; the research file, section 3)
+- 2026-12-22 display research → core options pieces 2, 4 and 7: fbneo, mame2003_plus and neocd need a reader of their own,
+  and the first two's sets depend on the game; RetroArch reads one options file (a folder's replaces its core's) and
+  rewrites it with every option when the core closes; handy has 6 options by its build files, and the built core says
+  whether that holds. (tasks/2026-12-22-core-options-read.md; the research file, section 3)
 - 2026-12-22 display research → a 120 Hz follow-up, after the display plan (the user: "the full on by default120hz
   support should be a follow up item"): 120 Hz on by default on a panel that has the mode, with the CRT systems on the
   beam-simulator recipe and the handheld systems on RetroArch's own `video_black_frame_insertion`, no shader; it needs
@@ -486,15 +484,12 @@ From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-w
   lines on a fresh handheld too, so the docs say to run `reap-scan` for apps with an import before a handheld is set up.
   (plans/2026-12-25-private-apps-route-design.md, "The decisions")
 - 2026-12-25 core-options design → the core options plans (the design was approved on 2026-12-25): seven pieces in order (the
-  reader for 21 cores; the check against the built core; the config; writing; frame sizes that know their options; the
+  reader for 21 cores, built 2026-12-25; the check against the built core; the config; writing; frame sizes that know their options; the
   mapping per core; the readers for fbneo, mame2003_plus and neocd), each its own plan. The user's three decisions
   are in it. (plans/2026-12-25-core-options-design.md, "The pieces, in build order")
 - 2026-12-25 core-options design → piece 6's plan: the resolution mapping acts only where the model's screen is read,
   which is the RP5; the Nova's, the Thor's and the Pocket DMG's models files hold `"screen": null`.
   (plans/2026-12-25-core-options-design.md, section 5)
-- 2026-12-25 core-options design → piece 1's plan: 16 of the 24 cores' stored commits have moved since the read, so
-  its counts and line numbers are a starting point only; whether `virtualjaguar_internal_resolution` is still there
-  is one thing its first scan says. (plans/2026-12-25-core-options-design.md, the case set)
 - 2026-12-25 core-options design → a later plan: RetroArch's one file for every core (`global_core_options: true`) as
   a place to write; the first pieces write no options on such a device and say so.
   (plans/2026-12-25-core-options-design.md, "Not in these pieces")
@@ -958,8 +953,6 @@ From reading Obtainium's list back, 2026-12-25 (`tasks/2026-12-25-obtainium-impo
   reap could send it under the id it has there. (src/reap/obtainium/step.py, `_due`)
 
 From the scanner fixes, 2026-12-25 (`tasks/2026-12-25-scanner-review-fixes.md`):
-- 2026-12-25 scanner fixes → the next change to `cpp`'s `#if` reader: `#elifdef` and `#elifndef` (C23) pass as plain text, so a branch would be
-  misread with no stop. No file read today has one. (src/reap/scan/apps/cpp.py, `_DIRECTIVE`)
 - 2026-12-25 scanner fixes → the next change to ARMSX2's scanner: a switch that saves only when a test holds (`if (it) apply(…)`) keeps its label with
   no stop, as a choice did. Only its label and type are recorded, and both would still be true. (src/reap/scan/apps/armsx2settings.py, `_row`)
 - 2026-12-25 scanner fixes → whoever next writes the test commands down: with no Python pinned, `uv run` in a new worktree makes its `.venv` on the
@@ -1018,3 +1011,16 @@ From the app releases sweep, 2026-12-25 (`tasks/2026-12-25-app-releases-sweep.md
   maps it reads, and the scan wouldn't notice. None does at 3.0.6. (src/reap/scan/apps/armsx2settings.py, `_ENGLISH`)
 - 2026-12-25 app-releases-sweep → whoever changes the "newer than its mapping" note: a handheld still on ARMSX2 3.0.5 or Dolphin 2609b is now told so, though it
   is older. The same as the 2026-12-22 armsx2 run's line. (src/reap/settings/step.py, `_build_notes`)
+
+From core options piece 1, the reader, 2026-12-25 (`tasks/2026-12-25-core-options-reader.md`):
+- 2026-12-25 core-options reader → core options piece 2: until it's built, a wrong judgement about what a core's Android build defines stands
+  as long as the build lines it names agree with it. libretro's shared CI templates, which the arm64 jobs extend, are in
+  another repository and nobody has read them. (src/reap/scan/corespecs.py)
+- 2026-12-25 core-options reader → whoever meets it: a makefile variable set again in another file the build includes (`HAVE_NETWORK := 0`
+  in gambatte's `Makefile.common`) reads with no stop; only the named file is checked for a later line.
+  (src/reap/scan/corespecs.py, `_last`)
+- 2026-12-25 core-options reader → whoever meets it: shapes C takes that stop the options scan, each naming its line: an `#elif` after a branch
+  that was taken asks for its names too, an `#if` on a name defined to another name or to `(0)`, a header guarded by
+  `#if !defined(H)`, a `#define` or `#include` inside the list. No core has one today. (src/reap/scan/coreoptions.py)
+- 2026-12-25 core-options reader → whoever works in a worktree: its `.venv` may be on another Python than 3.13 (this one's was 3.14), so run the suite by
+  `uv run --isolated --python 3.13`, not by `.venv/bin/python`.

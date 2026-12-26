@@ -22,14 +22,16 @@ class GitCache:
         self.root = Path(root)
         self._run = run
 
-    def _git(self, *args: str, cwd: Path | None = None, stdin: str | None = None) -> str:
+    def _git(self, *args: str, cwd: Path | None = None, stdin: str | None = None, nothing_found: int = 0) -> str:
+        """git's output. An exit code other than 0 is a ScanError, but for `nothing_found` with no error printed, as
+        `git grep` ends when no file matches."""
         try:
             proc = self._run(
                 ["git", *args], cwd=cwd, input=stdin, capture_output=True, text=True, encoding="utf-8", errors="replace", check=False
             )
         except FileNotFoundError as exc:
             raise ScanError("git isn't installed, and reap-scan needs it") from exc
-        if proc.returncode != 0:
+        if proc.returncode != 0 and (proc.returncode != nothing_found or proc.stderr.strip()):
             raise ScanError(f"git {' '.join(args)} failed: {proc.stderr.strip() or proc.returncode}")
         return proc.stdout
 
@@ -131,6 +133,27 @@ class GitCache:
         )
         if missing & self._missing(repo, commit):
             raise ScanError(f"{url}: the files of {commit[:7]} didn't arrive")
+
+    def lines_holding(self, url: str, commit: str, texts: Iterable[str], paths: Iterable[str]) -> list[tuple[str, str]]:
+        """(path, line) for each line that holds one of `texts`, in `paths`, files of `commit` already
+        fetched. One git call reads them all, where reading each would take two calls a file. A file that isn't in the
+        cache is a ScanError, not a download."""
+        wanted = set(paths)
+        if not wanted:
+            return []
+        patterns = [part for text in texts for part in ("-e", text)]
+        endings = [f"*{ending}" for ending in sorted({Path(path).suffix for path in wanted})]
+        found = self._git(
+            "--no-lazy-fetch", "grep", "--no-color", "--full-name", "--text", "--fixed-strings", "-z", *patterns, commit, "--", *endings,
+            cwd=self.repo_dir(url), nothing_found=1,
+        )
+        lines = []
+        for entry in found.split("\n")[:-1]:
+            path, named, line = entry.partition("\0")  # the rest of a line with a carriage return in it names no path
+            path = path.removeprefix(f"{commit}:")
+            if named and path in wanted:
+                lines.append((path, line))
+        return lines
 
     def _missing(self, repo: Path, commit: str) -> set[str]:
         """The ids of the objects of `commit` that aren't in the cache, as a blob-less fetch leaves its files."""

@@ -6,5 +6,16 @@
   "native": {
     "nintendo_virtual_boy": {"size": [384, 224], "aspect": 1.714}
   },
-  "options": null
+  "options": {
+    "vb_3dmode": {"label": "3D mode (requires restart)", "default": "anaglyph", "values": [["anaglyph", null], ["cyberscope", null], ["side-by-side", null], ["vli", null], ["hli", null]]},
+    "vb_anaglyph_preset": {"label": "Anaglyph preset", "default": "disabled", "values": [["disabled", null], ["red & blue", null], ["red & cyan", null], ["red & electric cyan", null], ["green & magenta", null], ["yellow & blue", null]]},
+    "vb_color_mode": {"label": "Palette", "default": "black & red", "values": [["black & red", null], ["black & white", null], ["black & blue", null], ["black & cyan", null], ["black & electric cyan", null], ["black & green", null], ["black & magenta", null], ["black & yellow", null]]},
+    "vb_cpu_emulation": {"label": "CPU emulation  (Restart)", "default": "fast", "values": [["accurate", null], ["fast", null]]},
+    "vb_opposite_directions": {"label": "Allow Opposite Directions", "default": "disabled", "values": [["disabled", null], ["enabled", null]]},
+    "vb_right_analog_to_digital": {"label": "Right analog to digital", "default": "disabled", "values": [["disabled", null], ["enabled", null], ["invert x", null], ["invert y", null], ["invert both", null]]},
+    "vb_sidebyside_separation": {"label": "Side-by-side separation", "default": "0", "values": [["0", null], ["4", null], ["8", null], ["12", null], ["16", null], ["20", null], ["24", null], ["28", null], ["32", null], ["36", null], ["40", null], ["44", null], ["48", null], ["52", null], ["56", null], ["60", null], ["64", null], ["68", null], ["72", null], ["76", null], ["80", null], ["84", null], ["88", null], ["92", null], ["96", null], ["100", null], ["104", null], ["108", null], ["112", null], ["116", null], ["120", null], ["124", null], ["128", null], ["132", null], ["136", null], ["140", null], ["144", null], ["148", null], ["152", null], ["156", null], ["160", null], ["164", null], ["168", null], ["172", null], ["176", null], ["180", null], ["184", null], ["188", null], ["192", null], ["196", null], ["200", null], ["204", null], ["208", null], ["212", null], ["216", null], ["220", null], ["224", null], ["228", null], ["232", null], ["236", null], ["240", null], ["244", null], ["248", null], ["252", null], ["256", null]]},
+    "vb_vr": {"label": "VR", "default": "enabled", "values": [["disabled", null], ["enabled", null], ["head-locked", null]]},
+    "vb_vr_screen_distance": {"label": "VR screen distance", "default": "1.0", "values": [["0.5", null], ["0.75", null], ["1.0", null], ["1.25", null], ["1.5", null], ["2.0", null], ["2.5", null], ["3.0", null]]},
+    "vb_vr_screen_width": {"label": "VR screen width", "default": "1.1", "values": [["0.5", null], ["0.75", null], ["1.0", null], ["1.1", null], ["1.5", null], ["2.0", null], ["2.5", null], ["3.0", null]]}
+  }
 }

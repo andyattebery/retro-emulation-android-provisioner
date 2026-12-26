@@ -9,5 +9,20 @@
     "nintendo_snes": {"size": [256, 239], "aspect": 1.224},
     "nintendo_super_game_boy": {"size": [256, 239], "aspect": 1.224}
   },
-  "options": null
+  "options": {
+    "mesen-s_aspect_ratio": {"label": "Aspect Ratio", "default": "Auto", "values": [["Auto", null], ["No Stretching", null], ["NTSC", null], ["PAL", null], ["4:3", null], ["16:9", null]]},
+    "mesen-s_blend_high_res": {"label": "Blend Hi-Res Modes", "default": "disabled", "values": [["disabled", null], ["enabled", null]]},
+    "mesen-s_cubic_interpolation": {"label": "Cubic Interpolation (Audio)", "default": "disabled", "values": [["disabled", null], ["enabled", null]]},
+    "mesen-s_gbmodel": {"label": "Game Boy Model", "default": "Auto", "values": [["Auto", null], ["Game Boy", null], ["Game Boy Color", null], ["Super Game Boy", null]]},
+    "mesen-s_hle_coprocessor": {"label": "Use HLE coprocessor emulation", "default": "disabled", "values": [["disabled", null], ["enabled", null]]},
+    "mesen-s_ntsc_filter": {"label": "NTSC filter", "default": "Disabled", "values": [["Disabled", null], ["Composite (Blargg)", null], ["S-Video (Blargg)", null], ["RGB (Blargg)", null], ["Monochrome (Blargg)", null]]},
+    "mesen-s_overclock": {"label": "Overclock", "default": "None", "values": [["None", null], ["Low", null], ["Medium", null], ["High", null], ["Very High", null]]},
+    "mesen-s_overclock_type": {"label": "Overclock Type", "default": "Before NMI", "values": [["Before NMI", null], ["After NMI", null]]},
+    "mesen-s_overscan_horizontal": {"label": "Horizontal Overscan", "default": "None", "values": [["None", null], ["8px", null], ["16px", null]]},
+    "mesen-s_overscan_vertical": {"label": "Vertical Overscan", "default": "None", "values": [["None", null], ["8px", null], ["16px", null]]},
+    "mesen-s_ramstate": {"label": "Default power-on state for RAM", "default": "Random Values (Default)", "values": [["Random Values (Default)", null], ["All 0s", null], ["All 1s", null]]},
+    "mesen-s_region": {"label": "Region", "default": "Auto", "values": [["Auto", null], ["NTSC", null], ["PAL", null]]},
+    "mesen-s_sgb2": {"label": "Use SGB2", "default": "enabled", "values": [["enabled", null], ["disabled", null]]},
+    "mesen-s_superfx_overclock": {"label": "Super FX Clock Speed", "default": "100%", "values": [["100%", null], ["200%", null], ["300%", null], ["400%", null], ["500%", null], ["1000%", null]]}
+  }
 }
