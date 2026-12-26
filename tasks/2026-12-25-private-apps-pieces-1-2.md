@@ -1,7 +1,7 @@
 # Private apps, pieces 1 and 2: the run
 
 ## Status: In progress
-Started: 2026-12-25 18:14 CST · Updated: 2026-12-25 18:50 CST
+Started: 2026-12-25 18:14 CST · Updated: 2026-12-25 19:02 CST
 The plan is pre-flighted and corrected; the build is starting.
 
 ## Goal
@@ -76,6 +76,17 @@ merging the design into `main` (`e258660`). The plan is `plans/2026-12-25-privat
   something added to it), and when a line saying a pad with no saved map gets that map has changed. One docs sentence
   corrected: the left stick has no stored default because it is an axis, not because it depends on the pad. 2700 passed,
   1 skipped on 3.13 and 3.11.
+
+- 2026-12-25 19:02 CST: Task 1.5 done, for both DS apps: the family's scanner reads `controller_config.json`: a place, and a key for each input with
+  the key mapping screen's label and the binds it starts with. 2.0.1 and 0.8.1 are still the newest releases, so `accept` made
+  both stored scans: melonDS 60 keys in 7 places before, 81 in 8 now; WatermelonDS 151 in 10, 176 in 11; `scan --reviewed`
+  reproduces both, and hakuX's. Each block replaces its `controls.layout` line: listed on the Nova's facts under `xbox` and the
+  Thor's under `nintendo`, with "after Clear", and not on the other two. Beyond the plan's pins and scanner problems, the scan
+  stops when any line of the block that reads the file changes, when the class wired in as the default factory does, when the
+  factory does more than return its list, when an input left out of it no longer starts unbound, or when the screen takes its
+  labels elsewhere. `shown` and `shown_text` moved from hakuX's scanner to `reap.scan.apps.android`, which both use. A triage
+  row for scanner problems about a binds file is in the docs; the backlog line on Clear is gone. 2742 passed, 1 skipped on
+  3.13 and 3.11.
 
 ## Open / blocked
 - The build.

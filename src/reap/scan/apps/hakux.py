@@ -20,7 +20,7 @@ from reap.appdata import Alternative, Build, Facts, Input, Key, Mover, Place, Sc
 from reap.errors import ScanError
 from reap.net import Http
 from reap.scan.apps import android, kotlin
-from reap.scan.apps.android import CodeFile, Layout, Resources, Spec, Unread
+from reap.scan.apps.android import CodeFile, Layout, Resources, Spec, Unread, shown, shown_text
 from reap.scan.apps.kotlin import Row
 from reap.scan.apps.native import Frame, Read, Stated, at_defaults, read_native
 from reap.scan.gitcache import GitCache
@@ -152,9 +152,6 @@ _PROPERTY = re.compile(
     re.MULTILINE,
 )
 _TITLE = re.compile(r"stringResource\(R\.string\.(\w+)\)")
-# An escape, a quote, another text's name, a place for a value, or a line break or a run of spaces: Android shows none of
-# them as it is written.
-_NOT_PLAIN = re.compile(r'\\|"|^@|%(?:\d+\$)?[sd]|\s\s|[^\S ]')
 _HEADLINE = re.compile(r"\{ Text\(stringResource\(R\.string\.(\w+)\)\) \}")
 _SWITCHED = re.compile(r"\{ \w+ = it; prefs\.(\w+) = it \}")
 _PICKED = re.compile(r"\{ \w+ = it; prefs\.(\w+) = it; (\w+) = false \}")  # and the dialog it closes
@@ -403,16 +400,6 @@ def _inside(index: int, spans: list[tuple[int, int]]) -> bool:
     return any(start <= index < end for start, end in spans)
 
 
-def shown_text(texts: Resources, xml: str, name: str, path: str) -> str:
-    """The app's text `name`, which the file at `path` shows, where the app shows it as it is written."""
-    text = texts.string(f"@string/{name}", path)
-    written = re.search(rf'<string [^<>]*\bname="{name}"[^<>]*>([^<]*</string>)?', xml)
-    if _NOT_PLAIN.search(text) or written is None or written[1] is None:
-        at = f"{TEXTS}:{kotlin.line(xml, written.start())}" if written else TEXTS
-        raise ScanError(f"{at}: {name} is a text this scanner doesn't read: {text}")
-    return text
-
-
 # --- the binds ------------------------------------------------------------------------------------------
 
 
@@ -491,17 +478,6 @@ def _by_input(expression: str, start: int, path: str, code: str, inputs: list[st
 
 
 # --- places, build and version ---------------------------------------------------------------------------
-
-
-def shown(read: android.Reader, lines: tuple[tuple[str, str, str], ...]) -> str:
-    """Where a fact's first line is, once every one of its lines is there, whole."""
-    found: list[str] = []
-    for path, line, what in lines:
-        number = next((number for number, text in enumerate(read(path).splitlines(), 1) if text.strip() == line), None)
-        if number is None:
-            raise ScanError(f"{path}: {what} no longer has the line {line!r}")
-        found.append(f"{path}:{number}")
-    return found[0]
 
 
 def only_file(text: str, prefs: str, path: str, read: android.Reader) -> None:

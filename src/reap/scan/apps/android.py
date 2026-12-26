@@ -27,6 +27,7 @@ from typing import Callable, Mapping
 
 from reap.appdata import Alternative, Key, Place, key_item, place_item
 from reap.errors import ScanError
+from reap.scan.apps import kotlin
 from reap.scan.apps.cpp import find
 from reap.scan.tree import Tree
 
@@ -54,6 +55,10 @@ _GETTER = re.compile(r"\.get(String|Boolean|Int|Long|StringSet)\(\s*(?:\"(\w+)\"
 _SETTER = re.compile(r"\bput(String|Boolean|Int|Long|StringSet)\(\s*(?:\"(\w+)\"|([A-Za-z_][\w.]*))\s*,")
 _CALL = re.compile(r"(?:\.get|\bput)(String|Boolean|Int|Long|StringSet|Float)\(")  # every getter or setter call
 _RESOURCE_READ = re.compile(r"\.getString\(\s*(?:[\w.]+\.)?R\.string\.\w+")  # a string resource (context.getString(R.string.x)), not a preference
+
+# An escape, a quote, another text's name, a place for a value, or a line break or a run of spaces: Android shows none of
+# them as it is written.
+_NOT_PLAIN = re.compile(r'\\|"|^@|%(?:\d+\$)?[sd]|\s\s|[^\S ]')
 
 
 @dataclass(frozen=True)
@@ -212,6 +217,28 @@ class Resources:
         if name not in self.arrays:
             raise ScanError(f"{self.layout.arrays}: no array {name}, which {file} refers to for {key}")
         return [self.string(item, file) if item.startswith("@string/") else item for item in self.arrays[name]]
+
+
+def shown_text(texts: Resources, xml: str, name: str, path: str) -> str:
+    """The app's text `name`, which the file at `path` shows, where the app shows it as it is written. `xml` is the layout's
+    strings file, which has to write it."""
+    text = texts.string(f"@string/{name}", path)
+    written = re.search(rf'<string [^<>]*\bname="{name}"[^<>]*>([^<]*</string>)?', xml)
+    if _NOT_PLAIN.search(text) or written is None or written[1] is None:
+        at = f"{texts.layout.strings}:{kotlin.line(xml, written.start())}" if written else texts.layout.strings
+        raise ScanError(f"{at}: {name} is a text this scanner doesn't read: {text}")
+    return text
+
+
+def shown(read: Reader, lines: tuple[tuple[str, str, str], ...]) -> str:
+    """Where a fact's first line is, once every one of its lines is there, whole."""
+    found: list[str] = []
+    for path, line, what in lines:
+        number = next((number for number, text in enumerate(read(path).splitlines(), 1) if text.strip() == line), None)
+        if number is None:
+            raise ScanError(f"{path}: {what} no longer has the line {line!r}")
+        found.append(f"{path}:{number}")
+    return found[0]
 
 
 # --- screens -----------------------------------------------------------------------------------------

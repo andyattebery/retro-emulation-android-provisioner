@@ -962,10 +962,6 @@ From the by-hand list and raw keys, 2026-12-25 (`tasks/2026-12-25-by-hand-list-a
   in case, nor how a list of text is joined for a person. (tests/test_settings_raw.py)
 
 From the design for the apps reap can't write, 2026-12-25 (`tasks/2026-12-25-private-apps-route.md`):
-- 2026-12-25 private-apps-route → anyone, at the next change to WatermelonDS's or melonDS's mapping: their `controls.layout` line doesn't say to clear a
-  row first. A key pressed on a row already bound becomes a second bind and the first stays, so following the line as
-  written leaves A on both buttons. (tasks/2026-12-25-private-apps-route-research.md, "WatermelonDS 0.8.1", Scripted taps;
-  WatermelonDS `ui/inputsetup/InputSetupViewModel.kt:202-219`)
 - 2026-12-25 private-apps-route → anyone: ARMSX2's on-screen controls are a private number, `touch.visibilityMode`, that its scan doesn't hold, so
   `controls.on_screen` has no line for ARMSX2. (the research, "ARMSX2 3.0.5", Where reap's settings live)
 - 2026-12-25 private-apps-route → anyone: ARMSX2's setup can be skipped by a start with a game once a BIOS is in its folder (`adoptPreparedSetup`), by

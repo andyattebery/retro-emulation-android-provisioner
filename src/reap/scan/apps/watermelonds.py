@@ -18,9 +18,9 @@ one the pack installs: GitHub's prerelease flag, not the tag's name, tells 0.8.0
 (debug.ReleaseStateCommandReceiver) is a code file: its writes and reads name keys by its own constants. The mirror
 file melonDualDS.opts, the per-ROM .opts, the DLDI SD folder, the shader root, the screenshot folder, the WFC
 settings folder, the free-keyed shader_compile_times.xml and the wfcsettings.bin the app creates in the picked WFC
-folder are not places, recorded in `beyond` where they are storage. Nor are the private binds file
-controller_config.json and the per-ROM rom_data.json, which the fork keeps from melonDS: the scanner leaves both
-alone.
+folder are not places, recorded in `beyond` where they are storage. Nor is the per-ROM rom_data.json, which the fork
+keeps from melonDS, and which holds a ROM's own binds here. The private binds file controller_config.json is a place,
+read as melonDS's is; the fork also keeps the Slot-2 analog stick's axes in it, which the scanner leaves alone.
 """
 
 from __future__ import annotations
@@ -182,8 +182,8 @@ SPEC = Spec(
         Unread(JAVA + "me/magnum/melondualds/RetroAchievementsHostOverrideReceiver.kt", "delegates to the endpoint storage, which is read"),
     ),
     beyond=(
-        "controller_config.json, the binds",
-        "rom_data.json and the per-ROM .opts files",
+        "slot2AnalogMapping in controller_config.json, the Slot-2 analog stick's axes and dead zone",
+        "rom_data.json, the per-ROM settings with a ROM's own binds, and the per-ROM .opts files",
         "shader_compile_times.xml, free-keyed",
         "melonDualDS.opts, the settings mirror, written from the default file while save_internal_config_as_file is on",
         "wfcsettings.bin in the picked WFC folder, which the app creates and reads itself",

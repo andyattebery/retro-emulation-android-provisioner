@@ -822,7 +822,7 @@ MELONDS = "me.magnum.melonds"
 MELON = "apps: {melonds: {install: true}}\n"
 MELON_NONE = "apps: {melonds: {install: true, settings: {hotkeys: {modifier: none}}}}\n"
 MELON_LINES = [
-    f"  {'by hand':<16} {'melonds':<14} controls.layout: Settings > Input > Key mapping: A, B, X, Y = A on the south button, B east, X west, Y north",
+    f"  {'by hand':<16} {'melonds':<14} controls.layout: Settings > Input > Key mapping, after Clear on each of these rows: A, B, X, Y = A on the south button, B east, X west, Y north",
     f"  {'pick':<16} {'melonds':<14} pick /storage/emulated/0/ROMs as melonds's roms folder",
     f"  {'pick':<16} {'melonds':<14} pick /storage/emulated/0/Save Files as melonds's saves folder; first set use_rom_dir = false in the app",
     f"  {'by hand':<16} {'melonds':<14} set melonds's save_state_location to /storage/emulated/0/Save States in the app",
@@ -860,6 +860,23 @@ def test_melonds_with_the_default_modifier_is_one_note_and_with_none_is_by_hand(
     assert b.step.plan(b.run, b.earlier).lines == [
         f"  {'by hand':<16} {'melonds':<14} hotkeys.menu: Settings > Input > Key mapping: Pause = north", *MELON_LINES[1:3]
     ]
+
+
+@pytest.mark.parametrize("app, package", [("melonds", MELONDS), ("watermelonds", "me.magnum.melondualds")])
+@pytest.mark.parametrize("model, layout, listed", [
+    ("rp-nova", "xbox", True), ("rp-nova", "nintendo", False),  # its south sends A's keycode, which the DS apps start with on B
+    ("thor", "xbox", False), ("thor", "nintendo", True),  # and the Thor's sends B's
+])
+def test_a_ds_apps_layout_is_by_hand_only_where_it_doesnt_start_with_it(tmp_path, app, package, model, layout, listed):
+    dev = nova_device()
+    dev.switch = "1"
+    install(dev, package, 36, Apps().mapping(app).reviewed.version, uid=10130)
+    config = "apps: {%s: {install: true, settings: {controls: {layout: %s}}}}\n" % (app, layout)
+    b = bench(tmp_path, dev, [planned(tmp_path, app, package, target_sdk=36, permissions=())], config=config)
+    b.run.values["controller"] = json.loads((data_dir() / "models" / f"{model}.json").read_text(encoding="utf-8"))["controller"]
+    faces = {"xbox": "A on the south button, B east, X west, Y north", "nintendo": "A on the east button, B south, X north, Y west"}[layout]
+    line = f"  {'by hand':<16} {app:<14} controls.layout: Settings > Input > Key mapping, after Clear on each of these rows: A, B, X, Y = {faces}"
+    assert [each for each in b.step.plan(b.run, b.earlier).lines if "controls.layout" in each] == ([line] if listed else [])
 
 
 def test_a_by_hand_value_the_app_starts_with_is_listed_only_to_go_back_to_it(tmp_path):

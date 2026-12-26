@@ -330,6 +330,10 @@ STRINGS_XML = base.STRINGS_XML.replace(
     <string name="video_retroarch_shader_source_title">Shader source</string>
     <string name="video_retroarch_shader_preset_title">Shader preset</string>
     <string name="video_retroarch_shader_root_title">Shader folder</string>
+    <string name="input_hold_fast_forward">Fast Forward (Hold)</string>
+    <string name="input_cycle_layout">Cycle layout</string>
+    <string name="input_exit_game">Exit game</string>
+    <string name="input_screenshot">Take screenshot</string>
     <string name="key_mapping">Key mapping</string>
     <string name="ra_enabled">Enable RetroAchievements</string>
     <string name="ra_hardcore">Hardcore mode</string>
@@ -424,11 +428,27 @@ package me.magnum.melonds.impl
 class SharedPreferencesSettingsRepository(
     private val context: Context,
     private val preferences: SharedPreferences,
+    private val controllerConfigurationFactory: ControllerConfigurationFactory,
 ) : SettingsRepository {
 
     companion object {
         private const val CONTROLLER_CONFIG_FILE = "controller_config.json"
         private const val KEY_DUAL_SCREEN_PRESET = "dual_screen_preset"
+    }
+
+    @OptIn(ExperimentalSerializationApi::class)
+    private val controllerConfiguration by lazy {
+        val initialConfiguration = try {
+            val configFile = File(context.filesDir, CONTROLLER_CONFIG_FILE)
+            configFile.inputStream().use {
+                val loadedConfiguration = json.decodeFromStream<ControllerConfigurationDto>(it)
+                loadedConfiguration.toControllerConfiguration()
+            }
+        } catch (_: Exception) {
+            controllerConfigurationFactory.buildDefaultControllerConfiguration()
+        }
+
+        MutableStateFlow(initialConfiguration)
     }
 
     private inline fun <reified T> getEnumPreference(key: String, default: T): T where T : Enum<T> {
@@ -635,6 +655,20 @@ class SharedPreferencesSettingsRepository(
     }
 }
 """
+
+# Four more inputs, a second mapping beside the binds, and a two-button chord as a bind.
+CONTROLLER_CONFIGURATION_KT = base.CONTROLLER_CONFIGURATION_KT.replace(
+    "ControllerConfiguration(configList: List<InputConfig>) {", "ControllerConfiguration(\n    configList: List<InputConfig>,\n    val slot2AnalogMapping: Slot2AnalogMapping = Slot2AnalogMapping(),\n) {"
+).replace("            Input.FAST_FORWARD,\n", "            Input.FAST_FORWARD,\n            Input.HOLD_FAST_FORWARD,\n").replace(
+    "            Input.REWIND,\n", "            Input.REWIND,\n            Input.CYCLE_LAYOUT,\n            Input.EXIT_GAME,\n            Input.SCREENSHOT,\n"
+)
+INPUT_CONFIG_KT = base.INPUT_CONFIG_KT.replace("val keyCode: Int) :", "val keyCode: Int, val modifierKeyCode: Int? = null) :")
+INPUT_SCREEN_KT = base.INPUT_SCREEN_KT.replace(
+    "        Input.MICROPHONE ->", "        Input.HOLD_FAST_FORWARD -> R.string.input_hold_fast_forward\n        Input.MICROPHONE ->"
+).replace(
+    "        else ->",
+    "        Input.CYCLE_LAYOUT -> R.string.input_cycle_layout\n        Input.EXIT_GAME -> R.string.input_exit_game\n        Input.SCREENSHOT -> R.string.input_screenshot\n        else ->",
+)
 
 GITHUB_MODULE_KT = """\
 package me.magnum.melonds.di
@@ -1233,6 +1267,9 @@ FILES = {
     PREFERENCES + "InGameLockedPreference.kt": LOCKED_ROW_KT,
     PREFERENCES + "RetroAchievementsProfilePreference.kt": RA_PROFILE_PREFERENCE_KT,
     melonds.REPOSITORY: REPOSITORY_KT,
+    melondsfamily.CONTROLLER_CONFIGURATION: CONTROLLER_CONFIGURATION_KT,
+    melondsfamily.INPUT_CONFIG: INPUT_CONFIG_KT,
+    melondsfamily.INPUT_SCREEN: INPUT_SCREEN_KT,
     melonds.GITHUB_MODULE: GITHUB_MODULE_KT,
     melonds.UPDATES: UPDATES_KT,
     melonds.GITHUB_CONSTANTS: GITHUB_CONSTANTS_KT,
@@ -1272,6 +1309,7 @@ CODE_KEYS = base.CODE_KEYS | {
     "dsi_bios_dir", "dsi_profiles", "rtc_offset_minutes", "wfc_settings_file",
     "ra_loss_alerts", "single_panel_screen_preset_options",
 }
+BIND_KEYS = base.BIND_KEYS | {"HOLD_FAST_FORWARD", "CYCLE_LAYOUT", "EXIT_GAME", "SCREENSHOT"}
 GITHUB_KEYS = {"github_updates_last_check", "github_updates_skip_version"}
 DEBUG_KEYS = {"last_rom_uri"}
 TRACKER_KEYS = {"user_id", "content_id", "game_title", "achievement_count", "leaderboard_count"}
@@ -1364,7 +1402,25 @@ def test_screen_and_code_keys_land_in_their_files():
     assert names(scan, DEBUG) == DEBUG_KEYS
     assert names(scan, TRACKER) == TRACKER_KEYS
     assert names(scan, MULTIPLAYER) == MULTIPLAYER_KEYS
-    assert len(scan.facts.keys) == 77 and len(scan.facts.places) == 10
+    assert names(scan, melondsfamily.BINDS) == BIND_KEYS
+    assert len(scan.facts.keys) == 102 and len(scan.facts.places) == 11
+
+
+def test_the_binds_file_is_melondss_with_the_forks_four_more_inputs():
+    scan = watermelonds.scan(tree())
+    binds = melondsfamily.BINDS
+    assert scan.facts.places[binds] == Place("file", format="melonds_binds", keys_from="own", at=(Alternative("private", f"files/{binds}"),))
+    assert [key(scan, name, binds) for name in ("A", "UP", "HOLD_FAST_FORWARD", "CYCLE_LAYOUT", "EXIT_GAME", "SCREENSHOT")] == [
+        Key(binds, ("A",), "binding", "97", label="A"),
+        Key(binds, ("UP",), "binding", "16-,1-", label="Up"),
+        Key(binds, ("HOLD_FAST_FORWARD",), "binding", "none", label="Fast Forward (Hold)"),
+        Key(binds, ("CYCLE_LAYOUT",), "binding", "none", label="Cycle layout"),
+        Key(binds, ("EXIT_GAME",), "binding", "none", label="Exit game"),
+        Key(binds, ("SCREENSHOT",), "binding", "none", label="Take screenshot"),
+    ]
+    files = edit(melondsfamily.DEFAULT_BINDS, "Key(null, KeyEvent.KEYCODE_BUTTON_MODE)", "Key(null, KeyEvent.KEYCODE_BUTTON_MODE, KeyEvent.KEYCODE_BUTTON_SELECT)")
+    with pytest.raises(ScanError, match="PAUSE's default is a bind this scanner doesn't read"):  # a chord among the defaults
+        watermelonds.scan(tree(files))
 
 
 def test_two_classes_that_open_different_multiplayer_files_are_a_scanner_problem():
