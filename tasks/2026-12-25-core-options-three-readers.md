@@ -1,8 +1,8 @@
 # Core options, piece 7: the readers for fbneo, mame2003_plus and neocd
 
 ## Status: In progress
-Started: ~2026-12-25 23:16 CST · Updated: 2026-12-25 23:42 CST
-The plan is written from a draft that ran; its pre-flight is next.
+Started: ~2026-12-25 23:16 CST · Updated: 2026-12-26 00:01 CST
+The plan is pre-flighted and fixed; Tasks 2 to 5 are being built.
 
 ## Goal
 Piece 7 of `plans/2026-12-25-core-options-design.md` and only that: a reader each for FinalBurn Neo, MAME 2003-Plus and NeoCD, so
@@ -25,6 +25,10 @@ The orchestration session merges.
   each as clang gives it, each name in its built core; a scan of all 24 ends clean. 77 replayed upstream edits stop the scan or are read as the
   compiler would. Neither of the two large cores is larger than the piece table sized it.
 - 2026-12-25 23:41 CST: docs committed (`23d2814`), the plan written (`plans/2026-12-25-core-options-7-three-readers.md`).
+- 2026-12-26 00:01 CST: the pre-flight (a fresh Opus agent, its own copy) found no wrong option and no wrong build judgement today, but four Critical and three Important
+  holes, nearly all of upstream edits the scan would have read wrong in silence. All seven are fixed in the plan, with the Minor ones that matter; its Status lists them.
+  About 35 edits of its own, replayed on the fixed draft, each stop the scan or are read right, but for three that only keep an option no game gets.
+  284 deliberate breakages of the new module: one survives, and changes nothing. The draft's suite: 3102 passed, 1 skipped, on 3.13 and 3.11.
 
 ## Findings
 - **The seven fbneo options whose choices the language table replaces** (the design's open question): `fbneo-diagnostic-input`, `fbneo-fm-interpolation`,

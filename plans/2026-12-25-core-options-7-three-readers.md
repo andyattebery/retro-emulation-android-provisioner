@@ -17,7 +17,7 @@ facts gain `made_keys`, the families of keys no source lists.
 
 **Not in this plan:** pieces 3 to 6. The config's refusal itself, which piece 3 is building in `src/reap/config/`; this gives it the list.
 
-**Status:** not started. Task 1 is committed (`23d2814`).
+**Status:** pre-flighted, not built. Task 1 is committed (`23d2814`).
 
 **Before the run:** the code below was run in a scratch copy at `ec02024`.
 
@@ -26,9 +26,22 @@ facts gain `made_keys`, the families of keys no source lists.
 - Every one of the 88 names is in its built core, and none of the names the build was judged to leave out is.
 - The scan of all 24 cores ends clean, and a second one says No change for the three.
 - 77 plausible upstream edits replayed on the real sources: each stops the scan, or is read as the compiler would read it.
-- Deliberate breakages of the new code: 270 of `assembled.py`, of which 3 survived the tests; one was code that did nothing, now gone, and two are now
-  tested.
-- The suite passes after each task: 3032, 3034, 3094 and 3095, 1 skipped each.
+- 284 deliberate breakages of `assembled.py`: the tests catch all but one, a guard against asking git for no text at all.
+- The suite passes after each task: 3032, 3035, 3101 and 3102, 1 skipped each.
+
+**Pre-flight, 2026-12-26,** by a fresh agent on a copy of its own: every block applied, no wrong option and no wrong build judgement today, and four Critical,
+three Important and nine Minor findings, nearly all of upstream edits the scan would have read wrong in silence. Fixed below:
+
+- a text or a list the core sets again as it runs was read as fixed, in the reader of the 21 other cores too;
+- one `known` pattern ran over statements put between its lines;
+- a second list sent from the same file wasn't seen;
+- a key put beside a family's, in its loop or where its keys are built, wasn't seen, and one of the lines that builds DIP switches' keys was held by nothing;
+- mame2003_plus's list could be changed through the pointer it's sent by; a chained assignment through a field reap doesn't store changed one it does; and
+  another file could change a struct that isn't `static`.
+
+Not taken: a check of the built core for any text that starts as the core's keys do and is no option reap knows. It would back all this up, but it changes the check
+piece 2 built and the design approved, so it's a backlog line. An option no game gets (`if (false)` around its statement) goes on being stored, which does no
+harm; the docs say so.
 
 ## What the three cores do
 
@@ -60,6 +73,7 @@ facts gain `made_keys`, the families of keys no source lists.
    filled, flags, passed                    ├─ _Reader.apart()           a family's loop │ the rest, less the `known` lines
                                             ├─ _Structs │ _Calls         each statement that names an option is a form it knows, or it stops
                                             ├─ _Reader.elsewhere()       no other line of the file touches an option
+                                            ├─ _Reader._others()         nor another file, one that isn't static
                                             └─ Found.add … .reading()    shared with read_options: choices, default, the names left out
                                                      │
                                                      ▼
@@ -74,6 +88,7 @@ facts gain `made_keys`, the families of keys no source lists.
 - **`default` may be `null`, on an `open` option only.** `neocd_bios` starts at the first BIOS file found on the device. Any text there would be made up.
 - **An option whose menu words alone come from the language table isn't open.** What's written to the file is the choice, not the word beside it.
 - **One module for the three,** by the two ways a list is put together, and nothing in it names a core.
+- **A name set again is a stop in every reader,** not only the new ones: `_Build.set_once`. The 21 other cores set none again today.
 - **`known` lists the lines that name the list and change no option.** The other way, a reader that ignores what it doesn't know, would lose an
   option silently.
 - **`mame2003-plus_*cpu_clock_scale*` also takes `mame2003-plus_cpu_clock_scale`,** the key older builds had, and no build has now.
@@ -97,7 +112,7 @@ facts gain `made_keys`, the families of keys no source lists.
 1. An option changed where the reader doesn't look, such as a default set for one game in another function: a stop (Task 4,
    `test_what_happens_to_the_options_elsewhere…`).
 2. A slot left empty, so that RetroArch gets half the list: a stop (Task 4, `test_a_slot_with_no_option_ends_the_list…`).
-3. A new family of keys, made in a loop like the others: a stop, not silence (Task 4, `test_a_familys_loop_is_passed_over…`).
+3. A new family of keys, or a key of its own in a family's loop: a stop, not silence (Task 4, `test_a_familys_loop_is_passed_over…`).
 4. RetroArch in Chinese: the option is open, so a config may name the Chinese choice (Task 4, `test_a_text_the_core_replaces…`).
 5. A device with no BIOS file for NeoCD: `neocd_bios` has no default, and no choice is made up (Tasks 2 and 4, `test_the_keys_a_core_makes…`,
    `test_each_call_that_fills…`).
@@ -281,14 +296,16 @@ index c5049b9..2ce2e37 100644
 
 ### Task 3: What the readers share
 
-**Files:** Modify `src/reap/scan/coreoptions.py`, `src/reap/scan/cores.py`, `src/reap/scan/cli.py`. Test: `tests/test_scan_cli.py`, `tests/test_scan_cores.py`
+**Files:** Modify `src/reap/scan/coreoptions.py`, `src/reap/scan/cores.py`, `src/reap/scan/cli.py`. Test: `tests/test_scan_coreoptions.py`, `tests/test_scan_cli.py`,
+`tests/test_scan_cores.py`
 
 **Interfaces:**
 - Consumes: Task 2's `made_keys`.
 - Produces, in `reap.scan.coreoptions`: `Family(one_for, rests_on)`, `Texts(file, name, used, rests_on)`, `Structs(function, adds, lists, known, slots=None, texts=None)`,
   `Calls(function, fills, option, adds, lists, known)`, `Open(…, makes_default=False)`, `Options(…, assembled=None, families={})`, `OptionsReading.made_keys`,
   `Found(tree, options)` with `add(key, label, declared, values, at, worded=False)` and `reading(start, rows) -> OptionsReading`,
-  `_Build.after(source, offset) -> (line, tokens)`, and `_array(tree, options, file, name) -> (line, tokens)`.
+  `Options.passes(path) -> bool`, `_Build.after(source, offset) -> (line, tokens)`, `_Build.set_once(name, where)`, and
+  `_array(tree, options, file, name) -> (line, tokens)`.
 
 What `read_options` gives for the 21 cores doesn't change: the code that settles an option moves into `Found`.
 
@@ -319,6 +336,24 @@ index aef0499..2a1d4d5 100644
 +
  def test_options_that_cant_be_read_stop_accept_and_leave_the_rest_of_the_report(tmp_path):
      spec = replace(CORE, options=Options("options.h"))
+diff --git a/tests/test_scan_coreoptions.py b/tests/test_scan_coreoptions.py
+index 3166415..54392c8 100644
+--- a/tests/test_scan_coreoptions.py
++++ b/tests/test_scan_coreoptions.py
+@@ -222,4 +222,13 @@ def test_a_constant_counts_where_the_build_compiles_it_and_two_are_a_scanner_pro
+ 
+ 
++def test_a_constant_set_again_as_the_core_runs_is_a_scanner_problem():
++    uses = file(row(default="START"), above='static const char *START = "off";\n')
++    assert read(uses + 'if (START == x) y.START = "on"; z->START = "on"; // START = "on"\n').options["core_a"].default == "off"
++    for line in ('START = "on";', 'if (x) START = "on";', 'else START = "on";', 'x = START = "on";', '*START = x;', "START[0] = x;"):
++        problem(r"options.h:6: START is set again on line \d+ of options.h, so what it stands for as the core runs has to be read", uses + f"void f(void)\n{{\n   {line}\n}}\n")
++    other = uses.replace('"off";\n', '"off";\n#else\nstatic const char *START = "on";\n#endif\n', 1).replace("static const", "#ifndef PSP\nstatic const", 1)
++    assert read(other, {"Android.mk": "\n"}, flags={"PSP": Unset(("Android.mk",))}).options["core_a"].default == "off"  # declared again, in another branch
++
++
+ def test_a_source_file_that_sets_a_name_the_build_files_settle_is_a_scanner_problem():
+     text, files = file(row()), {**JNI, "core.cpp": "int a;\r\n#  define PSP\r\n#include \"options.h\"\r\n", "other.h": "#undef HAVE_NET\n"}
 diff --git a/tests/test_scan_cores.py b/tests/test_scan_cores.py
 index dfe7633..fe45843 100644
 --- a/tests/test_scan_cores.py
@@ -339,7 +374,8 @@ index dfe7633..fe45843 100644
      assert {core for core, spec in SPECS.items() if spec.options is None} == {"fbneo", "mame2003_plus", "neocd"}
 ````
 
-- [ ] **Step 2: Run** `pytest -q tests/test_scan_cli.py tests/test_scan_cores.py`. Expected: FAIL, no `Family`.
+- [ ] **Step 2: Run** `pytest -q tests/test_scan_cli.py tests/test_scan_cores.py tests/test_scan_coreoptions.py`. Expected: FAIL, no `Family`, no `made_keys`,
+  and a constant set again raises nothing.
 - [ ] **Step 3: Apply the code**
 
 ````diff
@@ -357,7 +393,7 @@ index 08fdc2c..4bf21c3 100644
      counts = " and ".join(_count(len(facts), word) for facts, word in ((native, "system"), (options, "option")) if facts)
      print(f"{core}: accepted {release.name} ({commit[:7]}): library_name {json.dumps(name, ensure_ascii=False)}{f', with {counts}' if counts else ''}", file=out)
 diff --git a/src/reap/scan/coreoptions.py b/src/reap/scan/coreoptions.py
-index 0247f17..f06e172 100644
+index 0247f17..52c5fab 100644
 --- a/src/reap/scan/coreoptions.py
 +++ b/src/reap/scan/coreoptions.py
 @@ -1,6 +1,7 @@
@@ -447,27 +483,46 @@ index 0247f17..f06e172 100644
 +    pattern, where * stands for any text."""
  
      file: str
-@@ -74,4 +129,6 @@ class Options:
+@@ -74,4 +129,10 @@ class Options:
      passed: dict[str, str] = field(default_factory=dict)
      by_name: dict[str, tuple[Pin, ...]] = field(default_factory=dict)
 +    assembled: Structs | Calls | None = None
 +    families: dict[str, Family] = field(default_factory=dict)
++
++    def passes(self, path: str) -> bool:
++        """Whether `passed` names a file, or a folder it's in."""
++        return any(path.startswith(passed) if passed.endswith("/") else path == passed for passed in self.passed)
  
  
-@@ -81,5 +138,5 @@ class OptionsReading:
+@@ -81,5 +142,5 @@ class OptionsReading:
      option's choices, or is left out, so that RetroArch starts them at the first. `left_out` gives the path:line of each
      option the list has and the build doesn't declare, but for those of the Options' `by_name`, and `unread` that of each
 -    row the build leaves out whose key can't be read."""
 +    row the build leaves out whose key can't be read. `made_keys` gives each of the Options' `families` what it's one for."""
  
      options: dict[str, CoreOption]
-@@ -88,4 +145,5 @@ class OptionsReading:
+@@ -88,4 +149,5 @@ class OptionsReading:
      left_out: dict[str, str] = field(default_factory=dict)
      unread: tuple[str, ...] = ()
 +    made_keys: dict[str, str] = field(default_factory=dict)
  
  
-@@ -255,4 +313,12 @@ class _Build:
+@@ -111,5 +173,5 @@ def _sweep(tree: Tree, options: Options) -> set[str]:
+     marked = {path for path, line in tree.lines_holding((_SENDS, *options.flags), _C_FILES) if _SENDS in line or (path not in read and own_define.match(line))}
+     for path in sorted(marked):
+-        if any(path.startswith(passed) if passed.endswith("/") else path == passed for passed in options.passed):
++        if options.passes(path):
+             continue
+         code = _OWN_DEFINE.sub(lambda found: " " * len(found[0]), code_only(tree.read(path)))
+@@ -163,5 +225,6 @@ class _Source:
+         self.lines = without_comments(text.replace("\r\n", "\n").split("\n"), file)
+         self.text = "\n".join(self.lines)
+-        for number, (line, code) in enumerate(zip(self.lines, code_only(self.text).split("\n")), 1):
++        self.code = code_only(self.text)
++        for number, (line, code) in enumerate(zip(self.lines, self.code.split("\n")), 1):
+             if line.endswith("\\") and not code.endswith("\\"):  # C takes the next line into it too
+                 raise ScanError(f"{file}:{number}: a // comment or a text that goes on past a backslash at the line's end, which this reader doesn't follow")
+@@ -255,4 +318,12 @@ class _Build:
          return None
  
 +    def after(self, source: int, offset: int) -> tuple[int, Iterator[_Token]]:
@@ -480,7 +535,26 @@ index 0247f17..f06e172 100644
 +
      def tokens(self, lines: Iterable[tuple[int, str]]) -> Iterator[_Token]:
          """The tokens of some lines of the options file."""
-@@ -372,7 +438,6 @@ def read_options(tree: Tree, options: Options) -> OptionsReading:
+@@ -281,4 +352,5 @@ class _Build:
+         elif define.body is not None:
+             return define.body
++        self.set_once(name, where)
+         constant = re.compile(
+             rf'^[ \t]*(?:(?:static|constexpr|inline|const)\s+)*char\s*(?:const\s*)?(?:\*\s*(?:(?:const|constexpr)\s+)?{name}|{name}\s*\[\s*\])\s*=\s*("(?:\\.|[^"\\\n])*")\s*;',
+@@ -294,4 +366,12 @@ class _Build:
+ 
+ 
++    def set_once(self, name: str, where: str) -> None:
++        """A name is set where it's declared and nowhere else. One set again as the core runs stands for more than that text or list."""
++        for source in self.sources:
++            for found in re.finditer(rf"^(.*?)(?<![\w.>]){name}\s*(?:\[[^\]\n]*\]\s*)*=(?!=)", source.code, re.MULTILINE):
++                if re.fullmatch(r"\s*(?!else\b)(?:\w+[\s*]+)+", found[1]) is None:  # else the type it's declared with
++                    raise ScanError(f"{where}: {name} is set again on line {source.code.count(chr(10), 0, found.start(1)) + 1} of {source.file}, so what it stands for as the core runs has to be read")
++
++
+ def _absent(tree: Tree, file: str, name: str) -> None:
+     """A build file that doesn't hold a name, on its own or as -DNAME."""
+@@ -372,7 +452,6 @@ def read_options(tree: Tree, options: Options) -> OptionsReading:
  
      tokens = build.spelled_out(build.tokens(listed()))
 -    read: dict[str, CoreOption] = {}
@@ -490,7 +564,7 @@ index 0247f17..f06e172 100644
 +    ended = 0
      for row in _braced(tokens, options.file, start):
          at = f"{options.file}:{row.line}"
-@@ -384,14 +449,32 @@ def read_options(tree: Tree, options: Options) -> OptionsReading:
+@@ -384,14 +463,32 @@ def read_options(tree: Tree, options: Options) -> OptionsReading:
              ended = row.line
              continue
 -        key, label, declared, values = _row(row.value, _LAYOUTS[kind], at)
@@ -529,7 +603,7 @@ index 0247f17..f06e172 100644
 +            values = _table(self._tree, options, fill)
          elif isinstance(fill, Open):
              values = [*fill.always, *(choice for choice in values if choice not in fill.always)]
-@@ -400,34 +483,48 @@ def read_options(tree: Tree, options: Options) -> OptionsReading:
+@@ -400,34 +497,48 @@ def read_options(tree: Tree, options: Options) -> OptionsReading:
          chosen = [value for value, _label in values]
          default = declared
 -        if declared not in chosen and not (isinstance(fill, Open) and declared):  # an open list may gain the default as the core runs
@@ -601,7 +675,7 @@ index 0247f17..f06e172 100644
 +        return OptionsReading(read, where, tuple(sorted(self._first_choice)), left_out, tuple(unread), made)
  
  
-@@ -579,17 +676,8 @@ def _choices(listed: list[_Field], key: str, at: str) -> list[tuple[str, str | N
+@@ -579,17 +690,8 @@ def _choices(listed: list[_Field], key: str, at: str) -> list[tuple[str, str | N
  def _table(tree: Tree, options: Options, table: Table) -> list[tuple[str, str | None]]:
      """The first text of each row of a table, as the choices the core makes of it."""
 -    build = _Build(tree, Options(table.file, flags=options.flags))
@@ -621,7 +695,7 @@ index 0247f17..f06e172 100644
 +    for token in tokens:
          where = f"{table.file}:{token.line}"
          if row is not None and token.kind == "text":
-@@ -608,2 +696,15 @@ def _table(tree: Tree, options: Options, table: Table) -> list[tuple[str, str |
+@@ -608,2 +710,16 @@ def _table(tree: Tree, options: Options, table: Table) -> list[tuple[str, str |
              return values
      raise ScanError(f"{table.file}:{start}: the table {table.name} never ends")
 +
@@ -634,6 +708,7 @@ index 0247f17..f06e172 100644
 +    heads = list(re.finditer(rf"^[^\n;/#]*\b{re.escape(name)}(?:\s*\[[^\]\n]*\])+\s*=\s*\{{", source.text, re.MULTILINE))
 +    if len(heads) != 1:
 +        raise ScanError(f"{file}: declares {len(heads)} tables {name}, not one")
++    build.set_once(re.escape(name), file)
 +    if not build.compiles(0, source.text.count("\n", 0, heads[0].start()) + 1):
 +        raise ScanError(f"{file}:{source.text.count(chr(10), 0, heads[0].end()) + 1}: the build doesn't compile the table {name}")
 +    return build.after(0, heads[0].end())
@@ -678,12 +753,12 @@ index 8b4b944..683e127 100644
  
 ````
 
-- [ ] **Step 4: Run** the same and `tests/test_scan_coreoptions.py`. Expected: PASS. Then the whole suite.
+- [ ] **Step 4: Run** the same. Expected: PASS. Then the whole suite.
 - [ ] **Step 5: Commit** `core options reader: the parts a reader of an assembled list shares, and the families of keys a core makes`
 
 ### Task 4: The reader of a list put together
 
-**Files:** Create `src/reap/scan/assembled.py`. Modify `src/reap/scan/cores.py`. Test: `tests/test_scan_assembled.py`
+**Files:** Create `src/reap/scan/assembled.py`. Modify `src/reap/scan/cores.py`. Test: `tests/test_scan_assembled.py`, `tests/test_scan_cli.py`
 
 **Interfaces:**
 - Consumes: Task 3's names.
@@ -768,6 +843,12 @@ def test_a_text_the_core_replaces_is_the_tables_english_one_and_its_option_is_op
     assert found["core-b"] == CoreOption("Plain", "on", (("off", "one"), ("on", "On!")))  # a menu's word alone leaves the choices known
 
 
+@pytest.mark.parametrize("change, default", [("values[1].value", "off"), ("default_value", "off")])
+def test_a_choice_or_a_default_from_the_table_is_enough_to_open_an_option(change, default):
+    option = read_pushed(f"var_a.{change} = T_ONE;\n" + pushing("a"), structs=struct("a", values='{ "off", NULL }, { "one", NULL }')).options["core-a"]
+    assert option.open and option.default == ("one" if change == "default_value" else default)
+
+
 def test_a_struct_the_build_leaves_out_or_never_sends_is_left_out_with_its_line():
     structs = struct("a") + "#ifdef DEBUG\n" + struct("b") + "#endif\n" + struct("c")
     found = read_pushed(pushing("a") + "#ifdef DEBUG\n" + pushing("b") + "#endif\n", structs=structs)
@@ -780,6 +861,7 @@ def test_a_struct_the_build_leaves_out_or_never_sends_is_left_out_with_its_line(
 
 @pytest.mark.parametrize("body, message", [
     ("list.emplace_back(&var_a);\n", r"core.cpp:15: `list \. emplace_back \( & var_a \)` in set_environment, which this reader doesn't follow"),
+    ("var_a.info = var_a.desc = T_ONE;\n", "`var_a . info = var_a . desc = T_ONE` in set_environment, which"),
     ("if (x) list.push_back(&var_a);\n", r"`if \( x \) list \. push_back \( & var_a \)` in set_environment, which"),
     ("push_more(list);\n", "`push_more \\( list \\)` in set_environment, which"),
     ("tweak(&var_a);\n", "`tweak \\( & var_a \\)` in set_environment, which"),
@@ -844,6 +926,9 @@ def test_what_happens_to_the_options_elsewhere_in_the_file_is_a_scanner_problem(
 def test_a_familys_loop_is_passed_over_and_touches_nothing_else():
     for line in ('defs[0].default_value = "x";', 'var_a.default_value = "x";', "defs[n] = var_z;", "swap(defs);"):
         pushed_problem("in set_environment, which this reader doesn't follow", pushing("a"), loop=LOOP.replace("n++;", f"{line}\nn++;"))
+    for line in ('defs[n].key = "core-fixed";', 'if (x) defs[n].key = "core-fixed";'):  # a key that is none of the family's
+        pushed_problem("in set_environment, which this reader doesn't follow", pushing("a"), loop=LOOP.replace("n++;", f"{line}\nn++;"))
+    assert read_pushed(pushing("a"), loop=LOOP.replace("n++;", "if (defs[n].key == 0) x();\nn++;")).options
     another = LOOP.replace("dips", "cards")
     pushed_problem(r"`defs \[ n \] . category = 0` in set_environment, which", pushing("a"), loop=LOOP + another)
     pushed_problem("'.*', which the keys core-dip-\\* rests on, matches nothing: read how the core makes those keys now", pushing("a"), **{"dips.cpp": ""})
@@ -864,9 +949,31 @@ def test_the_function_is_the_one_the_build_compiles_and_ends_at_the_call_that_se
     assert read_pushed(body, **{"core.cpp": twice}).options
     pushed_problem("asks for WHATEVER, which nothing settles", "#ifdef WHATEVER\n" + body + "#endif\n")
     assert read_pushed(body + "#if 0\nlist.sort();\n#endif\n").options
+    own = "#define HAS_B\n" + struct("a") + "#ifdef HAS_B\n" + struct("b") + "#endif\n"  # a name the file itself defines
+    assert set(read_pushed(pushing("a") + "#ifdef HAS_B\n" + pushing("b") + "#endif\n", structs=own).options) == {"core-a", "core-b"}
+
+
+def test_a_second_list_sent_from_the_file_is_a_scanner_problem():
+    pushed_problem("core.cpp:.*: sends options a second time, and the reader reads one list", pushing("a"), below=f"void early()\n{{\n{SEND}\n}}\n")
+    assert read_pushed(pushing("a"), below="env(RETRO_ENVIRONMENT_SET_VARIABLES, v); // RETRO_ENVIRONMENT_SET_CORE_OPTIONS_V2\n").options  # for an older RetroArch
+
+
+def test_a_list_or_a_struct_every_file_can_change_is_looked_for_in_the_others():
+    shared = "struct retro_core_options_v2 sent = {\ncats,\nrows\n};\n"
+    how = Structs(PUSHED.function, PUSHED.adds, (*PUSHED.lists, "sent"), (*PUSHED.known, ("core.cpp", r"struct retro_core_options_v2 sent = \{$")))
+    other = {"other.c": "// sent, var_a\nabsent();\nsent.definitions[0].desc = 0;\n", "docs.md": "sent"}
+    pushed_problem("other.c: names sent, which core.cpp declares for every file", pushing("a"), pushed_options(assembled=how), structs=shared + struct("a"), **other)
+    assert read_pushed(pushing("a"), pushed_options(assembled=how), structs="static " + shared + struct("a"), **other).options
+    for passed in ("other.c", "other"):
+        files = {"other/x.c" if passed == "other" else "other.c": other["other.c"]}
+        assert read_pushed(pushing("a"), pushed_options(assembled=how, passed={passed if passed == "other.c" else "other/": "why"}), structs=shared + struct("a"), **files).options
+    open_struct = struct("a").removeprefix("static ")
+    pushed_problem("other.c: names var_a, which core.cpp declares for every file", pushing("a"), structs=open_struct, **{"other.c": "extern struct x var_a;\n"})
+    assert read_pushed(pushing("a"), structs=open_struct, **{"other.c": "var_ab = 0;\n"}).options
 
 
 def test_a_struct_that_isnt_an_option_in_the_v2_form_is_a_scanner_problem():
+    pushed_problem("core.cpp:12: the list holds no option", "")
     pushed_problem("var_a has no key, and is put in the list", pushing("a", "b"), structs=struct("a", "NULL") + struct("b"))
     pushed_problem("core.cpp:1: a row of 6 fields, not 8", pushing("a"), structs=struct("a").replace("NULL, NULL,\n", "\n"))
     pushed_problem("core.cpp:6: var_a is defined twice, first on line 1", pushing("a"), structs=struct("a") * 2)
@@ -1016,6 +1123,7 @@ def test_a_list_or_a_function_of_an_options_own_the_reader_cant_follow_is_a_scan
         called_problem("fillBios gives an option no key or no label this reader finds", bios=BIOS.replace(line, ""))
     called_problem("core_bios's choices are made by fillBios: find how, and add it to `filled`", filled={})
     called_problem("core_bios's choices rests on, matches nothing", bios=BIOS.replace("files[0]", "names[0]"))
+    called_problem("core.cpp: ON_OFF is set again on line 19 of core.cpp", 'ON_OFF[0] = "Auto";\n' + CALLS)
     called_problem("names list outside build", below="void later()\n{\nlist.clear();\n}\n")
 
 
@@ -1025,7 +1133,39 @@ def test_an_option_whose_default_the_core_makes_may_not_declare_one():
     called_problem("core_bios has no default and no choice to start at", filled={"core_bios": filled["core_bios"]})
 ````
 
-- [ ] **Step 2: Run** `pytest -q tests/test_scan_assembled.py`. Expected: FAIL, `No module named 'reap.scan.assembled'`.
+and in `tests/test_scan_cli.py`:
+
+````diff
+diff --git a/tests/test_scan_cli.py b/tests/test_scan_cli.py
+index 2a1d4d5..82c8904 100644
+--- a/tests/test_scan_cli.py
++++ b/tests/test_scan_cli.py
+@@ -21,5 +21,5 @@ from reap.scan import models
+ from reap.scan.apps.native import Frame, PerGame, Read, Stated
+ from reap.scan.cli import NOT_READ, main
+-from reap.scan.coreoptions import Family, Options, Unset
++from reap.scan.coreoptions import Family, Options, Structs, Unset
+ from reap.scan.cores import Spec
+ from reap.scan.release import highest_tag
+@@ -737,4 +737,15 @@ def test_cores_scan_and_accept_carry_the_options(tmp_path):
+ 
+ 
++def test_a_core_that_puts_its_list_together_is_read_by_the_reader_for_it(tmp_path):
++    source = (
++        'static struct retro_core_option_v2_definition opt = { "app_a", "Label", NULL, NULL, NULL, NULL, { { "off", NULL }, { "on", NULL } }, "off" };\n'
++        "void build(void)\n{\nadd(&opt);\nsend(RETRO_ENVIRONMENT_SET_CORE_OPTIONS_V2, &list);\n}\n"
++    )
++    cache = BranchCache({"master": {**core_source("App"), "options.c": source}})
++    how = Structs("build", r"add \( & (?P<struct>\w+) \)", ("list",), (("options.c", "^send"),))
++    code, out, _err = run_cores(tmp_path, cache, "accept", "app", spec=replace(CORE, options=Options("options.c", assembled=how)), web=buildbot(BUILT))
++    assert code == 0 and out == 'app: accepted master (master-): library_name "App", with 1 option\n'
++
++
+ def test_accept_stores_the_keys_the_core_makes_as_it_runs(tmp_path):
+     spec = replace(CORE, options=Options("options.h", families={"app_dip_*": Family("each switch", (("options.h", "^environ_cb"),))}))
+````
+
+- [ ] **Step 2: Run** `pytest -q tests/test_scan_assembled.py tests/test_scan_cli.py`. Expected: FAIL, `No module named 'reap.scan.assembled'`.
 - [ ] **Step 3: Write the code,** `src/reap/scan/assembled.py`
 
 ````python
@@ -1045,15 +1185,16 @@ from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 
 from reap.errors import ScanError
-from reap.scan.apps.cpp import code_only, enum
+from reap.scan.apps.cpp import code_only, enum, strip_comment
 from reap.scan.apps.native import Pin, _plain, held
 from reap.scan.coreoptions import (
-    _DIRECTIVE, _FIX, _LAYOUTS, Calls, Found, Options, OptionsReading, Structs, Texts, _array, _braced, _Build, _Field, _keys, _row, _sweep, _Token, _tokens,
+    _C_FILES, _DIRECTIVE, _FIX, _LAYOUTS, Calls, Found, Options, OptionsReading, Structs, Texts, _array, _braced, _Build, _Field, _keys, _row, _sweep, _Token, _tokens,
     _unescaped,
 )
 from reap.scan.tree import Tree
 
 _TYPE = "retro_core_option_v2_definition"  # the newest type RetroArch takes, and the one these cores fill
+_OUTER = "retro_core_options_v2"  # what holds a list of them, and is sent
 _SEND = "RETRO_ENVIRONMENT_SET_CORE_OPTIONS_V2"
 _REPEATS = re.compile(r"(?:for|while|do|switch)(?!\w)")
 _NOT_READ = ("info", "desc_categorized", "info_categorized", "category_key")  # the fields of an option reap doesn't store
@@ -1061,9 +1202,11 @@ _NOT_READ = ("info", "desc_categorized", "info_categorized", "category_key")  # 
 
 def read_assembled(tree: Tree, options: Options) -> OptionsReading:
     """The core's options, from the function that puts its list together."""
-    if "CORE_OPTIONS_V2" not in _sweep(tree, options):
+    how, calls, build = options.assembled, _sweep(tree, options), _Build(tree, options)
+    if "CORE_OPTIONS_V2" not in calls:
         raise ScanError(f"{options.file}: sends no list of {_TYPE} now: find what it sends, and fix the core's Options")
-    how, build = options.assembled, _Build(tree, options)
+    if sent := [number for number, line in enumerate(build.sources[-1].code.split("\n"), 1) if _SEND in line][1:]:
+        raise ScanError(f"{options.file}:{sent[0]}: sends options a second time, and the reader reads one list: find which one RetroArch keeps")
     held(tree, "the core's list of options", how.known, _FIX)
     reader = _Structs(tree, options, build) if isinstance(how, Structs) else _Calls(tree, options, build)
     return reader.read()
@@ -1165,6 +1308,7 @@ class _Reader:
         self.statements = self.function.statements()
         self.known = self._lines(options.assembled.known)
         self.families = self._lines(pin for family in options.families.values() for pin in family.rests_on)
+        self._others(options.assembled.lists)
 
     def _lines(self, pins: Iterable[Pin]) -> set[int]:
         """The lines of the options file its pins match."""
@@ -1203,6 +1347,17 @@ class _Reader:
         for number, line in enumerate(code_only(self.source.text).split("\n"), 1):
             if (found := naming.search(line)) and number not in but | self.known | self.families:
                 raise ScanError(f"{self.file}:{number}: names {found[1]} outside {self.function.name}: find what it does to the options, and list it in `known` in the core's Options, or teach the reader")
+
+    def _others(self, names: Iterable[str]) -> None:
+        """No other file of the core's names a list or a struct of this one's that isn't `static`, and so is every file's to change."""
+        types = rf"(?:struct\s+)?(?:{_TYPE}|{_OUTER})"
+        shared = [
+            name for name in dict.fromkeys((*names, *re.findall(rf"^(?:const\s+)?{types}\s+(\w+)\s*=", self.source.code, re.MULTILINE)))
+            if re.search(rf"^(?!static\b)\w[\w \t]*[ \t*]{re.escape(name)}\s*(?:\[[^\]\n]*\]\s*)*[=;]", self.source.code, re.MULTILINE)
+        ]
+        for path, line in self.tree.lines_holding(shared, _C_FILES) if shared else ():
+            if path != self.file and not self.options.passes(path) and (found := re.search(rf"(?<!\w)({'|'.join(map(re.escape, shared))})(?!\w)", strip_comment(line))):
+                raise ScanError(f"{path}: names {found[1]}, which {self.file} declares for every file: find what it does to the options, and pass it over in the core's Options with why, or teach the reader")
 
     def text(self, tokens: Iterable[_Token], table: _Menu | None = None) -> tuple[str | None, bool]:
         """What an expression gives, a text or None for NULL, and whether it comes from the table of the menu's texts."""
@@ -1271,7 +1426,7 @@ class _Structs(_Reader):
         names = {head[1] for head in heads}
         named = re.compile(rf"(?<!\w)({'|'.join(map(re.escape, sorted(names | set(how.lists))))})(?!\w)")
         sets = re.compile(
-            rf"({'|'.join(map(re.escape, sorted(names)))}) \. (?:(?:{'|'.join(_NOT_READ)})|(desc|default_value)|values \[ (\d+) \] \. (value|label)) = .+"
+            rf"({'|'.join(map(re.escape, sorted(names)))}) \. (?:(?:{'|'.join(_NOT_READ)})|(desc|default_value)|values \[ (\d+) \] \. (value|label)) = (.+)"
         )
         table = _Menu(self.tree, self.options, how.texts) if how.texts else None
 
@@ -1296,8 +1451,8 @@ class _Structs(_Reader):
                     if adds["slot"] in slots:
                         raise ScanError(f"{self.at(statement)}: fills the slot {adds['slot']} again, which had {slots[adds['slot']]}")
                     slots[adds["slot"]] = name
-            elif found := sets.fullmatch(statement.text):
-                name, field, choice, part = found.groups()
+            elif (found := sets.fullmatch(statement.text)) and named.search(found[5]) is None:  # `a.info = a.desc = …` sets two
+                name, field, choice, part, _given = found.groups()
                 if not (field or part):
                     continue
                 if name in added:
@@ -1322,7 +1477,7 @@ class _Structs(_Reader):
 
     def _made(self, made: list[_Statement], named: re.Pattern[str], names: set[str]) -> list[tuple[_Statement, str, str]]:
         """The structs the families' loops copy into the list, each with its statement and place in the list. A loop touches no
-        place but the one it gives a key, and no struct but one it copies there."""
+        place but the one it gives a key, gives it no key but a family's, and names no struct but one it copies there."""
         lists = "|".join(map(re.escape, self.options.assembled.lists))
         places = {statement.repeats[0]: key[1] for statement in made if (key := re.fullmatch(rf"(?:{lists}) \[ ([^\[\]]+) \] \. key = .+", statement.text))}
         copies = []
@@ -1335,7 +1490,7 @@ class _Structs(_Reader):
                 if copy[1] not in names:
                     raise self.unread(statement)
                 copies.append((statement, place, copy[1]))
-            elif named.search(re.sub(here, "", statement.text)):
+            elif named.search(re.sub(here, "", statement.text)) or (re.search(r"\. key =(?! =)", statement.text) and not self.families & set(statement.lines)):
                 raise self.unread(statement)
         return copies
 
@@ -1535,10 +1690,10 @@ Test: `tests/test_scan_cores.py`, `tests/test_scan_assembled.py`
 
 ````diff
 diff --git a/tests/test_scan_assembled.py b/tests/test_scan_assembled.py
-index 1773adb..9093e1a 100644
+index 2f702a4..2140f6f 100644
 --- a/tests/test_scan_assembled.py
 +++ b/tests/test_scan_assembled.py
-@@ -330,2 +330,13 @@ def test_an_option_whose_default_the_core_makes_may_not_declare_one():
+@@ -363,2 +363,13 @@ def test_an_option_whose_default_the_core_makes_may_not_declare_one():
      called_problem("core_a is declared with the default 'On', and the core's Options says the core makes it as it runs", filled=filled)
      called_problem("core_bios has no default and no choice to start at", filled={"core_bios": filled["core_bios"]})
 +
@@ -1547,7 +1702,7 @@ index 1773adb..9093e1a 100644
 +    from reap.scan.corespecs import SPECS
 +
 +    held = {core: spec.options for core, spec in SPECS.items() if spec.options.assembled}
-+    assert set(held) == {"fbneo", "mame2003_plus", "neocd"}
++    assert held
 +    for core, options in held.items():
 +        re.compile(options.assembled.adds)
 +        for _file, pattern in (*options.assembled.known, *(pin for family in options.families.values() for pin in family.rests_on)):
@@ -1592,7 +1747,7 @@ index 4bf21c3..db9d714 100644
  _SHOWN = 40  # diff lines shown when a reviewed scan doesn't reproduce its stored scan
  
 diff --git a/src/reap/scan/corespecs.py b/src/reap/scan/corespecs.py
-index d9680b0..9099f29 100644
+index d9680b0..dbfcd44 100644
 --- a/src/reap/scan/corespecs.py
 +++ b/src/reap/scan/corespecs.py
 @@ -9,5 +9,5 @@ from dataclasses import dataclass, field
@@ -1602,7 +1757,7 @@ index d9680b0..9099f29 100644
 +from reap.scan.coreoptions import Calls, Family, Open, Options, Set, Structs, Table, Texts, Unset
  
  
-@@ -542,4 +542,136 @@ _SATURN_SET = Options(
+@@ -542,4 +542,153 @@ _SATURN_SET = Options(
  )
  
 +# The three cores that put their list together as they run (reap.scan.assembled).
@@ -1611,6 +1766,11 @@ index d9680b0..9099f29 100644
 +_FBNEO_JNI = f"{_FBNEO}jni/Android.mk"
 +_FBNEO_MAKE = f"{_FBNEO}Makefile.all"
 +_FBNEO_BUILD = (f"{_FBNEO}jni/Application.mk", f"{_FBNEO}Makefile.common", ".gitlab-ci.yml")
++
++
++def _only(file: str, sets: str, lines: tuple[str, ...]) -> Pin:
++    """The pin of lines that are all of a file's that match `sets`, in order. Each is a regex of a whole line."""
++    return file, r"\A" + "".join(rf"(?:(?!{sets})[\s\S])*?^{line}$" for line in lines) + rf"(?![\s\S]*(?:{sets}))"
 +
 +
 +def _fbneo_family(one_for: str, options: str, *built: Pin) -> Family:
@@ -1625,12 +1785,12 @@ index d9680b0..9099f29 100644
 +        "SUPPORT_SPLIT_DRIVER": Unset((_FBNEO_JNI, _FBNEO_MAKE, *_FBNEO_BUILD)),  # a core of one maker's games alone has it
 +        "FBNEO_DEBUG": Unset((_FBNEO_JNI, _FBNEO_MAKE, *_FBNEO_BUILD)),
 +        "ENABLE_RECOMPILER_FRAMEWORK": Unset((_FBNEO_JNI, *_FBNEO_BUILD), (  # the desktop Makefile sets it
-+            (_FBNEO_MAKE, r"^ifeq \(\$\(ENABLE_RECOMPILER_FRAMEWORK\), 1\)\n(?:(?!endif).*\n)*?\s*FBNEO_DEFINES \+= -DENABLE_RECOMPILER_FRAMEWORK "),
++            (_FBNEO_MAKE, r"\A(?![\s\S]*^\s*ENABLE_RECOMPILER_FRAMEWORK\s*[:?]?=)[\s\S]*?^ifeq \(\$\(ENABLE_RECOMPILER_FRAMEWORK\), 1\)\n(?:(?!endif).*\n)*?\s*FBNEO_DEFINES \+= -DENABLE_RECOMPILER_FRAMEWORK "),
 +        )),
 +        "USE_CYCLONE": Unset(_FBNEO_BUILD, (
 +            (_FBNEO_JNI, r"^USE_CYCLONE\s*:= 0$"),
 +            (_FBNEO_JNI, r"^ifeq \(\$\(TARGET_ARCH_ABI\),armeabi-v7a\)\n(?:(?!endif).*\n)*?\s*USE_CYCLONE\s*:= 1$" + _last("USE_CYCLONE")),  # the 32-bit build's
-+            (_FBNEO_MAKE, r"^ifeq \(\$\(USE_CYCLONE\), 1\)\n\s*FBNEO_DEFINES\s*\+= -DUSE_CYCLONE$"),
++            (_FBNEO_MAKE, r"\A(?![\s\S]*^\s*USE_CYCLONE\s*[:?]?=)[\s\S]*?^ifeq \(\$\(USE_CYCLONE\), 1\)\n\s*FBNEO_DEFINES\s*\+= -DUSE_CYCLONE$"),
 +        )),
 +    },
 +    passed={f"{_FBNEO}libretro-common/samples/": _SAMPLES},
@@ -1642,33 +1802,42 @@ index d9680b0..9099f29 100644
 +            (_FBNEO_FILE, r"^\tstd::vector<const retro_core_option_v2_definition\*> vars_systems;\n\tstruct retro_core_option_v2_definition \*option_defs_us;$"),
 +            (_FBNEO_FILE, r"^\tint nbr_vars     = vars_systems\.size\(\);$"),
 +            (_FBNEO_FILE, r"^\toption_defs_us = \(struct retro_core_option_v2_definition\*\)calloc\(.*\);$"),
-+            (_FBNEO_FILE, r"^\tint idx_var = 0;\n[^{}]*\{\n\t\toption_defs_us\[idx_var\] = \*vars_systems\[i\];\n\t\}$"),
++            (_FBNEO_FILE, r"^\tfor \(int i = 0; i < nbr_vars; i\+\+, idx_var\+\+\)\n\t\{\n\t\toption_defs_us\[idx_var\] = \*vars_systems\[i\];\n\t\}$"),
 +            (_FBNEO_FILE, r"^\toption_defs_us\[idx_var\] = var_empty;$"),
 +            (_FBNEO_FILE, r"^\tstruct retro_core_options_v2 options_us = \{\n\t\toption_cats_us,\n\t\toption_defs_us\n\t\};$"),
 +            (_FBNEO_FILE, r"^\t\tenviron_cb\(RETRO_ENVIRONMENT_SET_CORE_OPTIONS_V2, &options_us\);$"),
 +        ),
 +        texts=Texts(f"{_FBNEO}retro_string.cpp", "multi_language_strings", "pSelLangStr", (
 +            (f"{_FBNEO}retro_string.cpp", r"^\t\tdefault:\n\t\t\tnLangcode = 0; break;$"),
-+            (f"{_FBNEO}retro_string.cpp", r"^\t\tpSelLangStr\[i\] = multi_language_strings\[nLangcode\]\[i\];$"),
++            (f"{_FBNEO}retro_string.cpp", r"^\t\tpSelLangStr\[i\] = multi_language_strings\[nLangcode\]\[i\];$(?![\s\S]*pSelLangStr\[)"),
 +        )),
 +    ),
 +    families={
 +        "fbneo-dipswitch-*": _fbneo_family(
 +            "each DIP switch of the game", "dipswitch",
-+            (f"{_FBNEO}libretro.cpp", r'^\t\t\tdip_option->option_name = SSTR\( "fbneo-dipswitch-" << drvname << "-" << option_name\.c_str\(\) \);$'),
++            _only(f"{_FBNEO}libretro.cpp", r"dip_option->option_name\s*=", (
++                r'\s*dip_option->option_name = SSTR\( "fbneo-dipswitch-" << drvname << "-" << option_name\.c_str\(\) \);',
++                r'\s*dip_option->option_name = SSTR\( "fbneo-dipswitch-" << drvname << "-" << option_name\.c_str\(\) << "_" << dup_nbr \);',  # a second switch of the same name
++            )),
 +        ),
 +        "fbneo-cheat-*": _fbneo_family(
 +            "each cheat of the game", "cheat",
-+            (f"{_FBNEO}libretro.cpp", r'^\s*cheat_option->option_name = SSTR\( "fbneo-cheat-" << num << "-" << drvname << "-" << option_name\.c_str\(\) \);$'),
++            _only(f"{_FBNEO}libretro.cpp", r"cheat_option->option_name\s*=", (r'\s*cheat_option->option_name = SSTR\( "fbneo-cheat-" << num << "-" << drvname << "-" << option_name\.c_str\(\) \);',)),
 +        ),
 +        "fbneo-ips-*": _fbneo_family(
-+            "each IPS patch found for the game", "ips", (f"{_FBNEO}ips_manager.cpp", r'^\s*sprintf\(szKey, "fbneo-ips-%s-%d", pszDrvName, nRet\);$'),
++            "each IPS patch found for the game", "ips", _only(f"{_FBNEO}ips_manager.cpp", r"printf\w*\(szKey|->option_name\s*=", (
++                r'\s*sprintf\(szKey, "fbneo-ips-%s-%d", pszDrvName, nRet\);', r"\s*ips_option->option_name\s*= szKey;",
++            )),
 +        ),
 +        "fbneo-romdata-*": _fbneo_family(
-+            "each RomData file found for the game", "romdata", (f"{_FBNEO}romdata.cpp", r'^\s*snprintf_nowarn\(szKey, 100 - 1, "fbneo-romdata-%s-%d", pszDrvName, nRet\);$'),
++            "each RomData file found for the game", "romdata", _only(f"{_FBNEO}romdata.cpp", r"printf\w*\(szKey|->option_name\s*=", (
++                r'\s*snprintf_nowarn\(szKey, 100 - 1, "fbneo-romdata-%s-%d", pszDrvName, nRet\);', r"\s*romdata_option->option_name\s*= szKey;",
++            )),
 +        ),
 +        "fbneo-pgm2-ic-p*": Family("each memory card slot of a PGM2 game", (
 +            (f"{_FBNEO}retro_pgm2_cards.cpp", r'^\s*snprintf\(key, sizeof\(key\), "fbneo-pgm2-ic-p%d", slot \+ 1\);\n\s*s_opt_key_str\[slot\]\.assign\(key\);$'),
++            (f"{_FBNEO}retro_pgm2_cards.cpp", r"^void retro_pgm2_cards_push_options\(.*& vars_systems\)\n\{\n[^{}]*\n\n"  # which adds the slots' and no other
++                                              r"\tfor \(int s = 0; s < s_pgm2_card_option_slots && s < 4; s\+\+\)\n\t\tvars_systems\.push_back\(&s_opt_def\[s\]\);\n\}(?![\s\S]*vars_systems)"),
 +            (_FBNEO_FILE, r"^\tretro_pgm2_cards_push_options\(vars_systems\);$"),
 +        )),
 +    },
@@ -1681,7 +1850,7 @@ index d9680b0..9099f29 100644
 +    headers=(_MAME_HEADER,),  # APPNAME, the start of every key, and the order of the list
 +    flags={
 +        **{f"HAS_{name}": Unset(("jni/Android.mk", "jni/Application.mk", ".gitlab-ci.yml"), (
-+            ("Makefile.common", rf"^ifeq \(\$\(USE_{name}\), 1\)\n\s*CPUDEFS \+= -DHAS_{name}=1$"),  # which the desktop Makefile alone sets
++            ("Makefile.common", rf"\A(?![\s\S]*^\s*USE_{name}\s*[:?]?=)[\s\S]*?^ifeq \(\$\(USE_{name}\), 1\)\n\s*CPUDEFS \+= -DHAS_{name}=1$"),  # which the desktop Makefile alone sets
 +            ("jni/Android.mk", rf"\A(?![\s\S]*USE_{name})[\s\S]*?^include \$\(ROOT_DIR\)/Makefile\.common$"),
 +        )) for name in ("CYCLONE", "DRZ80")},
 +        **_unset(("jni/Android.mk", "jni/Application.mk", "Makefile.common", ".gitlab-ci.yml"), "__IOS__"),
@@ -1690,7 +1859,7 @@ index d9680b0..9099f29 100644
 +    assembled=Structs(
 +        "init_core_options",
 +        r"default_options \[ (?P<slot>\w+) \] = (?P<struct>\w+)",
-+        lists=("default_options", "effective_defaults", "options_us"),
++        lists=("default_options", "effective_defaults", "options_us", "core_options_us"),
 +        slots=(_MAME_HEADER, "CORE_OPTIONS"),
 +        known=(
 +            (_MAME, r"^static struct retro_core_option_v2_definition  default_options\[OPT_end \+ 1\];.*\nstatic struct retro_core_option_v2_definition  effective_defaults\[OPT_end \+ 1\];$"),
@@ -1698,13 +1867,16 @@ index d9680b0..9099f29 100644
 +            # the options a game doesn't have are passed over, the rest sent as they are
 +            (_MAME, r"^    effective_defaults\[effective_options_count\] = default_options\[option_index\];\n    effective_options_count\+\+;$"),
 +            (_MAME, r"^  determine_core_options_version\( &options_us \);$"),
++            (_MAME, r"^static void   determine_core_options_version\(struct retro_core_options_v2 \*core_options_us\);$"),
++            (_MAME, r"^static void determine_core_options_version\(struct retro_core_options_v2 \*core_options_us\)$"),
 +            (_MAME, r"^      environ_cb\(RETRO_ENVIRONMENT_SET_CORE_OPTIONS_V2,\n            core_options_us\);$"),
++            (_MAME, r"^            \*option_defs_us            = core_options_us->definitions;$"),  # for a RetroArch that takes no v2 list
 +        ),
 +    ),
 +    families={"mame2003-plus_*cpu_clock_scale*": Family("each CPU of the game, by the game's name", (
 +        (_MAME, r"^    default_options\[OPT_CPU_CLOCK_SCALE \+ cpu\]\.key  = cpu_clock_scale_keys\[cpu\];$"),
-+        (_MAME, r'^      sprintf\(cpu_clock_scale_keys\[cpu\], APPNAME"_%\.16s_cpu_clock_scale", game_driver->name\);$'),
-+        (_MAME, r'^      sprintf\(cpu_clock_scale_keys\[cpu\], APPNAME"_%\.16s_cpu_clock_scale_%d", game_driver->name, cpu \+ 1\);$'),
++        (_MAME, r'^    if\(cpu == 0\)\n      sprintf\(cpu_clock_scale_keys\[cpu\], APPNAME"_%\.16s_cpu_clock_scale", game_driver->name\);\n'
++                r'    else\n      sprintf\(cpu_clock_scale_keys\[cpu\], APPNAME"_%\.16s_cpu_clock_scale_%d", game_driver->name, cpu \+ 1\);\n  \}$(?![\s\S]*\(cpu_clock_scale_keys)'),
 +    ))},
 +)
 +
@@ -1730,7 +1902,7 @@ index d9680b0..9099f29 100644
 +            (_NEOCD_OPTIONS, r"^static std::vector<retro_core_option_v2_definition> coreOptionDefinitions;$"),
 +            (_NEOCD_OPTIONS, r"^static retro_core_options_v2 coreOptionsV2 = \{ coreOptionCategories, nullptr \};$"),
 +            (_NEOCD_OPTIONS, _NEOCD_FILL),
-+            (_NEOCD_OPTIONS, r"^    coreOptionDefinitions\.clear\(\);\n    coreOptionDefinitions\.reserve\(8\);\n\n    retro_core_option_v2_definition option;$"),
++            (_NEOCD_OPTIONS, r"^    coreOptionDefinitions\.clear\(\);\n    coreOptionDefinitions\.reserve\(\d+\);\n\n    retro_core_option_v2_definition option;$"),
 +            (_NEOCD_OPTIONS, r"^    coreOptionDefinitions\.emplace_back\(retro_core_option_v2_definition\{\}\);\n    coreOptionsV2\.definitions = coreOptionDefinitions\.data\(\);$"),
 +            (_NEOCD_OPTIONS, r"^        buildCoreOptionsV2\(\);\n        setOptions = libretro\.environment\(RETRO_ENVIRONMENT_SET_CORE_OPTIONS_V2, &coreOptionsV2\);$"),
 +        ),
@@ -1739,19 +1911,19 @@ index d9680b0..9099f29 100644
 +
  # reap's 24 cores (defaults.yaml's). The branch is the one libretro-super's Android recipe builds; a5200 and picodrive
  # aren't in that recipe, so theirs is the default branch, which their own CI builds for Android.
-@@ -575,4 +707,5 @@ SPECS: dict[str, Spec] = {
+@@ -575,4 +724,5 @@ SPECS: dict[str, Spec] = {
              PerGame((("src/burner/libretro/libretro.cpp", r"^\s*BurnDrvGetFullSize\(&nGameWidth, &nGameHeight\);\s*SetRotation\(\);"),)),
          ),
 +        options=_FBNEO_SET,
      ),
      "gambatte": Spec(
-@@ -610,4 +743,5 @@ SPECS: dict[str, Spec] = {
+@@ -610,4 +760,5 @@ SPECS: dict[str, Spec] = {
          "https://github.com/libretro/mame2003-plus-libretro.git", "master", "src/mame2003/mame2003.c",
          native={"arcade_mame2003plus": PerGame((("src/mame2003/video.c", r"^\s*vis_width = visible_area\.max_x - visible_area\.min_x \+ 1;"),))},
 +        options=_MAME_SET,
      ),
      "mednafen_ngp": Spec(
-@@ -705,4 +839,5 @@ SPECS: dict[str, Spec] = {
+@@ -705,4 +856,5 @@ SPECS: dict[str, Spec] = {
              )),
          )},
 +        options=_NEOCD_SET,
@@ -1762,7 +1934,7 @@ index d9680b0..9099f29 100644
 - [ ] **Step 4: Run** the same. Expected: PASS.
 - [ ] **Step 5: Scan and accept,** the three at once, over the network:
   `for c in fbneo mame2003_plus neocd; do uv run --isolated --python 3.13 reap-scan cores accept $c & done; wait`. Expected: 37, 43 and 8 options (a commit made upstream
-  since may change them: read what changed). `git diff` shows those three files alone, with `made_keys` in the first two. Then
+  since may change them: read what changed). `git diff -- src/reap/data` shows those three files alone, with `made_keys` in the first two. Then
   `reap-scan cores scan fbneo mame2003_plus neocd`. Expected: No change for each, exit 0.
 - [ ] **Step 6: Run** the whole suite on both Pythons, and commit `reap-scan cores: the options of FinalBurn Neo, MAME 2003-Plus and NeoCD`
 
@@ -1771,8 +1943,10 @@ index d9680b0..9099f29 100644
 **Files:** `tasks/backlog.md`, `tasks/2026-12-25-core-options-three-readers.md`, this plan's Status
 
 - [ ] **Step 1: Scan all 24 cores** over the network, in five groups at once. Expected: exit 0, no scanner problem, and no core said to be unread.
-- [ ] **Step 2: Replay the upstream edits, the comparison with clang and the deliberate breakages** on the final code.
+- [ ] **Step 2: Replay the upstream edits, the comparison with clang and the deliberate breakages** on the final code. The session that runs this plan has
+  the scripts; they aren't committed, and no implementer needs them.
 - [ ] **Step 3: An independent review** of the branch by a fresh Opus agent, and its fixes.
 - [ ] **Step 4: The suite** on 3.13 and 3.11.
-- [ ] **Step 5: The backlog and the task file.** Settle piece 7's part of the lines that name it; one line for each leftover.
+- [ ] **Step 5: The backlog and the task file.** Settle piece 7's part of the lines that name it (400, 493), and correct those whose counts change (262, 1020, 1023,
+  1033); one line for each leftover, where this meets piece 3's branch among them.
 - [ ] **Step 6: Commit** `core options piece 7 record: the run, and the backlog lines it settles and leaves`
