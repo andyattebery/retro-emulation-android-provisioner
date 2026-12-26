@@ -16,7 +16,8 @@ size, as for a system reap's facts have none for.
 **Spec:** `plans/2026-12-25-core-options-design.md`, "A frame size that depends on an option", and row 5 of the piece table. The docs are already written on
 this branch (`docs/topics/scanning.md`, "Native sizes"; `docs/topics/settings.md`, "Values reap works out"; `docs/topics/writing.md`).
 
-**Status:** not run.
+**Status:** run 2026-12-26; the record is `tasks/2026-12-26-core-options-frame-sizes.md`. The blocks below are what Tasks 1 and 2 built (`f757712`, `4138507`). The review's fixes after them changed
+`options.py`, its tests and the docs, so for the code read the branch.
 
 **Pre-flight, 2026-12-26,** by a fresh agent on a copy of its own: every patch applied and every count came as written. Nothing Critical, three Important, four Minor:
 
