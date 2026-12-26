@@ -1,8 +1,8 @@
 # Core options, piece 1: the reader for 21 cores
 
-## Status: In progress
-Started: 2026-12-25 19:01 CST · Updated: 2026-12-25 19:33 CST
-The pre-flight is done and its findings are in the plan; the build on this branch is next.
+## Status: Done
+Started: 2026-12-25 19:01 CST · Updated: 2026-12-25 19:53 CST
+Built, reviewed and fixed on `claude/core-options-reader-507db4`; the orchestration session checks and merges it.
 
 ## Goal
 Piece 1 of `plans/2026-12-25-core-options-design.md` (approved 2026-12-25) and only that: `reap-scan cores scan` reads
@@ -36,6 +36,15 @@ MAME 2003-Plus and NeoCD (piece 7) are reported as unread. No device. Brief: `ta
   every Minor that could go wrong silently; the plan's Status lists them. 26 plausible upstream edits replayed on the real
   sources each stop the scan (one slipped at first and its line was changed). 49 deliberate breakages of the code: 47 caught, 2
   change nothing. The draft's suite: 2766 passed, 1 skipped, on 3.13 and 3.11.
+- Tasks 1 to 7 built by two Opus agents, one commit each (`236312f` to `30c1192`), every block as written. The first found that
+  this worktree's `.venv` is Python 3.14, so every count above said to be 3.13 was 3.14; from here on both are true.
+- An independent review by an agent that had seen none of it: no wrong stored value and no wrong build judgement (it ran
+  nine cores' real `Android.mk` through `make`). One Important finding, a PicoDrive edit that slipped, and six Minor; all
+  fixed. Escapes no core uses were taken out of the reader: such a text stops the scan. A changed list of choices now names
+  what is new, gone or relabelled, where the report gave both lists whole.
+- 2026-12-25 19:53 CST, on the final code: 2767 passed, 1 skipped, on 3.13 and 3.11. `cores scan` of all 24 over the network: No change for
+  each, exit 0. 32 replayed upstream edits stop the scan. 51 of 53 deliberate breakages are caught; the other two change
+  nothing. All 687 options still match what clang gives, but for the choices of the 42 the core fills as it runs.
 
 ## Findings
 - Today's `reap-scan cores scan` reads 20 of the 21 at their heads. **a5200 has moved** (`5ebcb90`): the line its frame size
@@ -46,5 +55,6 @@ MAME 2003-Plus and NeoCD (piece 7) are reported as unread. No device. Brief: `ta
 - The only condition around any of the lists is the header's own include guard.
 
 ## Open / blocked
-- Stella's branch moved twice in the hour this was written. A core whose source reworks a line its `Spec` rests on stops the
-  scan, which is the design; `accept` for the rest goes on.
+- Not verified: any built core (piece 2), and `reap plan` run on a real config before and after. That nothing a user sees
+  changed rests on a search (nothing outside `reap-scan` reads a core's `options`) and on the suite.
+- Leftovers are in `tasks/backlog.md`, "From core options piece 1, the reader".

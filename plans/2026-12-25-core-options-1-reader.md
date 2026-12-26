@@ -21,7 +21,12 @@ holds a `CoreOption` per option.
 Neo, MAME 2003-Plus and NeoCD (piece 7): their `Spec`s get no `options`, their stored `options` stays `null`, and the scan
 says they aren't read. `src/reap/settings/` isn't touched, nor `src/reap/config/` but for one docstring that would go stale.
 
-**Status:** ready to run. The code below was run in a scratch copy at `7712b03`: all 21 cores read, the suite passes on 3.13 and
+**Status:** run 2026-12-25, all eight tasks; the record is `tasks/2026-12-25-core-options-reader.md`. The blocks below are what
+Tasks 1 to 7 built. The independent review's fixes came after them and changed `coreoptions.py`, `corespecs.py`, `cores.py`,
+their tests and a sentence of `scanning.md`, so for the code read the branch. `.venv/bin/python` was Python 3.14 in the
+worktree this ran in; the counts below are from true 3.13 and 3.11.
+
+**Before the run:** the code below was run in a scratch copy at `7712b03`: all 21 cores read, the suite passes on 3.13 and
 3.11, and each core's list was compiled with clang under the same flags and printed. All 687 options' labels came out the same
 as the reader's, and so did the choices and defaults of all but the 41 the core fills as it runs.
 
