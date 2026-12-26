@@ -47,6 +47,6 @@ def room(report: Report, kind: str, taken: Mapping[str, int]) -> Room:
 def size(count: int) -> str:
     """Bytes as a person reads them, in decimal units, as on a card's label."""
     for unit, factor in (("GB", 10**9), ("MB", 10**6), ("KB", 10**3)):
-        if count >= factor:
+        if count >= factor * 0.99995:  # what rounds up to one of these is one
             return f"{count / factor:.1f} {unit}"
     return f"{count} B"

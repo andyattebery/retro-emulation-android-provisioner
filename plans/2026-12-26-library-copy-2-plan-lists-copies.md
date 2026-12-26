@@ -1966,4 +1966,5 @@ class LibraryGamesStep(_LibraryStep):
 
 The four tasks went in as written (`18a4d69` to `427a933`). What the code below them changed since, so the blocks above are no longer
 the code: `ask` also refuses a report that says nothing of something it was asked, or that keeps another room free than
-`library.keep_free`; `apply_device` leaves an idle step's plan in `earlier`; the stand-in tool answers for every system.
+`library.keep_free`; `apply_device` leaves an idle step's plan in `earlier`; the stand-in tool answers for every system. The review's fixes after that are
+in the task file.

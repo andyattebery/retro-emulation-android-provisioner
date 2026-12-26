@@ -17,14 +17,14 @@ import json, os, sys
 from pathlib import Path
 here = Path(__file__).parent
 with open(here / "calls.jsonl", "a") as calls:
-    calls.write(json.dumps({"argv": sys.argv[1:], "serial": os.environ.get("ANDROID_SERIAL")}) + "\\n")
+    calls.write(json.dumps({"argv": sys.argv[1:], "serial": os.environ.get("ANDROID_SERIAL"), "stdin": sys.stdin.read()}) + "\\n")
 answer = json.loads((here / "answer.json").read_text())
 sys.stderr.write(answer["stderr"])
 said = answer["stdout"]
 if not isinstance(said, str):
     only = [sys.argv[i + 1] for i, word in enumerate(sys.argv) if word == "--only"]
     for part in ("transfers", "not_copied"):
-        if part in said:
+        if part in said and answer["only"]:
             said[part] = [each for each in said[part] if each["kind"] in only]
     if answer["fill"] and "transfers" in said:  # what the test left out is in the library as empty folders: every system has an answer
         roots = {name: each["root"] for name, each in said["storages"].items()}
@@ -48,7 +48,7 @@ sys.exit(answer["exit"])
 
 class FakeLibrary:
     """`command` goes in a config. `answers` sets what it says: a report or a refusal as the tool prints it, or bare text. A report
-    gets an empty folder for each system asked about that it leaves out, unless `fill` is off."""
+    gets an empty folder for each system asked about that it leaves out, unless `fill` is off; with `only` off, the kinds not asked about stay in."""
 
     def __init__(self, folder: Path):
         self.folder = folder / "copy tool"  # a space, as a real path may have
@@ -58,8 +58,8 @@ class FakeLibrary:
         self.command = shlex.join([Path(sys.executable).as_posix(), script.as_posix()])
         self.answers(report())
 
-    def answers(self, stdout, exit: int = 0, stderr: str = "", fill: bool = True) -> None:
-        said = json.dumps({"stdout": stdout, "exit": exit, "stderr": stderr, "fill": fill, "folders": Apps().folders()})
+    def answers(self, stdout, exit: int = 0, stderr: str = "", fill: bool = True, only: bool = True) -> None:
+        said = json.dumps({"stdout": stdout, "exit": exit, "stderr": stderr, "fill": fill, "only": only, "folders": Apps().folders()})
         (self.folder / "answer.json").write_text(said, encoding="utf-8")
 
     @property

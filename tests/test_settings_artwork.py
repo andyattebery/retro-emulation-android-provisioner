@@ -10,7 +10,7 @@ from tests.test_settings_step import ES_SETTINGS, ESDE, MANAGE, STORAGE, TREE, b
 def esde(tmp_path, dev, outcome="unchanged", config=""):
     apps = [planned(tmp_path, "esde", ESDE, outcome=outcome, target_sdk=34, permissions=(MANAGE,))]
     b = bench(tmp_path, dev, apps, config=f"apps: {{obtainium: {{install: false}}, esde: {{{config}}}}}\n")
-    return artwork_folder(b.step.plan(b.run, b.earlier))
+    return artwork_folder(b.run, b.step.plan(b.run, b.earlier))[0]
 
 
 @pytest.fixture
@@ -33,6 +33,17 @@ def test_where_its_key_says(tmp_path, opened):
     assert esde(tmp_path, opened) == "/storage/1234-ABCD/Media"
 
 
+def test_where_your_config_puts_it_in_this_run(tmp_path, opened):
+    def raw(value):
+        return f"raw: {{es_settings.xml: {{MediaDirectory: '{value}'}}}}"
+
+    moved = "/storage/1234-ABCD/ES-DE/downloaded_media"
+    assert esde(tmp_path / "a", opened, config=raw(moved)) == moved
+    assert esde(tmp_path / "b", nova_device(), outcome="install", config=raw(moved)) == moved
+    opened.remote_files[ES_SETTINGS] = ES + b'<string name="MediaDirectory" value="/storage/1234-ABCD/Media" />\n'
+    assert esde(tmp_path / "c", opened, config=raw("")) == f"{STORAGE}/ES-DE/downloaded_media"
+
+
 def test_where_its_data_folder_will_be_once_you_pick_it(tmp_path, opened):
     assert esde(tmp_path, opened, config="data_folder: Emulators/ES-DE") == f"{STORAGE}/Emulators/ES-DE/downloaded_media"
 
@@ -43,6 +54,9 @@ def test_before_it_has_ever_been_opened(tmp_path):
         == f"{STORAGE}/Emulators/ES-DE/downloaded_media"
 
 
-def test_no_frontend_no_folder(tmp_path):
-    b = bench(tmp_path, nova_device(), [])
-    assert artwork_folder(b.step.plan(b.run, b.earlier)) is None
+def test_no_frontend_and_one_reap_doesnt_set_up_are_told_apart(tmp_path, opened):
+    b = bench(tmp_path / "a", nova_device(), [])
+    assert artwork_folder(b.run, b.step.plan(b.run, b.earlier)) == (None, "this device has no ES-DE")
+    b = bench(tmp_path / "b", opened, [])
+    folder, why = artwork_folder(b.run, b.step.plan(b.run, b.earlier))
+    assert folder is None and why.startswith("esde is on this device and reap isn't setting it up")

@@ -1,5 +1,6 @@
 import ast
 import itertools
+import os
 from pathlib import Path
 
 import pytest
@@ -64,6 +65,23 @@ def test_ask_names_the_device_and_reads_the_report(tmp_path):
     assert call["serial"] == "FAKE1" and call["argv"][:4] == ["copy", "android", "/", "nintendo_snes"]
 
 
+def test_the_tool_cant_take_an_answer_meant_for_reap(tmp_path):
+    tool = FakeLibrary(tmp_path)
+    read, write = os.pipe()
+    os.write(write, b"y\n")
+    os.close(write)
+    kept = os.dup(0)
+    os.dup2(read, 0)  # what you typed ahead for "Apply these changes?"
+    try:
+        ask(library(tool.command), "FAKE1", ["games"], ["nintendo_snes"])
+        assert os.read(0, 10) == b"y\n"
+    finally:
+        os.dup2(kept, 0)
+        os.close(kept)
+        os.close(read)
+    assert tool.calls[0]["stdin"] == ""
+
+
 def test_a_refusal_is_an_answer_though_it_exits_1(tmp_path):
     tool = FakeLibrary(tmp_path)
     tool.answers(refusal("nas is away", "unreachable"), exit=1)
@@ -77,6 +95,7 @@ def test_a_refusal_is_an_answer_though_it_exits_1(tmp_path):
     ({"stdout": "12 systems, 40 transfers"}, "something other than its report"),
     ({"stdout": report(serial="OTHER")}, "reported on the device OTHER, and reap asked about FAKE1"),
     ({"stdout": report(games("sony_psp", "psp", GB))}, "has games of sony_psp, which reap didn't ask about"),
+    ({"stdout": report(files("nintendo_snes", 8)), "only": False}, "has system_files of nintendo_snes, which reap didn't ask about"),
     ({"stdout": report(), "fill": False}, "says nothing of games of nintendo_snes"),  # an empty report is no sign it's all copied
 ])
 def test_an_answer_that_is_no_report_on_what_was_asked(tmp_path, answer, says):
@@ -102,6 +121,6 @@ def test_a_command_that_isnt_there(tmp_path):
 def test_starts_says_why_a_command_fails(tmp_path):
     tool = FakeLibrary(tmp_path)
     assert starts(library(tool.command).command) is None
-    assert tool.calls == [{"argv": ["--help"], "serial": None}]
+    assert [call["argv"] for call in tool.calls] == [["--help"]]
     tool.answers("", exit=1, stderr="error: no such project\n")
     assert starts(library(tool.command).command) == "your copy tool doesn't start (exit 1: error: no such project)"

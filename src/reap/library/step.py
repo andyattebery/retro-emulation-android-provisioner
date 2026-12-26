@@ -12,7 +12,7 @@ from reap.config.library import Library, library_of
 from reap.config.paths import volume_of, your_folder
 from reap.errors import LibraryError
 from reap.library.check import Room, disagreement, room, size
-from reap.library.report import MISSING, NO_ARTWORK, NO_PLACE, NONE_IN_LIBRARY, Refusal, Report
+from reap.library.report import MISSING, NO_PLACE, NONE_IN_LIBRARY, Refusal, Report
 from reap.library.tool import ask
 from reap.run import Asked, DeviceRun, Outcome, StepPlan
 
@@ -59,6 +59,13 @@ def _names(systems: list[str]) -> str:
     return systems[0] if len(systems) == 1 else f"{', '.join(systems[:-1])} and {systems[-1]}"
 
 
+def _unchecked(plan: StepPlan, why: str) -> None:
+    """Something reap couldn't look at: a note, and a line for `reap by-hand`, since what is left to copy is still yours."""
+    plan.notes.append(f"library: {why}")
+    plan.asked.append(Asked("library", f"copy what is left of your library, which reap couldn't see: {why}", unseen=True))
+    plan.unchecked = True
+
+
 class _LibraryStep:
     name: str
 
@@ -83,17 +90,16 @@ class _LibraryStep:
             return None
         if isinstance(got, Refusal):
             if got.unreachable:
-                plan.notes.append(f"library: couldn't reach your library or the device ({got.message}): not checked")
+                _unchecked(plan, f"couldn't reach your library or the device ({got.message}): not checked")
             else:
                 plan.problems.append(f"library: your copy tool refuses: {got.message}")
             plan.data.stopped = True
             return None
         plan.data.report = got
-        if got.missing:
-            what = " or ".join(WORDS[kind] for kind in kinds if got.left_out(kind, *MISSING))
-            plan.notes.append(f"library: your library's machine has no folder of {what} for any of these systems: is the library's"
-                              " disk mounted? Not checked")
-            return None
+        gone = [WORDS[kind] for kind in kinds if got.missing(kind)]
+        if gone:
+            _unchecked(plan, f"your library's machine has no folder of {' or '.join(gone)} for any of these systems: is the library's"
+                             " disk mounted? Not checked")
         for kind in kinds:
             self._left_out(plan, got, kind)
         return got
@@ -106,10 +112,8 @@ class _LibraryStep:
             plan.notes.append(f"library: no games in your library for {_names(none)}")
         if kind != "artwork" and (none := report.left_out(kind, *NO_PLACE)):
             plan.notes.append(f"library: your copy tool has no folder on the device for the {what} of {_names(none)}: not copied")
-        if none := report.left_out(kind, *MISSING):
+        if not report.missing(kind) and (none := report.left_out(kind, *MISSING)):
             plan.notes.append(f"library: the {what} of {_names(none)} aren't where your copy tool's config says: not copied")
-        if kind == "artwork" and report.left_out(kind, NO_ARTWORK) and not report.of(kind):
-            plan.notes.append("library: no artwork in your library for any of these systems")
 
     def _list(self, plan: StepPlan, kind: str, root: str, here: Room) -> None:
         """The line for a kind that fits, and its copy."""
@@ -176,8 +180,8 @@ class LibraryFilesStep(_LibraryStep):
 class LibraryGamesStep(_LibraryStep):
     name = "library games"
 
-    def __init__(self, artwork: Callable[[dict[str, StepPlan]], str | None], apps: Apps | None = None):
-        """`artwork` gives ES-DE's artwork folder from the earlier steps' plans, None for a device without ES-DE."""
+    def __init__(self, artwork: Callable[[DeviceRun, dict[str, StepPlan]], tuple[str | None, str]], apps: Apps | None = None):
+        """`artwork` gives ES-DE's artwork folder from the earlier steps' plans, or None and why there is none."""
         super().__init__(apps)
         self._artwork_folder = artwork
 
@@ -186,10 +190,10 @@ class LibraryGamesStep(_LibraryStep):
         files: StepPlan = earlier["library files"]
         if files.data.stopped or not kinds:
             return plan
-        artwork = self._artwork_folder(earlier) if "artwork" in kinds else None
+        artwork, why = self._artwork_folder(run, earlier) if "artwork" in kinds else (None, "")
         if "artwork" in kinds and artwork is None:
             kinds.remove("artwork")
-            plan.notes.append("library: artwork isn't copied: this device has no ES-DE")
+            plan.notes.append(f"library: artwork isn't copied: {why}")
         on = None if artwork is None else "internal" if volume_of(artwork) == "primary" else "card"
         report = self._ask(run, plan, library, kinds, on) if kinds else None
         if report is None:

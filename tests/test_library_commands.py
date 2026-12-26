@@ -83,6 +83,22 @@ def test_an_unreachable_library_doesnt_fail_the_plan_and_a_refusal_does(ws):
     assert "esde's roms folder" in text  # the other steps carry on
 
 
+def test_a_library_nobody_checked_is_never_nothing_to_do(ws):
+    (ws.root / "config.yaml").write_text(
+        f"apps: {{obtainium: {{install: false}}}}\nobtainium: {{import: false}}\nsystem_set: none\n"
+        f"systems: {{nintendo_wiiu: {{enabled: true, emulator: obtainium}}}}\nlibrary: {{command: {ws.command!r}, copy: [games]}}\n",
+        encoding="utf-8")
+    (ws.root / "extra-apks" / "ES-DE.apk").unlink()
+    dev = device()
+    dev.packages["dev.imranr.obtainium"] = 3  # nothing for reap to install or grant
+    dev.ops[("dev.imranr.obtainium", "REQUEST_INSTALL_PACKAGES")] = "allow"
+    ws.answers(refusal("nas is away", "unreachable"), exit=1)
+    _, text = run(ws.root, ["plan"], dev, web())
+    assert "nothing else to do" in text and "  nothing to do" not in text
+    _, text = run(ws.root, ["by-hand"], dev, web())
+    assert "1 thing for you to do" in text and "  check  copy what is left of your library, which reap couldn't see" in text
+
+
 def test_doctor_says_whether_each_command_starts(tmp_path):
     tool = FakeLibrary(tmp_path)
     (tmp_path / "config.yaml").write_text(

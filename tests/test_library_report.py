@@ -34,6 +34,9 @@ def changed(change):
     (lambda d: d.update(extra=1), "the report: unknown field `extra`"),
     (lambda d: d["storages"]["sd"].update(free="1"), "storages.sd.free: expected a whole number"),
     (lambda d: d["storages"].update(usb=d["storages"]["sd"]), "storages: 'usb' is none of sd, internal"),
+    (lambda d: d["storages"]["sd"].update(free=-1), "storages.sd.free: expected a whole number"),
+    (lambda d: d["storages"]["sd"].update(root=CARD + "/"), "storages.sd.root: expected an absolute path with no / at its end"),
+    (lambda d: d["device"].update(model=5), "device.model: expected text"),
     (lambda d: d["transfers"][0].update(kind="saves"), "transfers[0].kind: 'saves' is none of bios, roms, media"),
     (lambda d: d["transfers"][0].pop("names"), "transfers[0]: no `names`"),
     (lambda d: d["transfers"][1].update(variant="huge"), "transfers[1].variant: 'huge' is none of best, tiny"),
@@ -66,9 +69,10 @@ def test_a_refusal_tells_unreachable_from_the_rest_and_is_one_line():
     assert read_report(json.dumps(refusal("no such set"))) == Refusal(False, "no such set")
 
 
-def test_a_library_with_none_of_its_folders_is_missing_and_an_empty_or_copied_one_isnt():
-    gone = report(not_copied=[("roms", "nintendo_snes", "ROMs missing on the source"), ("media", "nintendo_snes", "media missing on the source")])
-    assert read_report(json.dumps(gone)).missing
+def test_a_kind_with_none_of_its_folders_is_missing_and_an_empty_or_copied_one_isnt():
+    gone = report(artwork("snes", "nintendo_snes", 5), not_copied=[("roms", "nintendo_snes", "ROMs missing on the source")])
+    got = read_report(json.dumps(gone))
+    assert got.missing("games") and not got.missing("artwork")
     none = report(not_copied=[("bios", "nintendo_snes", "no BIOS source")])
     copied = report(games("nintendo_snes", "snes", GB, 0), not_copied=[("roms", "sony_psp", "ROMs missing on the source")])
-    assert not read_report(json.dumps(none)).missing and not read_report(json.dumps(copied)).missing
+    assert not read_report(json.dumps(none)).missing("system_files") and not read_report(json.dumps(copied)).missing("games")

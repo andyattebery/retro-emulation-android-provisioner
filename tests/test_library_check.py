@@ -19,6 +19,8 @@ def test_folders_agree_by_any_of_their_names():
 def test_another_root_is_given_as_the_two_roots():
     got = read(games("nintendo_snes", "snes", GB), games("sony_playstation", "psx", GB))
     assert disagreement(got, "games", f"{INTERNAL}/ROMs", FOLDERS) == (f"{CARD}/ROMs", f"{INTERNAL}/ROMs")
+    got = read(games("nintendo_snes", "SNES", GB))
+    assert disagreement(got, "games", f"{INTERNAL}/ROMs", FOLDERS) == (f"{CARD}/ROMs", f"{INTERNAL}/ROMs")
 
 
 def test_another_folder_for_one_system_is_given_whole():
@@ -44,4 +46,4 @@ def test_what_fits_to_the_byte_has_nothing_spare_and_one_more_is_short():
 
 
 def test_size():
-    assert [size(n) for n in (0, 999, 8_500_000, 402 * GB)] == ["0 B", "999 B", "8.5 MB", "402.0 GB"]
+    assert [size(n) for n in (0, 999, 8_500_000, GB - 1, 402 * GB)] == ["0 B", "999 B", "8.5 MB", "1.0 GB", "402.0 GB"]

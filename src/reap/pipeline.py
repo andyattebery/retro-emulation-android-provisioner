@@ -55,7 +55,7 @@ def default_steps(ctx, args) -> list[Step]:
         *([LibraryFilesStep()] if library else []),
         SettingsStep(move_files=getattr(args, "move_files", False)),
         ObtainiumImportStep(reimport=getattr(args, "reimport", False)),
-        *([LibraryGamesStep(artwork=lambda earlier: artwork_folder(earlier["settings"]))] if library else []),
+        *([LibraryGamesStep(artwork=lambda run, earlier: artwork_folder(run, earlier["settings"]))] if library else []),
     ]
 
 
@@ -126,7 +126,7 @@ def render_plan(plan: DevicePlan) -> str:
                      f" before, and reap can't see whether {'it is' if told == 1 else 'they are'} done: `reap by-hand` lists"
                      f" {'it' if told == 1 else 'them'}")
     if not plan.changes and not plan.failed:
-        lines.append("  nothing to do")
+        lines.append("  nothing else to do" if any(step.unchecked for step in plan.steps.values()) else "  nothing to do")
     return "\n".join(lines)
 
 

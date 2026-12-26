@@ -37,7 +37,7 @@ def plans(tmp_path, tool, library="", folders=ON_CARD, media=MEDIA):
     device = FakeDevice()
     run = SimpleNamespace(ctx=ctx, device=device, values=resolve(builtin, user, read_facts(device)).values)
     first = LibraryFilesStep().plan(run, {})
-    last = LibraryGamesStep(artwork=lambda earlier: media).plan(run, {"library files": first})
+    last = LibraryGamesStep(artwork=lambda run, earlier: (media, "no frontend")).plan(run, {"library files": first})
     assert not [command for command in device.commands if command != "getprop"]  # the tool asks the device, not reap
     return SimpleNamespace(first=first, last=last, run=run, said=ctx.err.getvalue())
 
@@ -151,7 +151,7 @@ def test_artwork_the_tool_cant_put_where_es_de_looks_is_a_note(tmp_path, tool):
 
 def test_no_es_de_no_artwork(tmp_path, tool):
     got = plans(tmp_path, tool, media=None)
-    assert got.last.notes == ["library: artwork isn't copied: this device has no ES-DE"]
+    assert got.last.notes == ["library: artwork isn't copied: no frontend"]
     assert "media" not in tool.calls[-1]["argv"] and "--esde-dir" not in tool.calls[-1]["argv"]
     assert plans(tmp_path, tool, library="  copy: [artwork]\n", media=None).last.notes == got.last.notes
     assert len(tool.calls) == 2  # nothing left to ask about
@@ -163,6 +163,8 @@ def test_an_unreachable_library_is_one_note_and_isnt_asked_again(tmp_path, tool)
     assert got.first.notes == ["library: couldn't reach your library or the device (could not read nas: timed out): not checked"]
     assert got.first.problems == [] and len(tool.calls) == 1
     assert got.last.lines == got.last.notes == got.last.problems == []
+    [asked] = got.first.asked
+    assert got.first.unchecked and asked.unseen and "nas" in asked.text and not got.last.unchecked
 
 
 def test_any_other_refusal_or_a_broken_tool_is_a_problem_and_isnt_asked_again(tmp_path, tool):
@@ -179,8 +181,25 @@ def test_a_library_whose_every_folder_is_missing_is_never_taken_for_done(tmp_pat
     tool.answers(report(not_copied=[(kind, system, reason) for system in ("nintendo_snes", "sony_playstation") for kind, reason in (
         ("roms", MISSING), ("media", "media missing on the source"))]))
     got = plans(tmp_path, tool, library="  copy: [games, artwork]\n").last
-    assert got.notes == ["library: your library's machine has no folder of games for any of these systems: is the library's disk"
-                         " mounted? Not checked"]
+    gone = "library: your library's machine has no folder of {} for any of these systems: is the library's disk mounted? Not checked"
+    assert got.notes == [gone.format("games or artwork")] and got.unchecked and len(got.asked) == 1
+    tool.answers(report(artwork("snes", "nintendo_snes", GB), not_copied=[
+        ("roms", system, MISSING) for system in ("nintendo_snes", "sony_playstation")]))  # the artwork is on another disk
+    got = plans(tmp_path, tool).last
+    assert gone.format("games") in got.notes and got.unchecked and len(got.lines) == 1
+
+
+def test_a_layout_with_no_place_for_a_system_is_said(tmp_path, tool):
+    tool.answers(report(not_copied=[("bios", "nintendo_snes", "no BIOS dir in this layout"), ("roms", "nintendo_snes", "not in this layout"),
+                                    ("media", "nintendo_snes", "not in this layout")]))
+    got = plans(tmp_path, tool)
+    says = "library: your copy tool has no folder on the device for the {} of nintendo_snes: not copied"
+    assert (got.first.notes, got.last.notes) == ([says.format("system files")], [says.format("games")])
+
+
+def test_what_fits_to_the_byte_is_copied(tmp_path, tool):
+    tool.answers(report(games("nintendo_snes", "snes", 392 * GB)))
+    assert plans(tmp_path, tool).last.lines == [line("games", f"1 system, 392.0 GB -> {CARD}/ROMs   (fits: 0 B spare, keeping 10)")]
 
 
 def test_the_systems_left_out_are_named(tmp_path, tool):
@@ -189,7 +208,9 @@ def test_the_systems_left_out_are_named(tmp_path, tool):
         ("media", "nintendo_snes", "no source ROMs"), ("media", "sony_playstation", "media missing on the source")]))
     got = plans(tmp_path, tool)
     assert got.first.notes == []  # most systems need no system files
-    assert got.last.notes == ["library: no games in your library for nintendo_snes", "library: no artwork in your library for any of these systems"]
+    assert got.last.notes == [  # no artwork for any system that has games: its folder isn't there
+        "library: your library's machine has no folder of artwork for any of these systems: is the library's disk mounted? Not checked",
+        "library: no games in your library for nintendo_snes"]
     tool.answers(report(games("sony_playstation", "psx", 9, 0), not_copied=[("roms", "nintendo_snes", MISSING)]))
     assert "library: the games of nintendo_snes aren't where your copy tool's config says: not copied" in plans(tmp_path, tool).last.notes
 

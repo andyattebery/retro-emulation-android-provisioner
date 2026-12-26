@@ -65,7 +65,9 @@ Each step does this:
   means by it: every file is there by name and size. New games in your library, and a game you deleted on the device, are both
   listed. A file of the right size with the wrong contents isn't noticed.
 - **`apply`** lists each copy as one that waits for you, and exits 2 ([cli.md](cli.md#exit-codes)). `reap by-hand` lists it
-  under `library` until the report says it's done.
+  under `library` until the report says it's done. A kind that has no room is in `plan` alone.
+- **When the library couldn't be checked,** `plan` ends with `nothing else to do` where nothing else is left, never with `nothing to
+  do`, and `by-hand` lists the library as something to check.
 
 ## The command reap runs
 
@@ -77,8 +79,8 @@ Each step does this:
 - **`--esde-dir`** goes with artwork: the storage ES-DE's artwork folder is on.
 - **Its standard input is empty,** so it can't take the answer meant for reap. ssh asks for a password on the terminal itself.
 - **There is no time limit.** The tool prints nothing until it has listed both sides, so reap says on standard error that it is
-  asking. For the 41 systems of `up-to-sixth-gen`, the two reports together take 4 to 7 minutes, nearly all of it for the games: longest
-  when the library's machine hasn't read those folders lately. A library's machine that doesn't answer
+  asking. For the 41 systems of `up-to-sixth-gen`, the two reports together took 4 to 7 minutes on one library, nearly all of it for the
+  games, before the time the device takes to list its own files: longest when the library's machine hasn't read those folders lately. A library's machine that doesn't answer
   takes as long as ssh takes to give up, which can be over a minute.
 
 reap's words and the tool's differ, and only the caller knows the tool's:
@@ -113,9 +115,9 @@ What comes back in place of a report:
 After any of these the library's second step doesn't ask again. Only the library stops: the run's other steps carry on.
 
 **Folders missing from your library.** The report leaves out a folder your library's machine doesn't have, and says so. reap
-notes which systems that is, but for artwork, which some systems don't have. When every folder of games and system files it asked
-about is missing, there is nothing to send and nothing was compared: reap says so and asks whether the library's disk is
-mounted, since that is what an unmounted disk looks like. It never takes it for done.
+notes which systems that is, but for artwork, which some systems don't have. When every folder of a kind is missing, that kind has
+nothing to send and wasn't compared: reap says so and asks whether the library's disk is mounted, since that is what an unmounted
+disk looks like. It never takes it for done. The kinds that are there go on.
 
 ## How the two tools stay in step
 
@@ -130,10 +132,11 @@ Each folder in the report is compared with the one reap goes by, equal by any of
 - **The usual difference is the card:** the tool puts games and system files on the card whenever there is one, and reap's
   built-in folders are on internal storage. The problem names the line to write: `settings.folders.roms`.
 - **A `folders.*` you set for one app** isn't compared: the tool fills the folders every app goes by.
-- **ES-DE's artwork folder** is its `MediaDirectory` where that is set, else `downloaded_media` in its data folder: where that
+- **ES-DE's artwork folder** is its `MediaDirectory` where that is set, by your config (`apps.esde.raw`) before the file, else `downloaded_media` in its data folder: where that
   folder is, or where it will be once you have picked it. On a device where ES-DE has never been opened that is `ES-DE` on
   internal storage, or your `apps.esde.data_folder`.
-- **A device without ES-DE** gets no artwork, and `plan` notes that.
+- **A device without ES-DE** gets no artwork, and `plan` notes that. Nor does one with an ES-DE that reap isn't setting up: reap
+  doesn't know where that one looks, and the note says how to have reap set it up.
 - **A system the tool doesn't know** makes it refuse the whole list, naming the system.
 
 ## Space

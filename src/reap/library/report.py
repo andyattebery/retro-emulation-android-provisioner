@@ -72,11 +72,10 @@ class Report:
         """The systems the tool leaves out of a kind for any of these reasons."""
         return [each.system for each in self.not_copied if each.kind == kind and each.reason in reasons]
 
-    @property
-    def missing(self) -> bool:
-        """Whether the library had none of the folders asked for, as when its disk isn't mounted: its machine still answers,
-        with nothing to send. It is no sign that everything is copied."""
-        return not self.transfers and any(each.reason in MISSING for each in self.not_copied)
+    def missing(self, kind: str) -> bool:
+        """Whether the library had none of a kind's folders, as when its disk isn't mounted: its machine still answers, with
+        nothing to send. It is no sign that everything is copied."""
+        return not self.of(kind) and bool(self.left_out(kind, *MISSING, NO_ARTWORK))
 
 
 @dataclass(frozen=True)
