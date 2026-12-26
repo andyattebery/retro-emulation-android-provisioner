@@ -364,15 +364,12 @@ From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-w
   (`v2.7-124-g…`) passes as `v2.7`. (src/reap/settings/step.py, `_build_notes`; plans/2026-12-22-flycast-scanner.md)
 - 2026-12-23 display plan 3 → the next change to the melonDS family's scanner: melonDS's and WatermelonDS's readers don't give `menu_path`, so their display
   lines keep a typed path. The change that gives a key one takes its line's `where` out too, or the mapping won't load. (plans/2026-12-23-display-3-armsx2-hakux-design.md)
-- 2026-12-24 display plan 3 → ARMSX2's next release, before it is accepted: the scan will stop. Its `master` (`6ce63fa`) has the
-  settings redesigned: three things to teach the scanner, then nine stops, `renderer`'s row among them, one of the four settings
-  display plan 4 uses. (tasks/2026-12-23-display-3-armsx2-hakux-run.md, "ARMSX2's next release")
 - 2026-12-24 display plan 3 → whoever needs the label or the place of a setting on another of ARMSX2's tabs: the app's settings
   search has a list of its own, 269 entries over ten tabs, each with its label, tab and sections, and whether only a game's
   own settings show it. It's less to read than the tabs, and could check `menu_path` too.
   (`ui/settingshub/SettingsSearchIndex.kt` in ARMSX2's source; tasks/2026-12-23-display-3-armsx2-hakux-run.md)
-- 2026-12-24 display plan 3 → the next change to hakuX's or ARMSX2's scanner: six small points the last re-review left, each with
-  its fix, none about a fact stored today. Two could store a wrong label or place without a stop, both only after a maintainer
+- 2026-12-24 display plan 3 → the next change to hakuX's or ARMSX2's scanner: five of the six small points the last re-review left (not
+  point 5), each with its fix, none about a fact stored today. Two could store a wrong label or place without a stop, both only after a maintainer
   has listed something. (tasks/2026-12-23-display-3-armsx2-hakux-run.md, "What the last re-review left")
 - 2026-12-24 display plan 3 → the next change to PPSSPP's, Dolphin's or Flycast's scanner: each reads a 1x size and doesn't check
   that it was read at the app's defaults, as hakuX's and ARMSX2's do (`at_defaults`, `FRAME_AT`). Flycast's shape rests on
@@ -715,9 +712,6 @@ From the Dolphin design, 2026-12-22 (R2 of the GC/PS2 goal):
 - 2026-12-22 dolphin design: Dolphin's per-game files take the main files' keys under other section names
   (`[Video_Settings]`), which `takes` can't say; for a plan that writes game files.
   (tasks/2026-12-22-dolphin-research.md, section G)
-- 2026-12-22 dolphin plan → Dolphin's next release: its development branch has hotkeys on Android and a `u8` setting. Both
-  stop the scanner, on purpose. The hotkeys then change `BEYOND`, the mapping and scanning.md's Dolphin row.
-  (plans/2026-12-22-dolphin-scanner.md)
 - 2026-12-22 dolphin plan: the git cache starts two `git` processes for each file read, so Dolphin's sweep of 1,907 files
   takes 46 seconds; one `cat-file --batch` for a sweep would cut most of it. (src/reap/scan/gitcache.py, `read`)
 - 2026-12-22 dolphin plan: `strip_comment` takes a C++ character `'"'` for the start of text, so a comment after it on the
@@ -978,3 +972,14 @@ From the design for the apps reap can't write, 2026-12-25 (`tasks/2026-12-25-pri
 - 2026-12-25 private-apps-route → anyone, with DuckStation on a device: its core scans `<data folder>/games` with no folder picked, by the public
   source (`src/core/game_list.cpp:1009-1011` at `611bb8fb`); not seen on a device. (tasks/2026-12-25-private-apps-route-research.md,
   "DuckStation 0.1-8969")
+
+From the app releases sweep, 2026-12-25 (`tasks/2026-12-25-app-releases-sweep.md`):
+- 2026-12-25 app-releases-sweep → a plan of its own: write Dolphin's hotkeys. Since 2612 they are four by-hand lines, though `Hotkeys.ini` is a file adb can
+  write. It takes a chord in `dolphin_expression` (``@(`Button L1`+`Button A`)``, `MappingCommon.cpp:107` at `66e4618`), a second device key in the
+  mapping, since `binds.device` is `GCPadNew.ini`'s alone, and a way to make the file, which Dolphin writes only when you leave a screen that maps a
+  control. Until then a raw key in it waits 30 s on a fresh install. Then a check on a device. (src/reap/settings/wanted.py, `_binds`;
+  src/reap/settings/encoders.py)
+- 2026-12-25 app-releases-sweep → the next change to ARMSX2's scanner: a text in frame generation's own file, `I18nLsfg.kt`, could replace one in the
+  maps it reads, and the scan wouldn't notice. None does at 3.0.6. (src/reap/scan/apps/armsx2settings.py, `_ENGLISH`)
+- 2026-12-25 app-releases-sweep → whoever changes the "newer than its mapping" note: a handheld still on ARMSX2 3.0.5 or Dolphin 2609b is now told so, though it
+  is older. The same as the 2026-12-22 armsx2 run's line. (src/reap/settings/step.py, `_build_notes`)

@@ -1,4 +1,4 @@
-"""ARMSX2's settings files, made up in the shape of its source at 3.0.5: what reap.scan.apps.armsx2settings reads."""
+"""ARMSX2's settings files, made up in the shape of its source at 3.0.6: what reap.scan.apps.armsx2settings reads."""
 
 from reap.scan.apps import armsx2settings
 
@@ -63,7 +63,9 @@ data class Settings(
         else NativeApp.setSetting(section, key, type, value)
     }
 
-    fun applyTo() {
+    fun applyTo() = withOwnCard().pushFields()
+
+    private fun pushFields() {
         put("EmuCore/Speedhacks", "EECycleRate", "int", cpu.eeCycleRate.toString())
     }
 
@@ -139,14 +141,7 @@ fun RendererTab(state: MutableState<Settings>) {
         CollapsibleSection(str("renderer.section.displayResolution"), initiallyExpanded = true) {
             RendererBackendSection(state)
             SettingsDivider()
-            SegmentedRow(
-                label = str("renderer.gsBackThread.label"),
-                options = threadChoiceOptions(),
-                selectedIndex = s.display.gsSplitChoice,
-                field = "gsSplitChoice",
-            ) {
-                apply(s.copy(display = s.display.copy(gsSplitChoice = it)))
-            }
+            SpeedOutputRows(state)
             val upscaleIndex = if (showCustom) customIndex else presetIndex
             SegmentedGridRow(
                 label = str("renderer.upscale.label"),
@@ -192,10 +187,10 @@ fun RendererTab(state: MutableState<Settings>) {
             ) {
                 apply(s.copy(graphics = s.graphics.copy(fxaa = it)))
             }
-            com.armsx2.ui.common.ShaderChainSection(
-                enabled = s.graphics.shaderChainEnabled,
-                onEnabledChange = { apply(s.copy(graphics = s.graphics.copy(shaderChainEnabled = it))) },
-            )
+            if (s.output.renderer in listOf("auto", "vulkan")) {
+                ShaderPresetControl(s, apply = ::apply)
+                ShaderTools(s, ::apply)
+            }
         }
         CollapsibleSection(str("renderer.section.overlayArt")) {
             OverlayArtSection(s) { apply(it) }
@@ -221,6 +216,14 @@ private fun OverlayArtSection(s: Settings, apply: (Settings) -> Unit) {
         )
     }
 }
+
+@Composable
+internal fun ShaderTools(s: Settings, apply: (Settings) -> Unit) {
+    com.armsx2.ui.common.ShaderChainSection(
+        enabled = s.graphics.shaderChainEnabled,
+        onEnabledChange = { apply(s.copy(graphics = s.graphics.copy(shaderChainEnabled = it))) },
+    )
+}
 """
 BACKEND_KT = """package com.armsx2.ui.settings
 
@@ -228,19 +231,46 @@ BACKEND_KT = """package com.armsx2.ui.settings
 fun RendererBackendSection(state: MutableState<Settings>) {
     val settings = state.value
     val rendererIds = listOf("auto", "opengl", "vulkan")
+    var pending by remember { mutableStateOf<String?>(null) }
+    fun applyRenderer(renderer: String) {
+        InGameOverlay.saveSettings(state.value.copy(output = state.value.output.copy(renderer = renderer)))
+        MainActivityRuntime.renderer.value = renderer
+    }
     SegmentedRow(
         label = str("backend.graphicsApi.label"),
         options = listOf(str("backend.renderer.auto"), "OpenGL", "Vulkan"),
         selectedIndex = rendererIds.indexOf(settings.output.renderer).coerceAtLeast(0),
         onChange = { index ->
             val renderer = rendererIds[index]
-            InGameOverlay.saveSettings(settings.copy(output = settings.output.copy(renderer = renderer)))
+            if (renderer != settings.output.renderer) {
+                if (MainActivityRuntime.eState.value == EmuState.STOPPED) applyRenderer(renderer)
+                else pending = renderer
+            }
         },
         field = "renderer",
     )
+    pending?.let { renderer ->
+        ConfirmOverlay(
+            title = str("backend.applyRestart"),
+            onDismiss = { pending = null },
+            onConfirm = {
+                pending = null
+                applyRenderer(renderer)
+                MainActivityRuntime.restart()
+            },
+        )
+    }
     if (settings.output.renderer == "vulkan") {
         com.armsx2.ui.common.DriverManagerSection()
     }
+}
+
+@Composable
+internal fun ShaderPresetControl(settings: Settings, apply: (Settings) -> Unit) {
+    com.armsx2.ui.common.ShaderPresetPicker(
+        preset = if (settings.graphics.shaderChainEnabled) "" else "",
+        onPresetChange = { apply(settings.copy(graphics = settings.graphics.copy(shaderChainEnabled = it.isNotBlank()))) },
+    )
 }
 """
 HUB_KT = """package com.armsx2.ui.settingshub
@@ -248,14 +278,19 @@ HUB_KT = """package com.armsx2.ui.settingshub
 @Composable
 fun SettingsScreen(viewModel: SettingsViewModel) {
     ArmsTopBar(
-        title = scopeGame?.title ?: str("action.settings"),
+        // The game being edited.
+        title = scopeSerial?.let { scopeGame?.title?.takeIf(String::isNotBlank) ?: it }
+            ?: str("hub.title"),
     )
 }
 
-private fun settingsSections() = listOf(
+private fun settingsSections(gameSpecific: Boolean, gameMetadataAvailable: Boolean) = listOf(
     SettingsSection(SettingsCategory.General, "tab.app", "a"),
     SettingsSection(SettingsCategory.Graphics, "tab.renderer", "b"),
-)
+).filterNot {
+    (gameSpecific && it.category == SettingsCategory.General) ||
+        (gameSpecific && !gameMetadataAvailable && it.category in listOf(SettingsCategory.Info, SettingsCategory.Patches))
+}
 
 @Composable
 private fun CategoryContent(category: SettingsCategory, viewModel: SettingsViewModel) {
@@ -268,7 +303,6 @@ private fun CategoryContent(category: SettingsCategory, viewModel: SettingsViewM
 ENGLISH_KT = """package com.armsx2.i18n
 
 private val BASE_EN: Map<String, String> = mapOf(
-    "action.settings" to "Settings",
     "tab.app" to "App",
     "tab.renderer" to "Renderer",
     "common.off" to "Off",
@@ -277,7 +311,6 @@ private val BASE_EN: Map<String, String> = mapOf(
     "renderer.section.displayResolution" to "Display & Resolution",
     "renderer.section.displayEffects" to "Display Effects",
     "renderer.section.overlayArt" to "Overlay Artwork",
-    "renderer.gsBackThread.label" to "GS Multi-threading",
     "renderer.upscale.label" to "Upscale",
     "renderer.upscale.custom" to "Custom",
     "renderer.upscale.customScale" to "Custom resolution scale",
@@ -290,7 +323,11 @@ private val BASE_EN: Map<String, String> = mapOf(
     "renderer.overlayArt.opacity" to "Overlay opacity",
 )
 
-val EN: Map<String, String> = BASE_EN + LSFG_EN
+private val PAUSE_EN = mapOf(
+    "hub.title" to "All Settings",
+)
+
+val EN: Map<String, String> = BASE_EN + LSFG_EN + PAUSE_EN
 """
 SCRUBBER_KT = """package com.armsx2.bugreport
 

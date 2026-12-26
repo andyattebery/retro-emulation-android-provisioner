@@ -94,7 +94,7 @@ def test_a_private_key_is_yours_to_do_and_the_setting_it_beats_is_not_asked_for_
     b = rom_bench(tmp_path, "armsx2", config + raw("armsx2", "ARMSX2.xml", keys))
     plan = b.step.plan(b.run, b.earlier)
     asked = [line[34:] for line in plan.lines if "Display Filter" in line or "aspectRatio" in line]
-    assert asked == ["raw ARMSX2.xml config.global/displayBilinear: Settings > Renderer > Display Effects: Display Filter = Nearest"]
+    assert asked == ["raw ARMSX2.xml config.global/displayBilinear: All Settings > Renderer > Display Effects: Display Filter = Nearest"]
     b.step.apply(b.run, plan, b.earlier)
     assert not b.dev.pushed and b.run.state.listed("armsx2")["display.filter"] == asked[0]
 

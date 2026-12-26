@@ -50,7 +50,7 @@ def on(tmp_path, props=RP5, config=GAMECUBE, **files):
     """The step with Dolphin on the device: its settings files as its first launch leaves them, or `files`."""
     dev = nova_device()
     dev.props.update(props)
-    install(dev, DOLPHIN, 37, "2609b")
+    install(dev, DOLPHIN, 37, "2612")
     dev.remote_files.update({INI: files.get("ini", b"[Analytics]\nID = 1\n"), PADS: files.get("pads", b""), GFX: files.get("gfx", b"")})
     return bench(tmp_path, dev, [planned(tmp_path, "dolphin", DOLPHIN, target_sdk=37)], config=config)
 
@@ -75,7 +75,7 @@ def test_a_fresh_install_gets_the_whole_pad_and_one_pick(tmp_path):
     pick = f"  pick             dolphin        pick {STORAGE}/ROMs/gc as dolphin's roms folder"
     assert pick in plan.lines
     assert not any("bind" in note or "no hotkey" in note for note in plan.notes)
-    install(dev, DOLPHIN, 37, "2609b")  # what the apps step did
+    install(dev, DOLPHIN, 37, "2612")  # what the apps step did
     b.run.installed = installed_packages(dev)  # and what the pipeline reads again after it
     outcomes = b.step.apply(b.run, plan, b.earlier)
     assert [outcome.message for outcome in outcomes if not outcome.ok] == []
