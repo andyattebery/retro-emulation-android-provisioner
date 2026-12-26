@@ -3,11 +3,11 @@ import re
 import pytest
 import yaml
 
-from reap.appdata import Apps, CoreFrame, CoreOption, CoreSource, Native, StoredCore, data_dir
+from reap.appdata import Apps, CoreFrame, CoreMapping, CoreOption, CoreSource, MappedOption, Native, StoredCore, data_dir, load_settings
 from reap.errors import ScanError
 from reap.scan.apps.native import Frame, PerGame, Read, Reading
 from reap.scan.coreoptions import OptionsReading, Set, Unset
-from reap.scan.cores import SPECS, Spec, compare, library_name, newest, off_default
+from reap.scan.cores import SPECS, BuiltIn, Spec, broken, compare, gone_from_frames, library_name, newest, off_default
 from reap.scan.corespecs import _within
 from reap.scan.release import Release
 from reap.scan.tree import DictTree
@@ -155,12 +155,39 @@ def test_a_frame_whose_option_isnt_at_the_value_it_was_read_at_is_a_problem_once
     crop, turn = CoreOption("Crop", "on", (("off", None), ("on", None))), CoreOption("Turn", "off", (("off", None), ("on", None)))
     read = OptionsReading({"a_crop": crop, "a_turn": turn}, {"a_crop": "o.h:4", "a_turn": "o.h:9"})
     size = Native((320, 224), 1.306)
-    natives = {"nes": Reading(size, "l.c:9", {"a_crop": "off", "a_turn": "off"}), "gb": Reading(size, "l.c:9", {"a_crop": "off", "a_gone": "x"})}
+    natives = {"nes": Reading(size, "l.c:9", {"a_crop": "off", "a_turn": "off"}), "gb": Reading(size, "l.c:9", {"a_crop": "off", "a_gone": "x", "a_turn": "half"})}
     assert off_default("a", natives, read) == [
         'the size a draws gb, nes at is the one with a_crop at "off", and its default is "on" now (o.h:4): read the size again, and fix its Frame and the Frame\'s `at`',
+    ]
+    assert gone_from_frames("a", natives, read) == [  # Broken: there is no such size any more
         'the size a draws gb at is the one with a_gone at "x", and the core has no such option now: read the size again, and fix its Frame and the Frame\'s `at`',
+        'the size a draws gb at is the one with a_turn at "half", and it has no such choice now: read the size again, and fix its Frame and the Frame\'s `at`',
     ]
     assert off_default("a", {"nes": Reading(size, "l.c:9", {"a_turn": "off"})}, read) == []
+
+
+def test_what_reaps_data_uses_of_a_cores_options_and_has_gone_is_broken():
+    size = CoreOption("Size", "1x", (("1x", None), ("2x", None)))
+    stored = StoredCore("a", CoreSource("u", "master", "abcdef0123"), "A", {}, {"a_size": size, "a_old": size, "a_turn": size})
+    mapping = CoreMapping("a", {"display.resolution_scale": MappedOption("a_size", {1: "1x", 2: "2x"})})
+    natives = {"gb": Reading(Native((160, 144), 1.111), "l.c:9", {"a_size": "1x"})}
+    uses = [
+        BuiltIn("cores.a.options", "a_turn", "2x"), BuiltIn("profile nova: cores.a.options", "a_old", "1x"),
+        BuiltIn("systems.gb.options", "a_old", "1x", True), BuiltIn("systems.gb.options", "a_turn", "3x", True),
+        BuiltIn("systems.gb.options", "b_other", "1x", True),  # another core's, which the system may run on too
+    ]
+
+    def found(**options):
+        return broken(stored, natives, OptionsReading(options, dict.fromkeys(options, "o.h:4")), mapping, load_settings(), uses)
+
+    here = "a.yaml: settings.display.resolution_scale: "
+    gone = ["profile nova: cores.a.options: a_old is gone", "systems.gb.options: a_old is gone"]
+    assert found(a_size=size, a_turn=size) == [*gone, 'systems.gb.options: a_turn has no choice "3x"']
+    more = CoreOption("Size", "1x", (*size.values, ("3x", None)))
+    assert found(a_size=more, a_turn=more, a_old=size) == [f"{here}a_size has 3x too: say which of the setting's values each is, or put it in others"]
+    assert found(a_turn=more, a_old=size) == [f"{here}the core has no option a_size"]
+    natives["gb"] = Reading(Native((160, 144), 1.111), "l.c:9")
+    assert found(a_size=size, a_turn=more, a_old=size) == [f"{here}the size of gb doesn't say it was read at a_size"]
 
 
 def test_compare_reports_the_options_that_differ_and_never_as_broken():

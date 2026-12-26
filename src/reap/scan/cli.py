@@ -124,8 +124,8 @@ def main(
             specs = cores.SPECS if specs is None else specs
             built = BuiltCores(http or Http(), workspace.var / "sources" / "cores")
             if args.action == "accept":
-                return _accept_core(args.core, specs, cache, built, data_dir / "cores", out, err)
-            return _scan_cores(args.cores or sorted(specs), specs, cache, built, data_dir / "cores", out)
+                return _accept_core(args.core, specs, cache, built, data_dir, out, err)
+            return _scan_cores(args.cores or sorted(specs), specs, cache, built, data_dir, out)
         apps_dir = data_dir / "apps"
         if args.action == "accept":
             return _accept(args.app, scanners, cache, apps_dir, out, err)
@@ -259,14 +259,41 @@ def _against_built(core: str, spec: cores.Spec, read: OptionsReading | None, cac
         return Checked(f"couldn't check the options against the built core: {exc}")
 
 
-def _scan_cores(names: list[str], specs: dict[str, cores.Spec], cache: Any, built: BuiltCores, cores_dir: Path, out: TextIO) -> int:
+def _built_in_options(data_dir: Path, core: str) -> list[cores.BuiltIn]:
+    """The built-in values of core options, which a scan reports as Broken when the core no longer takes them: those for the core and
+    those for a system, in defaults.yaml and each built-in profile."""
+    tiers = [("", _yaml(data_dir / "defaults.yaml"))]
+    tiers += [(f"profile {each.get('name')}: ", each) for each in _yaml(data_dir / "profiles.yaml").get("profiles") or []]
+    found = []
+    for tier, values in tiers:
+        named = [(f"cores.{core}.options", (values.get("cores") or {}).get(core), False)]
+        named += [(f"systems.{system}.options", spec, True) for system, spec in (values.get("systems") or {}).items()]
+        for where, spec, of_a_system in named:
+            options = (spec or {}).get("options") or {}
+            found += [cores.BuiltIn(f"{tier}{where}", key, value, of_a_system) for key, value in options.items()]
+    return found
+
+
+def _yaml(path: Path) -> dict[str, Any]:
+    return (yaml.safe_load(path.read_text(encoding="utf-8")) or {}) if path.exists() else {}
+
+
+def _uses_of(data_dir: Path, core: str) -> tuple[appdata.CoreMapping | None, dict[str, appdata.Setting], list[cores.BuiltIn]]:
+    """What reap's own data uses of a core's options, for cores.broken: its mapping, with the settings list it's checked
+    against, and the built-in values."""
+    mapping = appdata.load_core_mapping(data_dir / "cores", core)
+    settings = appdata.load_settings(data_dir / "settings.json") if mapping is not None else {}
+    return mapping, settings, _built_in_options(data_dir, core)
+
+
+def _scan_cores(names: list[str], specs: dict[str, cores.Spec], cache: Any, built: BuiltCores, data_dir: Path, out: TextIO) -> int:
     """Each core's facts at the head of its branch, reported against its stored facts, as _scan reports an
-    app's: a scanner problem or a failed fetch fails the run; a changed fact doesn't. What was read is still compared when
+    app's: a scanner problem, anything Broken or a failed fetch fails the run; another changed fact doesn't. What was read is still compared when
     something else can't be: a frame, or the options."""
     failed = False
     for core in names:
         spec = _spec(specs, core)
-        stored = appdata.load_core(cores_dir, core)
+        stored = appdata.load_core(data_dir / "cores", core)
         try:
             release = cores.newest(cache, spec)
             commit = cache.fetch(spec.repository, release.ref, release.commit)
@@ -281,7 +308,7 @@ def _scan_cores(names: list[str], specs: dict[str, cores.Spec], cache: Any, buil
         except ScanError as exc:
             report.problems.append(str(exc))
         else:
-            problems, natives, read = [], None, None
+            problems, broken, natives, read = [], [], None, None
             try:
                 natives = read_natives(tree, spec.native)
             except ScanError as exc:
@@ -291,12 +318,16 @@ def _scan_cores(names: list[str], specs: dict[str, cores.Spec], cache: Any, buil
             except ScanError as exc:
                 problems.append(str(exc))
             else:
-                if natives is not None and (off_default := cores.off_default(core, natives, read)):
-                    problems += off_default
+                broken = cores.broken(stored, natives or {}, read, *_uses_of(data_dir, core))
+                off_default, gone = cores.off_default(core, natives or {}, read), cores.gone_from_frames(core, natives or {}, read)
+                problems += off_default
+                broken += gone
+                if off_default or gone:
                     natives = None
             report = cores.compare(core, release, stored, name, where, natives, read)
             checked = _against_built(core, spec, read, cache, built, commit)
             report.problems += problems + ([checked.problem] if checked.problem else [])
+            report.broken += broken
             report.notes += checked.notes
         if spec.options is None:
             report.notes.append(NOT_READ)
@@ -305,21 +336,27 @@ def _scan_cores(names: list[str], specs: dict[str, cores.Spec], cache: Any, buil
     return 1 if failed else 0
 
 
-def _accept_core(core: str, specs: dict[str, cores.Spec], cache: Any, built: BuiltCores, cores_dir: Path, out: TextIO, err: TextIO) -> int:
-    """The facts at the head of the core's branch into data/cores/<core>.scan.json. Nothing a mapping uses can
-    break, so only a scanner problem or a failed fetch stops it; a stored file it can't read is replaced, and says so."""
-    spec = _spec(specs, core)
+def _accept_core(core: str, specs: dict[str, cores.Spec], cache: Any, built: BuiltCores, data_dir: Path, out: TextIO, err: TextIO) -> int:
+    """The facts at the head of the core's branch into data/cores/<core>.scan.json. A scanner problem, anything Broken or
+    a failed fetch stops it; a stored file it can't read is replaced, and says so."""
+    spec, cores_dir, stored = _spec(specs, core), data_dir / "cores", None
     try:
-        appdata.load_core(cores_dir, core)
+        stored = appdata.load_core(cores_dir, core)
     except ConfigError as exc:
         # load_core's message says to accept again, so accepting can't stop on it.
         print(f"{core}: the stored facts can't be read, so they're replaced as if there were none: {exc}", file=err)
     release = cores.newest(cache, spec)
     commit = cache.fetch(spec.repository, release.ref, release.commit)
     tree = GitTree(cache, spec.repository, commit)
-    name, _where = cores.library_name(tree, spec)
+    name, where = cores.library_name(tree, spec)
     natives = read_natives(tree, spec.native)
     read = cores.options(tree, spec)
+    if broken := cores.broken(stored, natives, read, *_uses_of(data_dir, core)) + cores.gone_from_frames(core, natives, read):
+        report = cores.compare(core, release, stored, name, where, None, read)
+        report.broken += broken
+        print(report.render(), file=out)
+        print(f"{core}: not accepted while anything is Broken", file=out)
+        return 1
     if off_default := cores.off_default(core, natives, read):
         raise ScanError("; ".join(off_default))
     native = {system: appdata.CoreFrame(reading.native, reading.at) for system, reading in natives.items()}
@@ -339,9 +376,7 @@ def _uses(data_dir: Path) -> tuple[shaderpack.Use, ...]:
     """What reap's built-in shader names use of the pack, which a scan reports as Broken when the pack no longer gives
     it: for each look of `shaders:` in defaults.yaml, its presets and every parameter id it or a built-in profile sets
     for it; a profile that gives a look presets of its own is a use of its own."""
-    defaults = yaml.safe_load((data_dir / "defaults.yaml").read_text(encoding="utf-8")) or {}
-    profiles_file = data_dir / "profiles.yaml"
-    profiles = (yaml.safe_load(profiles_file.read_text(encoding="utf-8")) or {}).get("profiles", []) if profiles_file.exists() else []
+    defaults, profiles = _yaml(data_dir / "defaults.yaml"), _yaml(data_dir / "profiles.yaml").get("profiles") or []
     uses: dict[tuple[str, tuple[str, ...]], set[str]] = {}
     base: dict[str, tuple[str, ...]] = {}
     for label, table in [("shaders", defaults.get("shaders") or {}), *((f"profile {p.get('name')}", p.get("shaders") or {}) for p in profiles)]:
