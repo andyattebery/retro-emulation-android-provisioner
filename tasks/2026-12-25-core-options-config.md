@@ -1,8 +1,8 @@
 # Core options, piece 3: options in the config
 
 ## Status: In progress
-Started: 2026-12-25 23:17 CST · Updated: 2026-12-25 23:24 CST
-The docs are written and the change runs in a scratch copy; the plan is being written from it.
+Started: 2026-12-25 23:17 CST · Updated: 2026-12-25 23:42 CST
+The plan is written and pre-flighted (`plans/2026-12-25-core-options-3-config.md`); an Opus agent builds it next.
 
 ## Goal
 Piece 3 of `plans/2026-12-25-core-options-design.md` and only that: `cores.<core>.options` and `systems.<system>.options` in
@@ -25,6 +25,12 @@ line in `plan` saying options aren't written yet. Nothing is written to a device
 - **An error gives the whole list of choices up to 800 characters,** past which it gives the count and names the command. Only four options are longer. A
   limit of 20 choices was tried first and would have cut 123 options' lists, against the design's "gets the list".
 - **`reap config options` reads no config and no device,** so it works while `config.yaml` has an error.
+- **A choice with a bracket of its own is shown in quotes** (`'mame (ym2612)'`), since the listing puts the menu's word in brackets. 88 choices in 15 options
+  read as a choice and a remark otherwise.
+- **An open option refuses a line break and a double quote,** though the design says any text passes: RetroArch's options file has no way to hold them, as
+  raw keys of `retroarch.cfg` already are refused for.
+- **Piece 7's two changes to the stored facts (`made_keys`, a `null` default) stay off this branch,** agreed with its session: nothing here could test
+  them. Whoever is merged second makes the one call in `_no_such_option` and has `listing` show an option with no default.
 
 ## Progress
 - 2026-12-25 23:17 CST: read the design, its review, pieces 1 and 2, `spec.md`, `architecture.md`, the config package, the settings step and the backlog.
@@ -33,6 +39,8 @@ line in `plan` saying options aren't written yet. Nothing is written to a device
 - 2026-12-25 23:24 CST: `reap plan` ran from the draft on a config that names options, against the tests' simulated Nova and the real pack, APKs and buildbot: exit 2, both
   cores found in the buildbot's index (the code moved to `reap.buildbot`), the "doesn't write core options yet" note, the note for the unused option, no
   `set` line for an option, and no command that changes the device.
+- 2026-12-25 23:42 CST: the pre-flight (a fresh Opus agent, its own copy) found nothing Critical, three Important and nine Minor; what it found and what became of each is in the
+  plan. After the fixes: 3091 passed, 1 skipped, on 3.13 and 3.11, and the suite passes after each of the four tasks.
 
 ## Open / blocked
 - Nothing.
