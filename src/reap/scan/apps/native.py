@@ -100,7 +100,7 @@ def _files(frame: Frame | PerGame) -> set[str]:
 
 def _reading(tree: Tree, name: str, frame: Frame | PerGame) -> Reading:
     if isinstance(frame, PerGame):
-        return Reading(None, _held(tree, name, frame.rests_on))
+        return Reading(None, held(tree, name, frame.rests_on))
     width, width_at = _value(tree, f"{name} width", frame.width)
     height, height_at = _value(tree, f"{name} height", frame.height)
     aspect, aspect_at = _value(tree, f"{name} aspect", frame.aspect)
@@ -113,7 +113,7 @@ def _reading(tree: Tree, name: str, frame: Frame | PerGame) -> Reading:
 
 def _value(tree: Tree, what: str, number: Read | Stated) -> tuple[float, str]:
     if isinstance(number, Stated):
-        return number.value, _held(tree, what, number.rests_on)
+        return number.value, held(tree, what, number.rests_on)
     text = _plain(tree.read(number.file))
     found = list(re.finditer(number.pattern, text, re.MULTILINE))
     if not found:
@@ -125,7 +125,7 @@ def _value(tree: Tree, what: str, number: Read | Stated) -> tuple[float, str]:
     if not denominator:
         raise ScanError(f"{number.file}: {what} divides by 0")
     if number.rests_on:
-        _held(tree, what, number.rests_on)
+        held(tree, what, number.rests_on)
     return numerator / denominator, _at(number.file, text, found[0].start(1))
 
 
@@ -136,8 +136,9 @@ def _float(number: Read, what: str, text: str) -> float:
         raise ScanError(f"{number.file}: '{number.pattern}', which gives {what}, matches {text!r}, not a number") from exc
 
 
-def _held(tree: Tree, what: str, pins: tuple[Pin, ...]) -> str:
-    """The first pin's path:line, once every pin matches. One that matches twice could hold by the line that doesn't count."""
+def held(tree: Tree, what: str, pins: tuple[Pin, ...], fix: str = "read how the source works it out now, and fix its Frame or PerGame") -> str:
+    """The first pin's path:line, once every pin matches. One that matches twice could hold by the line that doesn't count.
+    `fix` is what a pin that matches nothing asks of the maintainer."""
     if not pins:
         raise ScanError(f"{what} names no line it rests on")
     first = ""
@@ -147,7 +148,7 @@ def _held(tree: Tree, what: str, pins: tuple[Pin, ...]) -> str:
         if len(found) > 1:
             raise ScanError(f"{file}: '{pattern}', which {what} rests on, matches {len(found)} places: start it at the function or the branch that runs")
         if not found:
-            raise ScanError(f"{file}: '{pattern}', which {what} rests on, matches nothing: read how the source works it out now, and fix its Frame or PerGame")
+            raise ScanError(f"{file}: '{pattern}', which {what} rests on, matches nothing: {fix}")
         first = first or _at(file, text, found[0].end() - len(found[0][0].lstrip()))  # a `^\s*` can start on a blank line above
     return first
 
