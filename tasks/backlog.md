@@ -7,6 +7,9 @@ the item, and where the detail is.
 
 ## Waits on the user
 
+- 2026-12-25 gc-ps2-rp5 → the user, from a session they opened or the desktop app: start the two approved builds (core
+  options, piece 1; copy-library's five changes). The orchestration session can't start sessions over Remote Control.
+  (tasks/2026-12-25-builds-to-start.md)
 - 2026-12-24 gc-ps2-rp5 → the user's yes: deleting the 31 merged branches left after their worktrees were removed on
   2026-12-24 (every one is in `main`; the review thread's branch and worktree stay while it works).
   (tasks/2026-12-22-gc-ps2-rp5.md, "Where it stands")
