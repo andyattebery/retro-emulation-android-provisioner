@@ -6,6 +6,7 @@ import yaml
 from reap.appdata import Apps, CoreSource, Native, StoredCore, data_dir
 from reap.errors import ScanError
 from reap.scan.apps.native import Frame, PerGame, Read, Reading
+from reap.scan.coreoptions import Set, Unset
 from reap.scan.cores import SPECS, Spec, compare, library_name, newest
 from reap.scan.corespecs import _default, _within
 from reap.scan.release import Release
@@ -137,6 +138,18 @@ def test_compare_reports_a_frame_that_reads_differently_and_never_as_broken():
     assert compare("gx", release, same, "GX", "l.c:4", now | {"sega_saturn": Reading(None, "libretro.c:50")}).changed == [
         "native sega_saturn: size [320, 240], aspect 1.333 -> null (libretro.c:50)"
     ]
+
+
+def test_every_spec_says_where_its_options_are_but_those_with_a_reader_to_come():
+    assert {core for core, spec in SPECS.items() if spec.options is None} == {"fbneo", "mame2003_plus", "neocd"}
+    for core, spec in SPECS.items():
+        for name, flag in (spec.options.flags if spec.options else {}).items():
+            assert flag.rests_on or (isinstance(flag, Unset) and flag.absent_from), (core, name)  # held to a build file
+            for file, pattern in flag.rests_on:
+                assert file and re.compile(pattern), (core, name)
+            assert not isinstance(flag, Set) or flag.value, (core, name)
+        for name, why in (spec.options.passed if spec.options else {}).items():
+            assert name and why, (core, name)
 
 
 def test_every_spec_names_a_github_or_gitlab_repository_and_a_branch():
