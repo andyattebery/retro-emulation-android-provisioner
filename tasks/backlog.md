@@ -7,6 +7,10 @@ the item, and where the detail is.
 
 ## Waits on the user
 
+- 2026-12-26 library copy → the user, in copy-library: merge its branch `claude/reap-copy-interface-c1eb6f` (five changes for
+  reap, not pushed); until then that repository's `main` has none of them and reap's piece 2 can't call them. And one
+  decision there: whether a copy or a report is refused outright when every source folder is missing.
+  (tasks/2026-12-26-copy-library-interface.md, "Open / blocked")
 - 2026-12-24 gc-ps2-rp5 → the user's yes: deleting the 31 merged branches left after their worktrees were removed on
   2026-12-24 (every one is in `main`; the review thread's branch and worktree stay while it works).
   (tasks/2026-12-22-gc-ps2-rp5.md, "Where it stands")
@@ -189,10 +193,11 @@ From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-w
 
 ## Waits on a named plan
 
-- 2026-12-25 library-copy-design → the orchestration session: copying a library from reap is designed, decided and approved
-  for building (the user: "Approved"), and not started. Six pieces, the first in copy-library (a JSON report, several
-  systems in one run, free space and artwork storage as options, macOS files on a device, a clean stop on Ctrl-C), each
-  of which the user said yes to. (plans/2026-12-25-library-copy-design.md, "The pieces in build order")
+- 2026-12-26 library copy → the orchestration session, on the user's start: piece 1 (copy-library's five changes) is built on
+  that repository's branch `claude/reap-copy-interface-c1eb6f`, not merged there. Piece 2 in reap (the config block,
+  calling the tool, the agreement checks, the space arithmetic, and measuring how long a report takes) is next and not
+  started; it is built from the interface as built, not the design's sketch.
+  (tasks/2026-12-26-copy-library-interface.md; plans/2026-12-25-library-copy-design.md, "The pieces in build order")
 - 2026-12-25 library-copy-design → piece 2 of the library copy: measure how long one report takes for the 41 systems against
   the real library, with the user's yes to reach it. If it is minutes, go back to the user on decision 2 (asking on every
   run) before anything rests on it. (plans/2026-12-25-library-copy-design.md, "What it leaves open")
