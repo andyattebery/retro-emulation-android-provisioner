@@ -410,7 +410,8 @@ Rules:
     `controls.layout`, and the `hotkeys` settings the app takes.
 - **A key that moves any other folder** (`rgui_config_directory`, `system_directory`) is written like the rest. reap goes by the
   folder the app has now until then, so run reap again after it for what goes in the new one. The same goes for
-  `auto_overrides_enable`: a run that turns it on writes the files for cores and systems on the next.
+  `auto_overrides_enable`: a run that turns it on writes the files for cores and systems on the next. The two keys that decide which options
+  files RetroArch reads, `global_core_options` and `game_specific_options`, count in the run that writes them.
 - **Taking a raw key out of the config** leaves the app as it is, unless a setting goes to that key.
 
 ## A core's options
@@ -426,8 +427,8 @@ systems:
     options: {genesis_plus_gx_lcd_filter: enabled}     # the Game Gear only, not the Genesis on the same core
 ```
 
-**reap writes none of them to a device yet.** It checks them and shows them, and `plan` says so on every run of a config that names
-any.
+reap checks them before anything reaches a device, and writes them to RetroArch's options files. It leaves an option you changed in
+RetroArch's menu since, and says what differs ([writing.md](writing.md#retroarchs-core-options-files)).
 
 - **An option goes by the core's own name for it, and a value by the core's own word.** `reap config options <core>` lists each
   option: its name, what RetroArch's menu calls it, its choices, each with the menu's word where that is another, and its default.
@@ -453,7 +454,10 @@ any.
 - **A system's options are for the core that system runs on,** whichever tier picked it, so they are checked once the tiers have merged. One that belongs to another
   of reap's cores does nothing, and neither does any where the system isn't on RetroArch: `reap config show` marks it `(unused)`, and `plan` notes it, with why, where the value is yours. Its value isn't checked. Only a
   name no core has is refused.
-- **Nothing is ever unset.** To go back to the core's default, write the default.
+- **Which value is in effect** for a system: its own over its core's, and any of yours over a built-in one, as for a setting
+  ([Overrides](#overrides-for-one-app-core-or-system)). `reap config show` marks a built-in one for a system `(unused)` where yours for its core beats it.
+- **Nothing is ever unset.** To go back to the core's default, write the default. An option you take out of the config stays as it is on the
+  device.
 - **An option a core makes as it runs is refused, with what it's one for:** FinalBurn Neo's DIP switches, cheats, IPS patches, RomData and PGM2
   cards, and MAME 2003-Plus's clock scales ([scanning.md](scanning.md#keys-made-when-the-core-runs)). Each belongs to one game, and reap writes no file for one game.
 - **A core reap knows no options of is refused, with why,** such as one you added yourself.

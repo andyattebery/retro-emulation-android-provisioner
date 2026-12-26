@@ -81,7 +81,8 @@ What `plan` prints for the step, in the column style of every step (an action, t
   prints `(secret)` on both sides. A file of a core, a folder or a system shows as the last two parts of its
   path, which tell it from the others of its kind: `Snes9x/Snes9x.cfg`, `psx/gamelist.xml`. A value a rule worked out has
   the rule's reason after it: `'false' -> 'true'   (4x is 93.4% of the screen)`. A shader preset's lines are in
-  [RetroArch's shader presets](#retroarchs-shader-presets).
+  [RetroArch's shader presets](#retroarchs-shader-presets), and a core's options' in [RetroArch's core options
+  files](#retroarchs-core-options-files).
 - **`move`:** with `--move-files`, the items `apply` moves from a folder a place leaves to the new one
   ([Moving files when a folder changes](#moving-files-when-a-folder-changes)), in place of that folder's
   warning.
@@ -159,7 +160,8 @@ A route that waits on you makes `apply` exit 2 ([cli.md](cli.md#exit-codes)).
    `button` or `binding` key, as the mapping's `unbound`, else as different from any value. So PPSSPP,
    which drops an unbound name from `controls.ini` when it saves, and RetroArch's unset binds both settle.
    In a file of a core, a folder or a system, it compares first as what applies without the file: the
-   wanted value of the file below it, or, in ES-DE's gamelist, the label of the system's default command.
+   wanted value of the file below it, or, in ES-DE's gamelist, the label of the system's default command. A core's options
+   file has rules of its own ([RetroArch's core options files](#retroarchs-core-options-files)).
    Such a file that isn't there is compared the same way, key by key. `plan` lists every key that differs. A number is
    compared as one, since an app saves it in a form of its own: RetroArch's `0.75` is `0.750000`, and `60.0988` is `60.098801`.
    A secret key's values print as `(secret)`.
@@ -375,7 +377,7 @@ per-system changes, from the config without listing any core's folder or reading
 gamelist already there, and then lists none of them. Where that work wants any change, `plan` gives one note in
 their place, `<app>: its own files aren't there yet; its per-core and per-system files follow on a later run`, and
 the other notes the work gave (a core with no facts, say) are dropped with the changes. Where it wants none, its
-notes are listed as usual. An app's shader presets wait the same way. When the app's own files have appeared by the time
+notes are listed as usual. An app's shader presets and its cores' options files wait the same way. When the app's own files have appeared by the time
 `apply` gets to it, as RetroArch's do once the cores step has opened it, those files still aren't written, since the
 plan showed none of their changes: one pending outcome says `its per-core and per-system files follow on the next run;
 run reap again`.
@@ -663,13 +665,13 @@ device name), so `plan` lists every bind before `apply` writes it.
 ## ES-DE and RetroArch's cores
 
 Some apps keep a setting in a file they have one of per core, per content folder, per game or per system: a
-place with a `scope` ([scanning.md](scanning.md#places)). reap writes two kinds: a frontend's emulator for each
-enabled system (ES-DE's gamelists), and a core's and a system's settings in the files an app layers over its own
-(RetroArch's overrides). Each file is found like any other place, with its path's placeholders filled for one core,
+place with a `scope` ([scanning.md](scanning.md#places)). reap writes four kinds: a frontend's emulator for each
+enabled system (ES-DE's gamelists), a core's and a system's settings in the files an app layers over its own
+(RetroArch's overrides), a core's own options, and shader presets. Each file is found like any other place, with its path's placeholders filled for one core,
 folder or system (`{library_name}`, `{content_folder}`, `{system}`), and goes by the file route ([The file
 route](#the-file-route)); one that isn't there is created ([Files that don't exist
-yet](#files-that-dont-exist-yet)). The step takes only the places the three sections below describe, so no other
-scoped place is written: not a remap, a core's options or a game's file. A path holding a placeholder reap has no
+yet](#files-that-dont-exist-yet)). The step takes only the places the four sections below describe, so no other
+scoped place is written: not a remap or a game's file. A path holding a placeholder reap has no
 value for, `{game}`, `{game_id}` or `{controller}`, is refused before it's used. The step names no app: what
 follows comes from each app's places and mapping.
 
@@ -762,9 +764,102 @@ also has one of scope `content_folder`, as RetroArch's overrides are.
   in it: <why>`, and its files are then managed only where a value wanted there differs from the level below.
 - **An app with no file per folder** can't take a system's settings: `<app>: has no file per folder, so
   systems.<system>.settings don't apply to it` ([A setting an app can't express](#a-setting-an-app-cant-express)).
-- **A core's options,** `cores.<core>.options` and `systems.<system>.options`, are checked and not written yet. `plan` says so in one note
-  where a config names any, and notes each of a system's that is yours and that its core hasn't got, or that is on a system
-  outside RetroArch ([settings.md](settings.md#a-cores-options)).
+
+### RetroArch's core options files
+
+A core's own options ([settings.md](settings.md#a-cores-options)) are kept apart from RetroArch's settings, in the stored scan's
+places whose `keys_from` is `cores` ([scanning.md](scanning.md#places)). RetroArch reads one of them, the first it finds: the
+game's, the content folder's, then the core's, in the core's folder of its config folder. Nothing stacks: an option the file it reads
+doesn't hold takes the core's default. So each file reap writes carries everything wanted at its level and below:
+
+| file | holds | made when |
+|---|---|---|
+| a core's, `<library_name>/<library_name>.opt` | the options in effect for the core | a wanted value isn't what RetroArch would start the core at: the value in its one file for every core, `retroarch-core-options.cfg`, where that has one, else the core's default |
+| a system's, `<library_name>/<folder>.opt` | the options in effect for the system, its core's among them | a value set for the system itself isn't what the core's file gives it |
+
+- **Only the options in effect are changed; every other line stays.** After a game RetroArch has rewritten the file with every option
+  the core has, and the ones your config doesn't name stay as they are. An option the file doesn't hold compares as the core's
+  default, so one wanted at its default isn't added.
+- **A system gets no file while it wants what its core wants.** A file it has already is managed, since RetroArch reads it in place of
+  the core's.
+- **A new system's file starts as its core's file on the device,** line for line, with the system's values laid over, as RetroArch's own
+  "Save content directory options" makes one. Without that, every option you had changed for the core in RetroArch's menu would go
+  back to its default for that system. From then on it's on its own: an option you change while playing another system on the core
+  goes into the core's file and no longer reaches this one. `cores.<core>.options` in your config still reaches both.
+- **A new core's file starts from RetroArch's one file for every core,** where the device has one: the lines there of the options the core has
+  by its stored facts.
+- **`plan`** lists each option as any other key, with `(new)` after the name of a file `apply` makes. A new file's first line
+  says what it starts as, and for a system's, which games it covers: RetroArch picks the file by the folder the game itself is in, so a
+  game in a subfolder takes the core's file. That is the usual case for the Famicom Disk System, whose games copy-library puts in
+  category folders.
+
+  ```
+  set              retroarch      Gambatte/Gambatte.opt (new) gambatte_gb_colorization       (absent) -> 'internal'
+  set              retroarch      Genesis Plus GX/gamegear.opt (new) genesis_plus_gx_lcd_filter     'disabled' -> 'enabled'   (starts as Genesis Plus GX.opt; for the games directly in ROMs/gamegear)
+  record           retroarch      Snes9x/Snes9x.opt: 2 options are as your config gives them already; reap records them
+  record           retroarch      Handy/Handy.opt isn't needed: 1 option is as your config gives it without it; reap records it
+  ```
+- **A system whose folder has its core's name but for case** has one file, the core's, with the system's values, as for its override: Pokémon
+  Mini.
+- **An option whose choices the core makes when it runs** is written as you typed it, and the `plan` that writes it notes `retroarch: <file> <option>:
+  reap can't check this value; the core makes its list when it runs`.
+- **The rest of the core's folder,** a game's options file or a folder's that isn't an enabled system's, is never changed. Where reap wants
+  options for the core, each gets the note `retroarch: <path> is the options file for the games it covers; reap leaves it`, and more than three get one
+  note that counts them.
+- **With `game_specific_options` false** RetroArch reads no folder's file. reap writes none and changes none, and one note names the systems that want
+  a value their core's file doesn't give.
+- **With `global_core_options` true** RetroArch keeps every core's options in its one file, which reap doesn't write. No option is written, and one note
+  names the cores and systems whose options that leaves out. Both switches are judged as this run leaves them, one you set under
+  `apps.retroarch.raw` included.
+- **A file made in RetroArch's own folder under `Android/data`,** where its config folder is without storage access, is one RetroArch can't save over
+  ([The file route](#the-file-route), step 4), so the `plan` that makes it notes that an option changed in the menu won't last there.
+- **An unused option of yours,** one the system's core hasn't got, or on a system outside RetroArch, gets a note
+  ([settings.md](settings.md#a-cores-options)).
+
+**When the device and the config disagree.** You try values in RetroArch's menu while a game runs, and RetroArch saves them when the core
+closes. So an option is not put back like other keys. For each file and option reap records the value it last wrote there, or found there as
+wanted ([What reap records](#what-reap-records)), and goes by that.
+
+A value you **typed for that file**: one of yours in `cores.<core>.options`, in the core's file, or in `systems.<system>.options`, in the
+system's. In a system's file reap made, one of yours for its core counts too.
+
+| the file holds | reap |
+|---|---|
+| the wanted value | changes nothing, and records it |
+| anything else, with no record of this option here | writes the wanted one |
+| anything else, and your config's value isn't the one on record: you changed the config | writes the new one |
+| anything else, and your config's value is the one on record | leaves it, with a note on every run |
+
+A value **nobody typed for that file**: a built-in one, or a core's option in a system's file that was there before reap.
+
+| the file holds | reap |
+|---|---|
+| the wanted value | changes nothing, and records it |
+| the option's default or no line for it, with no record | writes the wanted one |
+| the value on record, and the wanted one is another now | writes it |
+| anything else | leaves it, with a note on every run |
+
+The notes say what differs:
+
+```
+retroarch: Gambatte/Gambatte.opt gambatte_gb_internal_palette was changed on the device ('GB - Light'; your config gives 'GB - Pocket'); reap leaves it
+retroarch: Genesis Plus GX/gamegear.opt genesis_plus_gx_lcd_filter is 'enabled' on the device (cores.genesis_plus_gx.options gives 'disabled'); reap leaves it
+retroarch: Gambatte/Gambatte.opt gambatte_gb_internal_palette is back at its default ('GB - DMG'; your config gives 'GB - Pocket'): set on the device, or the installed core doesn't take 'GB - Pocket'; reap leaves it
+```
+
+- **To keep what you set on the device,** write it in the config, and the note goes. To have reap write a value over yours that you didn't type for
+  that file, name the option there.
+- **The third note** is also how a run shows a core that has dropped a choice: RetroArch puts the option back at its default when the core closes.
+- **A `record` line** lists the options that are as your config wants them and aren't on record yet; `apply` records them. Without the record, reap would
+  write its value over the next one you choose on the device.
+- **An option left in the core's file is left for its systems too:** a new system's file starts with the value the device has. So is a value of yours
+  for a system with no file of its own: once it's on record and the core's file gives another value, chosen on the device, reap leaves it and says so. Where
+  your config is what changed the core's value, the system gets its file. The note names the core's file and what gives the value, such as
+  `systems.sega_game_gear.options`.
+- **A file that isn't there holds nothing of yours,** so one you remove is made again when a value wanted there needs it. So is a system's, where the file
+  that gave it its value was its core's.
+- **A value chosen between `plan` and `apply`** that reap then leaves fails that file's outcome where nothing else is to be written there: `wasn't written: what is on the
+  device changed since the plan; run plan again`.
 
 ### RetroArch's shader presets
 
@@ -1197,7 +1292,7 @@ per-system files](#retroarchs-per-core-and-per-system-files)), and `none` there 
 
 - **Format handlers** read a file, change named keys, and write it back. Seven are built, for the files the shipped mappings
   write and the settings copies reap reads:
-  - `retroarch_cfg`, RetroArch's cfg, its overrides included;
+  - `retroarch_cfg`, RetroArch's cfg, its overrides and the cores' options files included;
   - `ini`, PPSSPP's `ppsspp.ini` and `controls.ini`, Dolphin's `Dolphin.ini`, `GFX.ini`, `GCPadNew.ini` and `Hotkeys.ini`, and Flycast's
     `emu.cfg`, and the format of Eden's and Azahar's files;
   - `es_settings_xml`, ES-DE's settings file, which has no root element and one element per key named after
@@ -1270,11 +1365,17 @@ per-system files](#retroarchs-per-core-and-per-system-files)), and `none` there 
   write left from a file of yours, and goes once the preset is written. Records made under another
   `firstInstallTime` count for nothing: the app was reinstalled, and a preset still in its config folder is then one
   reap never wrote.
+- **`options` in `state.json`,** by app key: `first_install_time`, as for `presets` and dropped with it on a reinstall, and
+  `files.<path on the device>`: `values`, by option, the value reap last wrote there or found there as wanted; `made`, whether reap made the
+  file; `there`, whether the file was there, since a value can be right with none; and `at`. `begun`, by option, is the value before and the one to
+  come of a write reap hasn't seen finished: where the file then holds anything but the one before, reap takes it that the write landed. The next `apply` with anything to do for RetroArch moves the options
+  your config no longer names for a file to `dropped`: one you put back counts as new, while a value reap worked out still counts as reap's. A file made again starts a new record
+  ([RetroArch's core options files](#retroarchs-core-options-files)).
 - **Originals,** in `var/devices/<serial>/originals/<package>/<path on the device>`: each file as it
   was before reap first changed it. reap never overwrites an original.
 
 The controller mode and every setting with a file route are read from the device on each run, so they aren't
-recorded.
+recorded. A core's options are the exception: they are read each run and recorded too.
 
 ## Errors
 
@@ -1297,7 +1398,8 @@ recorded.
 
 These add to the rules in [install.md](install.md#safety-rules):
 
-- reap writes only the keys it manages, and keeps the original of every file it changes;
+- reap writes only the keys it manages, and keeps the original of every file it changes. A core's option you changed on the device is
+  left ([RetroArch's core options files](#retroarchs-core-options-files));
 - a shader preset is the one file it writes whole, and only where the file isn't there or is the one reap last wrote
   there. One you changed between `plan` and `apply` is left, and its outcome fails: `wasn't written: it changed on the
   device since the plan; run plan again`. It is read once more with the app closed, and written only over the bytes it

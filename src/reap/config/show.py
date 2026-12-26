@@ -6,6 +6,7 @@ from collections.abc import Collection, Mapping
 from types import MappingProxyType
 from typing import Any, Iterator
 
+from reap.config.options import running_core
 from reap.config.resolve import Resolved
 
 # Columns align up to these widths. A longer key or value runs over on its own row, so one outlier
@@ -50,11 +51,15 @@ MODEL_ROWS = {("controller",): _controller, ("screen",): _screen}
 
 def _unused(path: tuple[str, ...], resolved: Resolved) -> bool:
     """Whether a value has no effect: a core under another emulator than RetroArch, or a built-in setting for one app, core
-    or system where you set that setting for every app, since any of yours beats a built-in one."""
+    or system where you set that setting for every app, since any of yours beats a built-in one; so does an option of yours for a
+    core beat a built-in one for a system on it."""
     if len(path) == 3 and path[0] == "systems" and path[2] == "core":
         return resolved.values["systems"][path[1]].get("emulator") != "retroarch"
     if len(path) == 5 and path[2] == "settings":
         return path not in resolved.yours and path[2:] in resolved.yours
+    if len(path) == 4 and path[0] == "systems" and path[2] == "options":
+        core = running_core(resolved.values["systems"][path[1]])
+        return path not in resolved.yours and ("cores", core, "options", path[3]) in resolved.yours
     return False
 
 

@@ -10,6 +10,7 @@ from reap import cli
 from reap.appdata import Apps, CoreSource, StoredCore, save_core
 from reap.config.options import unused_options
 from reap.config.resolve import resolve
+from reap.config.settings import effective_options
 from reap.config.show import render
 from reap.config.user import load_user
 from reap.config.validate import validate_layer
@@ -198,3 +199,27 @@ def test_a_config_file_with_options_loads(tmp_path, apps):
     (tmp_path / "config.yaml").write_text("cores: {snes9x: {options: {snes9x_aspect: 4:3}}}\n", encoding="utf-8")
     with pytest.raises(ConfigError, match="not 243 .did you mean `'4:3'`"):
         load_user(tmp_path / "config.yaml", IDS, apps=apps)
+
+
+# Which value is in effect
+
+def test_a_systems_own_option_beats_its_cores_and_any_of_yours_a_built_in_one(builtin):
+    systems = {"nintendo_snes": {"options": {"snes9x_blend": "blur"}}}
+    core = {"snes9x": {"options": {"snes9x_blend": "merge", "snes9x_aspect": "8:7"}}}
+    names = {"snes9x_blend", "snes9x_aspect"}
+
+    def got(resolved, system="nintendo_snes"):
+        return {name: (each.value, each.where, each.yours) for name, each in effective_options(resolved, names, "snes9x", system).items()}
+
+    yours = resolve(builtin, {"systems": systems, "cores": core}, thor())
+    aspect = ("8:7", "cores.snes9x.options", True)
+    assert got(yours) == {"snes9x_blend": ("blur", "systems.nintendo_snes.options", True), "snes9x_aspect": aspect}
+    assert got(yours, None) == {"snes9x_blend": ("merge", "cores.snes9x.options", True), "snes9x_aspect": aspect}
+    assert effective_options(yours, {"mgba_x"}, "snes9x", "nintendo_snes") == {}  # another core's
+    defaults = {**builtin.defaults, "systems": {**builtin.defaults["systems"]}}
+    defaults["systems"]["nintendo_snes"] = {**defaults["systems"]["nintendo_snes"], **systems["nintendo_snes"]}
+    ours = resolve(replace(builtin, defaults=defaults), {"cores": core}, thor())  # the system's is built in, the core's yours
+    assert got(ours)["snes9x_blend"] == ("merge", "cores.snes9x.options", True)
+    (row,) = [line for line in render(ours).splitlines() if line.startswith("systems.nintendo_snes.options.snes9x_blend")]
+    assert " ".join(row.split()[1:]) == "blur (unused) built-in defaults"
+    assert "(unused)" not in render(yours)  # yours for the system beats yours for its core

@@ -1,7 +1,7 @@
 import json
 
 from reap import state as state_module
-from reap.state import DeviceState
+from reap.state import DeviceState, OptionsRecord
 
 
 def test_settings_records_round_trip(tmp_path, monkeypatch):
@@ -93,3 +93,35 @@ def test_a_preset_begun_is_on_record_until_it_is_written(tmp_path):
     assert state.presets_begun("retroarch", "2026-12-25 09:00:00") == {} == state.presets_begun("ppsspp", installed)
     state.record_preset("retroarch", path, "new", installed)
     assert state.presets_begun("retroarch", installed) == {} and state.presets_written("retroarch", installed) == {path: "new"}
+
+
+def test_option_records_round_trip_and_go_with_a_reinstall(tmp_path, monkeypatch):
+    monkeypatch.setattr(state_module, "now", lambda: "2026-12-26T20:00:00+00:00")
+    path = tmp_path / "S1" / "state.json"
+    state = DeviceState.load(path)
+    assert state.options_recorded("retroarch", "t1") == {} == state.options_recorded("retroarch", None)  # None: not installed yet
+    state.record_options("retroarch", "/a.opt", {"x": "1", "y": "2"}, "t1", made=True)
+    state.record_options("retroarch", "/a.opt", {"x": "3"}, "t1")  # over what is on record; still a file reap made
+    state.begin_options("retroarch", "/b.opt", {"z": (None, "1")}, "t1", made=False)
+    state.save()
+    state = DeviceState.load(path)
+    assert state.options_recorded("retroarch", "t1") == {
+        "/a.opt": OptionsRecord({"x": "3", "y": "2"}, True), "/b.opt": OptionsRecord({}, False, {"z": (None, "1")}),
+    }
+    state.record_options("retroarch", "/b.opt", {"z": "1"}, "t1")
+    state.record_options("retroarch", "/a.opt", {"x": "4"}, "t1", made=True)  # made again
+    assert state.options_recorded("retroarch", "t1") == {"/a.opt": OptionsRecord({"x": "4"}, True), "/b.opt": OptionsRecord({"z": "1"})}
+    state.keep_options("retroarch", {"/a.opt": frozenset(), "/c.opt": frozenset({"x"})}, "t1")
+    assert state.options_recorded("retroarch", "t1") == {
+        "/a.opt": OptionsRecord({}, True, {}, {"x": "4"}), "/b.opt": OptionsRecord({"z": "1"}),
+    }
+    record = state.options_recorded("retroarch", "t1")["/a.opt"]  # reap's own value still tells as reap's; yours starts anew
+    assert record.known({}.get, typed=False) == {"x": "4"} and record.known({}.get, typed=True) == {}
+    state.record_options("retroarch", "/a.opt", {"x": "5"}, "t1")
+    assert state.options_recorded("retroarch", "t1")["/a.opt"] == OptionsRecord({"x": "5"}, True)
+    state.record_options("retroarch", "/a.opt", {"y": "1"}, "t1", there=False)  # the file is gone, and what it had
+    state.record_options("retroarch", "/a.opt", {"z": "2"}, "t1", there=False)  # and one more that is right without it
+    assert state.options_recorded("retroarch", "t1")["/a.opt"] == OptionsRecord({"y": "1", "z": "2"}, there=False)
+    assert state.options_recorded("retroarch", "t2") == {}
+    state.record_options("retroarch", "/b.opt", {"z": "5"}, "t2")
+    assert state.options_recorded("retroarch", "t2") == {"/b.opt": OptionsRecord({"z": "5"})}

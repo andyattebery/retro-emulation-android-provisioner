@@ -31,11 +31,6 @@ def _named(values: dict[str, Any], kind: str) -> Iterator[tuple[str, dict[str, A
             yield key, spec, name, value
 
 
-def names_any(values: dict[str, Any]) -> bool:
-    """Whether the merged config names a core option at all."""
-    return any(True for kind in ("cores", "systems") for _each in _named(values, kind))
-
-
 def unused_options(values: dict[str, Any], apps: Apps) -> dict[tuple[str, ...], str]:
     """The path of each system's option that does nothing, and why: another core than the system's has it, or the system
     isn't on RetroArch. The config is a checked one, so some core has each."""

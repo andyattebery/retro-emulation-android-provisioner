@@ -3,6 +3,7 @@ takes for one app, core or system, and which raw keys are secret."""
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from typing import Any, Iterator, NamedTuple
 
 from reap.appdata import Apps, Setting, find_key
@@ -45,6 +46,24 @@ def effective(
         ]
         if found:
             got[setting.name] = next((each for each in found if each.yours), found[0])
+    return got
+
+
+def effective_options(
+    resolved: Resolved, names: Collection[str], core: str, system: str | None = None
+) -> dict[str, InEffect]:
+    """Each option of a core that the config names, for the core or for one `system` on it, with the value it takes: the system's own
+    over the core's, and any of yours over a built-in one, as for a setting (docs/topics/settings.md#a-cores-options). `names` are the
+    options the core has, so one of another core's is left out."""
+    levels = [("systems", system, "options")] if system is not None else []
+    levels.append(("cores", core, "options"))
+    got: dict[str, InEffect] = {}
+    for name in dict.fromkeys(name for level in levels for name in _at(resolved.values, level) or {} if name in names):
+        found = [
+            InEffect(value, ".".join(level), (*level, name) in resolved.yours)
+            for level in levels if (value := _at(resolved.values, (*level, name))) is not None
+        ]
+        got[name] = next((each for each in found if each.yours), found[0])
     return got
 
 

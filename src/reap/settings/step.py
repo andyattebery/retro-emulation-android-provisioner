@@ -17,7 +17,7 @@ from reap.appdata import (
     Apps, Arrangement, Controller, Facts, Key, Mapping, Setting, StoredScan, controller_from, find_key, raw_text, same_value, text,
     written_copies,
 )
-from reap.config.options import names_any, unused_options
+from reap.config.options import unused_options
 from reap.config.settings import effective
 from reap.device.adb import DeviceLike, MissingFile
 from reap.device.facts import PackageInfo, package_info, uri_grants
@@ -33,13 +33,15 @@ from reap.settings.copying import _copy, _planned_copies
 from reap.settings.files import AppWork, FileWork, Reads, _lost, rewrite, same, shown_name
 from reap.settings.formats import FormatError, parse
 from reap.settings.moving import _count, _keeping, _key_folders, _move_folders, _moves, _refusals, _waits, _yours
+from reap.settings.options import core_options
 from reap.settings.places import (
-    DATA_FOLDER, AppContext, FolderMove, data_place, join_and, named_after_pad, preference_labels, within,
+    DATA_FOLDER, AppContext, FolderMove, _plain, data_place, join_and, named_after_pad, preference_labels, within,
 )
 from reap.settings.raw import raw_wanted
 from reap.settings.rules import app_fit, screen_of
 from reap.settings.scoped import (
-    LATER, _known_rom_folders, _no_folder_known, _no_folder_notes, _rom_folders, _runs, _scoped, _system_file_folders,
+    LATER, _known_rom_folders, _no_folder_known, _no_folder_notes, _own_missing, _rom_folders, _runs, _scoped,
+    _system_file_folders,
 )
 from reap.settings.shaders import begin
 from reap.settings.system_files import _count_files, _loose_notes, _system_files
@@ -80,12 +82,9 @@ def _build_notes(key: str, mapping: Mapping, stored: StoredScan | None, info: Pa
 
 
 def _option_notes(run: DeviceRun, apps: Apps) -> list[str]:
-    """What `plan` says of the config's core options: that none is written yet, and each of yours that does nothing."""
-    if not names_any(run.values):
-        return []
-    notes = ["reap doesn't write core options yet, so `apply` does nothing with the ones in your config"]
+    """What `plan` says of each core option of yours that does nothing."""
     unused = unused_options(run.values, apps)
-    return notes + [f"{'.'.join(path)} is unused: {why}" for path, why in unused.items() if path in run.resolved.yours]
+    return [f"{'.'.join(path)} is unused: {why}" for path, why in unused.items() if path in run.resolved.yours]
 
 
 def _access(run: DeviceRun, app_plan: AppPlan, grants: list[Grant], info: PackageInfo | None, predicted: bool) -> Access:
@@ -235,6 +234,10 @@ def _closes(work: AppWork, moving: bool) -> bool:
     return writes or _to_move(work, moving)
 
 
+def _options(values: dict[str, str]) -> str:
+    return f"{len(values)} option{'' if len(values) == 1 else 's'}"
+
+
 def _lines(work: AppWork, moving: bool) -> list[str]:
     lines = []
     for file in work.files:
@@ -244,7 +247,8 @@ def _lines(work: AppWork, moving: bool) -> list[str]:
             was, now = ("(secret)", "(secret)") if change.key in file.secret else (was, repr(change.value))
             name = "/".join(change.key)
             why = f"   ({change.why})" if change.why is not None else ""
-            lines.append(f"  {'set':<16} {work.key:<14} {file.shown:<24} {name:<30} {was} -> {now}{why}")
+            shown = f"{file.shown} (new)" if file.options is not None and file.created else file.shown
+            lines.append(f"  {'set':<16} {work.key:<14} {shown:<24} {name:<30} {was} -> {now}{why}")
     for folder in work.moves:
         if folder.stays:
             lines.append(
@@ -260,6 +264,14 @@ def _lines(work: AppWork, moving: bool) -> list[str]:
             )
     for shown, _text in work.adopt.values():  # a preset that is the config's look already, and not yet on record
         lines.append(f"  {'record':<16} {work.key:<14} {shown} is your config's look already; reap takes it as its own")
+    for shown, values, there in work.recorded.values():  # options that are as wanted already, and not yet on record
+        them = "it" if len(values) == 1 else "them"
+        if not there:
+            lines.append(f"  {'record':<16} {work.key:<14} {shown} isn't needed: {_options(values)} {'is' if len(values) == 1 else 'are'} as"
+                         f" your config gives {them} without it; reap records {them}")
+            continue
+        lines.append(f"  {'record':<16} {work.key:<14} {shown}: {_options(values)} {'is' if len(values) == 1 else 'are'} as your config"
+                     f" gives {them} already; reap records {them}")
     for copies in work.copies:
         what = f"{_count_files(len(copies.files))} {copies.source} -> {copies.target}"
         lines.append(f"  {'copy':<16} {work.key:<14} {what}")
@@ -375,7 +387,9 @@ class SettingsStep:
         if closes:
             closing = join_and(closes)
             lines.append(f"  {'warning':<16} writing settings closes {closing}: save any game in progress first")
-        own = mode_plan.changes or any(work.files or work.copies or work.adopt or _to_move(work, moving) for work in works)
+        own = mode_plan.changes or any(
+            work.files or work.copies or work.adopt or work.recorded or _to_move(work, moving) for work in works
+        )
         own = own or any(not run.device.exists(folder) for work in works for folder in work.folders)  # apply makes them
         yours = any(work.instructions for work in works)
         return StepPlan(
@@ -448,9 +462,12 @@ class SettingsStep:
                 self.apps, self.settings, run, reads, work, wanted, arrangement, storage, fit.screen, pending, looks,
             )
             work.notes += [item.text for item in scoped if isinstance(item, Note)]
-            work.later = f"{key}: {LATER}" in work.notes
+            missing = _own_missing(reads, wanted, pending)
             wanted += scoped
             self._files(run, reads, work, wanted, fresh=app_plan.outcome == "install" or info is None, pending=pending)
+            shown_roms = _plain(whole).removeprefix(f"{_plain(storage)}/") if whole is not None else None
+            core_options(self.apps, run, reads, work, missing, shown_roms)
+            work.later = f"{key}: {LATER}" in work.notes
             wanted = _read_back(reads, stored.facts, wanted)
             work.notes += [
                 f"{why}; it is {key}'s own copy of its settings, so what is by hand is listed as if it weren't there"
@@ -593,7 +610,8 @@ class SettingsStep:
         moving = self._move_files
         todo = [
             app for app in work.apps
-            if app.files or app.instructions or app.found or app.waits or app.copies or app.adopt or _to_move(app, moving)
+            if app.files or app.instructions or app.found or app.waits or app.copies or app.adopt or app.recorded
+            or _to_move(app, moving)
         ]
         try:
             mode = apply_mode(run.device, work.mode)
@@ -629,6 +647,7 @@ class SettingsStep:
             return [Outcome(False, f"{key}: {exc}")], _lost(run.device)
         if now.first_install_time != run.state.settings_first_install(key):
             run.state.forget_settings(key)  # reinstalled: what was listed for it is listed again
+        run.state.keep_options(key, now.in_effect, now.first_install_time)  # one you took out of the config is new when it's put back
         outcomes = [Outcome(False, problem) for problem in now.problems]
         if now.waits:
             outcomes.append(Outcome(True, now.waits, pending=True))
@@ -643,8 +662,13 @@ class SettingsStep:
         unplanned = [file.shown for file in extra]
         unplanned += [instruction.text for instruction in now.instructions if instruction.label not in labels]
         current = {(file.place, file.scoped) for file in now.files}
-        for file in planned.files:  # a preset the plan listed that is no longer reap's to write: you changed it since
-            if file.whole is not None and (file.place, file.scoped) not in current and file.path not in now.adopt:
+        for file in planned.files:  # what the plan listed and is no longer reap's to write: you changed it since
+            if (file.place, file.scoped) in current:
+                continue
+            if file.options is not None and file.path not in now.right and not any(file.shown in each for each in now.problems):
+                outcomes.append(Outcome(False, f"{key}: {file.shown} wasn't written: what is on the device changed since the plan; run"
+                                               " plan again"))
+            if file.whole is not None and file.path not in now.adopt:
                 outcomes.append(Outcome(False, f"{key}: {file.shown} wasn't written: it changed on the device since the"
                                                " plan; run plan again"))
         held: dict[str, str] = {}  # a folder whose key isn't written and whose pick isn't listed, with why
@@ -733,6 +757,10 @@ class SettingsStep:
                 if path in planned.adopt:
                     run.state.record_preset(key, path, written, work.first_install_time)
                     outcomes.append(Outcome(True, f"{key}: {shown} is on record as reap's"))
+            for path, (shown, values, there) in now.recorded.items():  # as the config wants them already, by the time apply looked
+                if path in planned.recorded or any(file.path == path for file in planned.files):
+                    run.state.record_options(key, path, values, work.first_install_time, there=there)
+                    outcomes.append(Outcome(True, f"{key}: {_options(values)} of {shown} on record"))
         return outcomes, lost
 
     def _await_unpack(
@@ -799,9 +827,16 @@ class SettingsStep:
         original = workspace.device_dir(run.facts.serial) / "originals" / work.package / file.path.lstrip("/")
         record = (work.key, file.path, file.whole.decode("utf-8"), work.first_install_time) if file.whole is not None else None
 
-        def writing() -> None:  # a preset's write that stops part way leaves one that is still reap's
+        made = False  # whether reap makes the options file: one the app saved as it closed is the app's
+
+        def writing() -> None:  # a write that stops part way leaves a preset that is still reap's, or options that may be
             if record is not None:
                 run.state.begin_preset(*record)
+            if file.options is not None:
+                nonlocal made
+                made = file.created and not run.device.exists(file.path)
+                changes = {change.key[0]: (file.options.before[change.key[0]], change.value) for change in file.changes}
+                run.state.begin_options(work.key, file.path, changes, work.first_install_time, made=made)
 
         try:
             differs = rewrite(run.device, file, self.apps.stored(work.key).facts, original, workspace.var / "tmp", writing)
@@ -812,5 +847,7 @@ class SettingsStep:
         if record is not None:  # a shader preset: on record as reap's, so a later change to its look reaches it
             run.state.record_preset(*record)
             return Outcome(True, f"{work.key}: wrote {file.shown}")
+        if file.options is not None:
+            run.state.record_options(work.key, file.path, file.options.records, work.first_install_time, made=made)
         count = len(file.changes)
         return Outcome(True, f"{work.key}: wrote {count} key{'' if count == 1 else 's'} in {file.shown}")
