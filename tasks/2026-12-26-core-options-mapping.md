@@ -35,7 +35,8 @@ Piece 6 of `plans/2026-12-25-core-options-design.md`, the last: `data/cores/<cor
 - On `95f1ba0`: 3496 passed, 1 skipped, on 3.13 and 3.11. A scan of the 24 cores says no change 24 times, exit 0; run on the built code twice.
 - The command line on simulated handhelds (made-up pack, APKs and buildbot, the shipped data), `plan`, two `apply`s and a `plan`. The RP5, no config: `virtualjaguar_internal_resolution` to `2x` ("5 reaches 0.95 of
   1080 lines; ceiling 2"), nothing for the N64 or the Saturn core. With `resolution_scale: 3`: `mupen64plus-43screensize` to `960x720`, and a note each that the Jaguar and the Saturn core have no 3; the Jaguar's `2x`
-  stays. A Thor, whose screen isn't read: nothing with no config, the same as the RP5 with 3. The last `plan` lists no option each time. These runs exit 1, for things the simulation has no answer for.
+  stays. A Thor, whose screen isn't read: nothing with no config, the same as the RP5 with 3. The last `plan` lists no option each time. All 24 cores install. The runs exit 1 for what the simulation has no answer for: the controller
+  switch, RetroArch's `dataDir` (its shaders) and PPSSPP's own files.
 
 ## Open / blocked
 - Not verified: a handheld (checks 68 and 69 in `docs/topics/devices.md` say what one would have to show); the real pack, APKs and buildbot but for the scan's cores; the N64's `1280x960` on a model with a
