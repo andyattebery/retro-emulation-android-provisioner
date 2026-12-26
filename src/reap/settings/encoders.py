@@ -11,7 +11,7 @@ from typing import Any
 
 from reap.appdata import SLOTS, Arrangement, Key, Signal, spelled, text
 
-_NO_FACTS = "no controller facts for this model"
+NO_FACTS = "no controller facts for this model"
 # Dolphin's names for the keycodes the models' pads send: KEYCODE_NAMES in ControllerInterface/Android/Android.cpp, at
 # Dolphin 2609b.
 DOLPHIN_KEYS = {
@@ -47,7 +47,7 @@ def _unbound(values: _Values, unbound: str | None) -> str:
 def _signal(arrangement: Arrangement | None, slot: str) -> Signal:
     """What `slot` sends in this arrangement. A name that isn't a slot is a programming error."""
     if arrangement is None:
-        raise Unencodable(_NO_FACTS)
+        raise Unencodable(NO_FACTS)
     if slot not in SLOTS:
         raise ValueError(f"{slot!r} isn't a slot")
     signal = arrangement.slots[slot]
@@ -114,10 +114,17 @@ def _dolphin_expression(
     value: Any, *, values: _Values, unbound: str | None, arrangement: Arrangement | None, chord: str | None, **_: Any
 ) -> str:
     """One slot as Dolphin's bind expression: the control's name between backticks, `` `Button A` `` for a key,
-    `` `Axis 17+` `` for an axis and the way it moves."""
+    `` `Axis 17+` `` for an axis and the way it moves. A chord is `` @(`Select`+`Button X`) ``: the first is held, and
+    while it is, Dolphin keeps the second from the game's own binds. It keeps back only the input the chord names, so a
+    trigger is its axis there too, as the game's bind on it is."""
     if value == "none":
         return _unbound(values, unbound)
-    _one_button("dolphin_expression", chord)
+    if chord is not None:
+        return f"@({_dolphin_input(arrangement, chord)}+{_dolphin_input(arrangement, value)})"
+    return _dolphin_input(arrangement, value)
+
+
+def _dolphin_input(arrangement: Arrangement | None, value: str) -> str:
     signal = _axis_first(arrangement, value)
     if signal.axis is not None:
         return f"`Axis {signal.axis}{signal.sign}`"
@@ -150,17 +157,9 @@ def _flycast_binding(
     return f"{_flycast_input(_axis_first(arrangement, chord))},{pressed}"
 
 
-def _device_name(value: Any, *, arrangement: Arrangement | None, chord: str | None, **_: Any) -> str:
-    _one_button("device_name", chord)
-    if arrangement is None:
-        raise Unencodable(_NO_FACTS)
-    return arrangement.pad.name
-
-
 HANDLERS: dict[str, Callable[..., str]] = {
     "text": _text,
     "keycode": _keycode,
-    "device_name": _device_name,
     "ppsspp_binding": _ppsspp_binding,
     "dolphin_expression": _dolphin_expression,
     "flycast_binding": _flycast_binding,

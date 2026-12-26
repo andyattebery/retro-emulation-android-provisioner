@@ -158,6 +158,32 @@ def test_plan_lists_the_mode_each_hotkey_the_face_binds_and_the_saves_key(nova):
     assert plan.lines[-1] == "  warning          writing settings closes retroarch: save any game in progress first"
 
 
+def test_plan_says_core_options_are_not_written_yet_and_which_of_yours_are_unused(tmp_path):
+    ra = [planned(tmp_path, "retroarch", RETROARCH)]
+
+    def option_plan(name, config):
+        dev = nova_device()
+        install(dev, RETROARCH, 28, "1.22.2", granted=(READ, WRITE))
+        dev.remote_files[CFG_PATH] = CFG
+        b = bench(tmp_path / name, dev, ra, config=config)
+        return b, b.step.plan(b.run, b.earlier)
+
+    _bench, without = option_plan("without", SNES)
+    b, plan = option_plan("with", "cores: {snes9x: {options: {snes9x_blargg: rgb}}}\n"
+                                  "systems: {nintendo_snes: {enabled: true, options: {snes9x_region: pal, mgba_frameskip: auto}}}\n")
+    said = [note for note in plan.notes if note not in without.notes]
+    assert said == [
+        "reap doesn't write core options yet, so `apply` does nothing with the ones in your config",
+        "systems.nintendo_snes.options.mgba_frameskip is unused: it is an option of mgba, and the system runs on snes9x",
+    ]
+    assert plan.lines == without.lines  # and lists nothing to write for them
+    for name, config in (("core", "cores: {snes9x: {options: {snes9x_blargg: rgb}}}\n" + SNES),
+                         ("system", "systems: {nintendo_snes: {enabled: true, options: {snes9x_region: pal}}}\n")):
+        assert [note for note in option_plan(name, config)[1].notes if note not in without.notes] == said[:1]  # either map alone
+    b.run.resolved = replace(b.run.resolved, yours=frozenset())
+    assert not any("is unused" in note for note in b.step.plan(b.run, b.earlier).notes)  # a built-in value's isn't yours to mend
+
+
 def test_an_sd_card_storage_moves_your_folders_not_the_apps_own(tmp_path):
     dev = nova_device()
     install(dev, RETROARCH, 28, "1.22.2", granted=(READ, WRITE), requested=(READ, WRITE, MANAGE))
@@ -1836,8 +1862,7 @@ def dolphin_apps(tmp_path):
     (apps_dir / "dolphin.yaml").write_text(
         "reviewed: {release: 2609b, commit: c, version: 2609b}\nfirst_run: {asks: nothing, checked_on: 2609b}\n"
         "binds:\n  file: GCPadNew.ini\n  encoder: dolphin_expression\n"
-        "  device: {key: [GCPad1, Device], encoder: device_name, written_as: 'Android/1/{name}'}\n"
-        f"  slots:\n{slots}settings: {{}}\n"
+        f"  slots:\n{slots}pad: {{written_as: 'Android/1/{{name}}', keys: {{GCPadNew.ini: [GCPad1, Device]}}}}\nsettings: {{}}\n"
     )
     return Apps(apps_dir)
 

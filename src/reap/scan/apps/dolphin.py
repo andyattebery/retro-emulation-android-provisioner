@@ -11,7 +11,9 @@ At the release's commit it reads:
   any other file that reads or writes a setting;
 - Core/HW/GCPadEmu.{h,cpp} and InputCommon/ControllerEmu: the keys of one emulated GameCube pad, for its four ports;
 - Core/HotkeyManager.{h,cpp} and jni/HotkeyScheduler.cpp: the hotkeys, those Android acts on;
-- InputCommon/ControllerInterface: how Android's controls and pads are named, which the mapping's encoder writes;
+- InputCommon/InputConfig.cpp, Common/IniFile.cpp, jni/Input/MappingCommon.cpp and Settings.kt: that Dolphin starts
+  without Hotkeys.ini, makes it as it saves its settings, and replaces the file when it does;
+- InputCommon/ControllerInterface: how Android's controls, pads and chords are written, as the mapping's encoder writes them;
 - DirectoryInitialization.kt, MainPresenter.kt, GameFileCache.kt and MainSettings.{h,cpp}: the data folder,
   the picked ROM folders, the saves, and where the GameCube's BIOS is looked for;
 - VideoCommon/VideoCommon.h, VideoCommon/FramebufferManager.cpp and Core/HW/VideoInterface.cpp: the 1x size, and a full
@@ -109,6 +111,7 @@ HOTKEYS = f"{CORE}Core/HotkeyManager.cpp"
 HOTKEYS_H = f"{CORE}Core/HotkeyManager.h"
 STATE_H = f"{CORE}Core/State.h"
 INPUT_CONFIG = f"{CORE}InputCommon/InputConfig.cpp"
+INI_FILE = f"{CORE}Common/IniFile.cpp"
 EMU = f"{CORE}InputCommon/ControllerEmu/"
 CONTROLLER_EMU = f"{EMU}ControllerEmu.cpp"
 CONTROLLER_EMU_H = f"{EMU}ControllerEmu.h"
@@ -120,9 +123,11 @@ BUTTONS = f"{EMU}ControlGroup/Buttons.cpp"
 ANDROID_INPUT = f"{CORE}InputCommon/ControllerInterface/Android/Android.cpp"
 CORE_DEVICE = f"{CORE}InputCommon/ControllerInterface/CoreDevice.cpp"
 CONTROLLER_INTERFACE = f"{CORE}InputCommon/ControllerInterface/ControllerInterface.cpp"
+MAPPING_COMMON = f"{CORE}InputCommon/ControllerInterface/MappingCommon.cpp"
 EXPRESSIONS = f"{CORE}InputCommon/ControlReference/ExpressionParser.cpp"
 JNI = f"{APP}jni/"
 HOTKEY_SCHEDULER = f"{JNI}HotkeyScheduler.cpp"
+MAPPING_JNI = f"{JNI}Input/MappingCommon.cpp"
 SETTINGS_KT = f"{MODEL}Settings.kt"
 LOG_SWITCH = f"{MODEL}view/LogSwitchSetting.kt"
 SETTINGS_PRESENTER = f"{PKG}features/settings/ui/SettingsFragmentPresenter.kt"
@@ -920,7 +925,8 @@ def _acted_on(read: Callable[[str], str], names: list[str]) -> list[str]:
 
 def _control_names(read: Callable[[str], str]) -> None:
     """What the mapping's encoder writes and its Device template spells: a key by its name in KEYCODE_NAMES, a
-    joystick's axis as `Axis 17+`, a control between backticks, and a pad as Android/<controller number>/<name>."""
+    joystick's axis as `Axis 17+`, a control between backticks, a chord as `@(held+pressed)`, and a pad as
+    Android/<controller number>/<name>."""
     source = _plain(read, ANDROID_INPUT)
     source.at("KEYCODE_NAMES = {", "the control names")
     start = source.text.index("{", source.text.index("KEYCODE_NAMES = {"))
@@ -941,7 +947,11 @@ def _control_names(read: Callable[[str], str]) -> None:
     for token in ('return fmt::format("{}/{}/{}", source, cid, name);', "std::getline(ss, source, '/');", "std::getline(ss, name);"):
         device.at(token, "a pad's name")
     _plain(read, CONTROLLER_INTERFACE).at("device->SetId(*preferred_id);", "a pad's number")
-    _plain(read, EXPRESSIONS).at("case '`':", "a control's name")
+    expressions = _plain(read, EXPRESSIONS)
+    expressions.at("case '`':", "a control's name")
+    _plain(read, MAPPING_COMMON).at('fmt::format("@({})", fmt::join(alternation, "+"))', "a chord")
+    expressions.at("case '@':\n    return Token(TOK_HOTKEY);", "a chord")
+    expressions.at("m_final_input = std::move(m_modifiers.back());", "a chord")
 
 
 # --- places ------------------------------------------------------------------------------------------
@@ -960,9 +970,28 @@ def _file_places(read: Callable[[str], str], files: dict[str, str], folders: dic
             places[file] = Place("file", format="ini", keys_from="own", keeps_foreign=True, at=(Alternative("data", path),))
             where[place_item(file)] = f"{FILE_UTIL}:{number}"
     # The input code names its file after the config, in the folder the others are in.
-    named = _plain(read, INPUT_CONFIG).at('File::GetUserPath(D_CONFIG_IDX) + m_ini_name + ".ini"', "the hotkeys' file")
-    places[HOTKEYS_INI] = Place("file", format="ini", keys_from="own", keeps_foreign=True, at=(Alternative("data", folders["D_CONFIG_IDX"] + HOTKEYS_INI),))
+    _hotkeys_file(read)
+    named = _cpp(read, INPUT_CONFIG, "void InputConfig::SaveConfig()").at('File::GetUserPath(D_CONFIG_IDX) + m_ini_name + ".ini"', "the hotkeys' file")
+    places[HOTKEYS_INI] = Place("file", format="ini", keys_from="own", keeps_foreign=True, made="on_save", at=(Alternative("data", folders["D_CONFIG_IDX"] + HOTKEYS_INI),))
     where[place_item(HOTKEYS_INI)] = f"{INPUT_CONFIG}:{named}"
+
+
+def _hotkeys_file(read: Callable[[str], str]) -> None:
+    """What `made: on_save` says of Hotkeys.ini: Dolphin starts without it, makes it only as it saves its settings, and
+    saves by renaming a new file over it, so one adb made doesn't stop a save. That nothing else of the app's saves the
+    hotkeys isn't swept for: where one did, the file would be there already, which reap takes too."""
+    load = _cpp(read, INPUT_CONFIG, "bool InputConfig::LoadConfig()")
+    for token in ('if (inifile.Load(File::GetUserPath(D_CONFIG_IDX) + m_ini_name + ".ini") &&', "m_controllers[0]->LoadDefaults(g_controller_interface);"):
+        load.at(token, "starting without the hotkeys' file")
+    _cpp(read, INPUT_CONFIG, "void InputConfig::SaveConfig()").at("inifile.Save(ini_filename);", "the save")
+    save = _cpp(read, INI_FILE, "bool IniFile::Save(const std::string& filename)")
+    for token in ("temp = File::GetTempFilenameForAtomicWrite(filename);", "File::OpenFStream(out, temp, std::ios::out);", "return File::RenameSync(temp, filename);"):
+        save.at(token, "a save that replaces the file")
+    _plain(read, MAPPING_JNI).at("HotkeyManagerEmu::GetConfig()->SaveConfig();", "saving the hotkeys")
+    _plain(read, SETTINGS_KT).at("MappingCommon.save()", "saving the hotkeys")
+    manager = _plain(read, HOTKEYS)
+    if (saved := manager.text.find("SaveConfig(")) >= 0:
+        raise ScanError(f"{HOTKEYS}:{manager.line(saved)}: the hotkeys are now saved here too")
 
 
 def _folder_places(read: Callable[[str], str], folders: dict[str, str], lines: dict[str, int], defines: dict[str, str], keys: list[Key], places: dict[str, Place], where: dict[str, str]) -> None:

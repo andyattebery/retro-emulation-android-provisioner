@@ -14,6 +14,7 @@
 |---|---|
 | `reap devices` | Lists the connected devices: serial (`ro.serialno`), ADB connection id, model, SoC part number with its chipset family (or "no family"), the built-in profiles and your profiles that match, Android SDK and ABIs. |
 | `reap config show [-d DEVICE]` | Prints the device's merged config, with the tier and entry, or the system set, behind every value ([configuration.md](configuration.md#reap-config-show)). |
+| `reap config options CORE` | Lists a RetroArch core's own options: each one's name, what RetroArch's menu calls it, its choices and its default ([settings.md](settings.md#a-cores-options)). It needs no device and reads no config. |
 | `reap plan [-d DEVICE \| --all]` | Prints what `apply` would do and changes nothing. That covers each app's outcome and source URL, grants, cores, the apps' settings ([writing.md](writing.md#the-settings-step)), and the Obtainium import ([install.md](install.md#outcomes)). |
 | `reap apply [-d DEVICE \| --all] [--yes] [--reimport] [--reinstall-cores] [--move-files]` | Prints the plan, asks for confirmation, then carries it out ([install.md](install.md#order-of-an-apply)). |
 | `reap by-hand [-d DEVICE \| --all]` | Lists everything there is for you to do on the device, by app, and changes and records nothing ([writing.md](writing.md#what-is-yours-to-do)). It works out the same plan as `reap plan`, so it takes as long. |

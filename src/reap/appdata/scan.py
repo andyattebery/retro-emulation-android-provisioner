@@ -35,6 +35,7 @@ SCOPES = ("core", "content_folder", "game", "system")
 LAYERINGS = ("stack", "first")
 KEYS_FROM = ("own", "cores", "shaders", "carried")  # or the name of a file place
 WRITTEN = ("always", "key")  # when an app writes a settings copy
+MADE = ("on_save",)  # when an app makes a file its first run doesn't: as it first saves what is in it
 TAKES = ("all", "per_game")  # of a source's keys: every one, or those marked per_game
 TYPES = ("bool", "int", "float", "hex", "string", "path", "picker_uri", "string_set", "enum", "keyboard_key", "button", "axis", "mouse_button", "binding")
 AUTODETECT = ("by_name", "by_keycode", "by_guid", "none")
@@ -163,7 +164,9 @@ class Written:
 
 @dataclass(frozen=True)
 class Place:
-    """A folder or file the app uses and reap finds or changes (docs/topics/scanning.md#places)."""
+    """A folder or file the app uses and reap finds or changes (docs/topics/scanning.md#places). `made: on_save` is for an
+    own config file the app's first run doesn't make, that the app does without, and that its saves replace whole: reap may
+    make it, since the file being adb's doesn't stop the app from saving."""
 
     kind: str
     purpose: str | None = None
@@ -171,6 +174,7 @@ class Place:
     keys_from: str | None = None
     takes: str | None = None
     keeps_foreign: bool | None = None
+    made: str | None = None
     scope: str | None = None
     layering: str | None = None
     at: tuple[Alternative, ...] = ()
@@ -186,6 +190,7 @@ class Place:
             ("purpose", self.purpose, PURPOSES),
             ("format", self.format, FORMATS),
             ("takes", self.takes, TAKES),
+            ("made", self.made, MADE),
             ("scope", self.scope, SCOPES),
             ("layering", self.layering, LAYERINGS),
         ):
@@ -212,6 +217,8 @@ class Place:
             raise ValueError("only a game place takes per_game keys")
         if self.keeps_foreign is not None and self.format is None:
             raise ValueError("only a config file says whether the app keeps lines it doesn't write (keeps_foreign)")
+        if self.made is not None and (self.kind != "file" or self.keys_from != "own" or self.scope is not None):
+            raise ValueError("only an app's own config file says when the app makes it (made)")
         if (self.scope is None) != (self.layering is None):
             raise ValueError("a scoped place has a layering, and only a scoped place does")
         if self.scope is not None:
@@ -494,6 +501,7 @@ def place_json(p: Place) -> dict[str, Any]:
             ("keys_from", p.keys_from),
             ("takes", p.takes),
             ("keeps_foreign", p.keeps_foreign),
+            ("made", p.made),
             ("scope", p.scope),
             ("layering", p.layering),
             ("at", [_alternative_json(a) for a in p.at]),

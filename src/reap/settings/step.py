@@ -17,6 +17,7 @@ from reap.appdata import (
     Apps, Arrangement, Controller, Facts, Key, Mapping, Setting, StoredScan, controller_from, find_key, raw_text, same_value, text,
     written_copies,
 )
+from reap.config.options import names_any, unused_options
 from reap.config.settings import effective
 from reap.device.adb import DeviceLike, MissingFile
 from reap.device.facts import PackageInfo, package_info, uri_grants
@@ -77,6 +78,15 @@ def _build_notes(key: str, mapping: Mapping, stored: StoredScan | None, info: Pa
     return notes
 
 
+def _option_notes(run: DeviceRun, apps: Apps) -> list[str]:
+    """What `plan` says of the config's core options: that none is written yet, and each of yours that does nothing."""
+    if not names_any(run.values):
+        return []
+    notes = ["reap doesn't write core options yet, so `apply` does nothing with the ones in your config"]
+    unused = unused_options(run.values, apps)
+    return notes + [f"{'.'.join(path)} is unused: {why}" for path, why in unused.items() if path in run.resolved.yours]
+
+
 def _access(run: DeviceRun, app_plan: AppPlan, grants: list[Grant], info: PackageInfo | None, predicted: bool) -> Access:
     """`plan` predicts from the APK and the grants planned or already in place (an app op already allowed isn't
     planned again); `apply` reads the device, after the apps and grants steps have run."""
@@ -124,10 +134,11 @@ class _Closing:
 
 
 def _to_make(work: AppWork) -> list[str]:
-    """What apply waits for in an app's first run, which alone makes it: its own files that aren't there, and the folders
-    its copies wait for, each once."""
+    """What apply waits for in an app's first run, which alone makes it: its own files that aren't there, the folder of each
+    one reap makes, and the folders its copies wait for, each once."""
     files = [file.path for file in work.files if not file.present and not file.created]
-    return files + list(dict.fromkeys(copies.target for copies in work.copies if copies.to_make))
+    folders = [file.made_in for file in work.files if not file.present and file.made_in is not None]
+    return files + list(dict.fromkeys(folders + [copies.target for copies in work.copies if copies.to_make]))
 
 
 def _launch(dev: DeviceLike, package: str, close: _Closing) -> None:
@@ -327,6 +338,7 @@ class SettingsStep:
         notes = [note for note in (mode_plan.note, arrangement_for(controller, mode)[1]) if note]
         if screen_of(run.values) is None:
             notes.append("no screen facts for this model: nothing that depends on the screen is worked out")
+        notes += _option_notes(run, self.apps)
         problems: list[str] = []
         works: list[AppWork] = []
         apps: AppsPlan = earlier["apps"].data
@@ -501,7 +513,7 @@ class SettingsStep:
     ) -> None:
         """The changes, by file, a scoped place's by each of its files: each key the file doesn't hold yet (every key,
         in an own-keys file that isn't there, which the app's first run makes; each key that differs from the file
-        below or the default, in a scoped file that isn't there, which apply creates). `fresh`: the app is installed
+        below or the default, in one that isn't there and that apply creates). `fresh`: the app is installed
         this run, so a first run that needs you is still to come and makes its data folder. A file inside a `pending`
         place is neither read nor written until you pick it."""
         key, facts, mapping = work.key, reads.facts, work.mapping
@@ -552,7 +564,8 @@ class SettingsStep:
                 continue
             place, kept, old, secret = facts.places[file], [], {}, set()
             keys_in = file if place.keys_from == "own" else place.keys_from  # a place that takes another file's keys
-            compared = doc is not None or scoped is not None  # an own-keys file that isn't there gets every key
+            made_in = posixpath.dirname(located.path) if place.made is not None else None
+            compared = doc is not None or scoped is not None or made_in is not None  # one the first run makes gets every key
             for change in group:
                 stored = find_key(facts, keys_in, change.key)
                 current = doc.get(change.key) if doc is not None else None
@@ -565,11 +578,12 @@ class SettingsStep:
                 if stored is not None and not stored.saved and place.keeps_foreign is not True:
                     work.notes.append(f"{key}: {'/'.join(change.key)} in {shown} lasts only until {key} next saves its"
                                       " settings; a later plan may list it again")
-            if not kept:  # a scoped file that isn't there and needs no key is never created
+            if not kept:  # a file that isn't there and needs no key is never created
                 continue
             present = doc is not None
-            work.files.append(FileWork(file, located.path, place.format, kept, present, old, frozenset(secret), scoped))
-            if not present and scoped is None and work.first_run is None:
+            work.files.append(FileWork(file, located.path, place.format, kept, present, old, frozenset(secret), scoped, made_in=made_in))
+            needs_run = not present and scoped is None and not (made_in is not None and reads.exists(made_in))
+            if needs_run and work.first_run is None:
                 work.first_run = "launch" if asks == "nothing" else "pending"
 
     def apply(self, run: DeviceRun, plan: StepPlan, earlier: dict[str, StepPlan]) -> list[Outcome]:
@@ -750,9 +764,16 @@ class SettingsStep:
         outcomes: list[Outcome] = []
         for index, file in enumerate(work.files):
             try:
-                if file.created:  # rewrite starts it empty, or writes it whole
+                if file.present:
+                    there = True
+                elif file.made_in is not None:  # rewrite starts it empty, in a folder of the app's own making
+                    there = dev.exists(file.made_in)
+                elif file.created:  # rewrite starts it empty, or writes it whole
+                    there = True
                     dev.shell(f"mkdir -p {shlex.quote(posixpath.dirname(file.path))}")
-                elif not file.present and not (work.first_run == "launch" and dev.exists(file.path)):
+                else:
+                    there = work.first_run == "launch" and dev.exists(file.path)
+                if not there:
                     first = _open_first(work, self.apps.stored(key), [file])
                     message = f"{key}: {file.shown} doesn't exist yet; {first}, then run again"
                     outcomes.append(Outcome(True, message, pending=True))

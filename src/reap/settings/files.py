@@ -36,7 +36,10 @@ class FileWork:
     for `plan`'s lines, and `secret` the changed keys whose values never print; `present` is whether the file is
     there. `scoped` names which of a scoped place's files it is: one that isn't there is created. `whole` is the file's
     every byte, for a file that is written whole and never key by key (a shader preset): its changes are then what
-    `plan` lists, and `was` the bytes of the file the decision to write was made on, None for one that wasn't there."""
+    `plan` lists, and `was` the bytes of the file the decision to write was made on, None for one that wasn't there.
+    `made_in` is the folder of an own file the app makes only as it saves (its place's `made`), so reap makes it: in that
+    folder alone, which the app's first run makes. One adb made would be adb's, and the app couldn't save its other files
+    there."""
 
     place: str
     path: str
@@ -48,6 +51,7 @@ class FileWork:
     scoped: Scoped | None = None
     whole: bytes | None = None
     was: bytes | None = None
+    made_in: str | None = None
 
     @property
     def shown(self) -> str:
@@ -55,9 +59,9 @@ class FileWork:
 
     @property
     def created(self) -> bool:
-        """A file that isn't there and that reap makes itself: a scoped place's, or one written whole. Any other waits
-        for the app's first run."""
-        return not self.present and (self.scoped is not None or self.whole is not None)
+        """A file that isn't there and that reap makes itself: a scoped place's, one written whole, or one the app makes
+        only as it saves. Any other waits for the app's first run."""
+        return not self.present and (self.scoped is not None or self.whole is not None or self.made_in is not None)
 
 
 @dataclass(frozen=True)

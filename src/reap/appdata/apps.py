@@ -62,8 +62,13 @@ class Apps:
     def core(self, core: str) -> StoredCore | None:
         """A core's stored facts, from cores/<core>.scan.json beside `apps_dir`; None when it has none."""
         if core not in self._cores:
-            self._cores[core] = load_core(self.apps_dir.parent / "cores", core)
+            # by the list, not by whether the file opens: where the file system ignores case, Gambatte's would
+            self._cores[core] = load_core(self.apps_dir.parent / "cores", core) if core in self.cores() else None
         return self._cores[core]
+
+    def cores(self) -> list[str]:
+        """Every core reap has stored facts of, by its name."""
+        return sorted(path.name.removesuffix(".scan.json") for path in (self.apps_dir.parent / "cores").glob("*.scan.json"))
 
     def shader_pack(self) -> ShaderFacts | None:
         """The shader facts reap ships, from the one file in shaders/ beside `apps_dir` (RetroArch's); None when there's

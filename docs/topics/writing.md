@@ -165,7 +165,8 @@ A route that waits on you makes `apply` exit 2 ([cli.md](cli.md#exit-codes)).
    A secret key's values print as `(secret)`.
 5. **Write it,** in `apply`:
    1. check that what the plan predicted still holds: the app is installed and the file is still
-      there. A file of a core, a folder or a system that isn't there is created instead, its folder made
+      there. A file of a core, a folder or a system that isn't there is created instead, as is [one the app makes only as
+      it saves](#files-that-dont-exist-yet), but in a folder the app has made. For the first three, its folder is made
       first with `mkdir -p`;
    2. close the app ([Closing an app](#closing-an-app)), then read the file again, since closing can
       rewrite it. A file to create that is there by then is read, kept and written like any other;
@@ -356,6 +357,12 @@ What `apply` does follows the mapping's `first_run.asks`:
   and leave it. After you change `device.controller_mode` the pad has another name, and needs one press again. reap
   doesn't make the file itself: the app replaces its own defaults with it, and may not be able to save over a file adb
   made ([devices.md](devices.md#results), check 13).
+
+**A file the app makes only as it saves** (its place says `made: on_save`, [scanning.md](scanning.md#places)), such as
+Dolphin's `Hotkeys.ini`, reap makes itself, holding only the keys whose wanted value differs from the app's default: with none, it
+isn't made. It is made only in a folder that is there. Where the folder isn't, `apply` opens the app once and waits for the folder, as
+it does for a file, or leaves the outcome pending: a folder adb made in the app's `Android/data` would be adb's, and the app couldn't
+save its other settings there. The file itself may be adb's, since the app's saves put a new one in its place.
 
 A file of a core, a folder or a system is another matter: an app writes one only when you ask it to
 (RetroArch an override you save from its menu, ES-DE a system's gamelist when you scrape its games or change
@@ -577,15 +584,16 @@ scan says whether it has a hotkey modifier, and its mapping whether it takes two
   express](#a-setting-an-app-cant-express)). Cemu, for example, has only
   menu and exit. An app without a modifier key gets no such note for `hotkeys.modifier`: a chord holds the
   modifier, or the note above says it can't be held.
+- **An app that wants the pad's name beside a hotkey,** as Dolphin does in `Hotkeys.ini`, gets it as it does [beside a
+  bind](#controller-binds). On a model with no controller facts none of its hotkeys is written, with one note, `<app>: no controller
+  facts for this model, so no hotkeys`.
 - An app whose mapping routes no hotkey at all, such as ES-DE, gets one note for all those you set,
   `<app>: no hotkey keys`. In the earlier project the apps with no hotkey keys were Eden,
   Vita3K, aPS3e, Xendroid, melonDS, Xemu and Pico8. melonDS's and WatermelonDS's hotkey actions live in a private
   binds file reap can't write, so the ones that match a setting are by hand: melonDS's Pause, Quick Save, Quick
   Load and Fast Forward (Toggle), and WatermelonDS's those and Exit game. Neither has a modifier; WatermelonDS's
   binds take two-button chords, so its instructions name the modifier and the button together. ARMSX2's hotkeys are private
-  preferences, by hand too, each taking one button or two. Dolphin's are in a file reap can
-  write, but by hand for now: a hotkey there also needs the pad's name in that file, and reap writes a pad's name into one
-  file. hakuX has no hotkey keys: its menu opens on Back or Guide, and
+  preferences, by hand too, each taking one button or two. hakuX has no hotkey keys: its menu opens on Back or Guide, and
   saving, loading and leaving are in that menu.
 
 ## Controller binds
@@ -622,10 +630,11 @@ How the step writes them:
 - **A model with no controller facts** gives an app whose binds reap writes none, with a note.
 - **A slot with several keys** gets its input in each of them: a GameCube trigger has one key for the light press and
   one for the full press.
-- **An app that ties its binds to one pad** names the pad in a key of its own, the mapping's `binds.device`, such as
-  Dolphin's `Device`. reap writes it with the binds: the pad's name in the arrangement the mode sets, in the form the
-  app has around it (`Android/1/Xbox Wireless Controller`). The app ignores every bind without that key, so where reap
-  can't write it, it writes no bind, with a note.
+- **An app that ties its buttons to one pad** has a key for the pad's name in each file with buttons, the mapping's `pad`, such as
+  Dolphin's `Device` in `GCPadNew.ini` and in `Hotkeys.ini`. reap writes it with the first button it binds in the file: the pad's
+  name in the arrangement the mode sets, in the form the app has around it (`Android/1/Xbox Wireless Controller`). The app ignores
+  every button in the file without it, so on a model with no controller facts, whose pad's name reap doesn't know, none is bound
+  there, with a note.
 - **An app that keeps a file for each pad,** as Flycast does, has the pad's name in the file's path instead. On a model
   with no controller facts, or a pad whose name holds a character no file name should, reap can't tell which file it is,
   and says so in a note.
@@ -753,8 +762,9 @@ also has one of scope `content_folder`, as RetroArch's overrides are.
   in it: <why>`, and its files are then managed only where a value wanted there differs from the level below.
 - **An app with no file per folder** can't take a system's settings: `<app>: has no file per folder, so
   systems.<system>.settings don't apply to it` ([A setting an app can't express](#a-setting-an-app-cant-express)).
-- **A core's options** (`cores.<core>.options`) aren't built yet, so refused
-  ([configuration.md](configuration.md#validation)).
+- **A core's options,** `cores.<core>.options` and `systems.<system>.options`, are checked and not written yet. `plan` says so in one note
+  where a config names any, and notes each of a system's that is yours and that its core hasn't got, or that is on a system
+  outside RetroArch ([settings.md](settings.md#a-cores-options)).
 
 ### RetroArch's shader presets
 
@@ -1188,7 +1198,7 @@ per-system files](#retroarchs-per-core-and-per-system-files)), and `none` there 
 - **Format handlers** read a file, change named keys, and write it back. Seven are built, for the files the shipped mappings
   write and the settings copies reap reads:
   - `retroarch_cfg`, RetroArch's cfg, its overrides included;
-  - `ini`, PPSSPP's `ppsspp.ini` and `controls.ini`, Dolphin's `Dolphin.ini`, `GFX.ini` and `GCPadNew.ini`, and Flycast's
+  - `ini`, PPSSPP's `ppsspp.ini` and `controls.ini`, Dolphin's `Dolphin.ini`, `GFX.ini`, `GCPadNew.ini` and `Hotkeys.ini`, and Flycast's
     `emu.cfg`, and the format of Eden's and Azahar's files;
   - `es_settings_xml`, ES-DE's settings file, which has no root element and one element per key named after
     its type;
@@ -1297,7 +1307,8 @@ These add to the rules in [install.md](install.md#safety-rules):
   or is removed when the copy fails, and stays for the next copy to write over when the device is lost), and the files it
   moves with `--move-files`, never over a file already there and never out of a folder something else uses ([Moving files when
   a folder changes](#moving-files-when-a-folder-changes)). It writes into an app's file rather than replacing it, so the file
-  keeps the app's owner and mode; a file of a core, a folder or a system that it creates is the shell user's ([The file
+  keeps the app's owner and mode; a file it creates, one of a core, a folder or a system or [one the app makes only as it
+  saves](#files-that-dont-exist-yet), is the shell user's ([The file
   route](#the-file-route));
 - it adds files to a `bios` place, never over one already there. It only reads your system-files folder, unless RetroArch's
   `system_directory` names that folder, where every system's files are then copied, or one in it: your own folder for a system

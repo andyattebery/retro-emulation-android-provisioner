@@ -202,6 +202,14 @@ def test_what_a_settings_copy_carries_and_when_it_is_written_are_compared():
     ]
 
 
+def test_when_the_app_makes_a_file_is_compared():
+    old = make_scan({"speed": ("int", "1")}, places={"a.cfg": FILE})
+    new = make_scan({"speed": ("int", "1")}, places={"a.cfg": replace(FILE, made="on_save")})
+    assert compare("app", "v2", "c2c2c2c2", StoredScan("app", STORED.source, old.facts), new, set()).changed == [
+        'place a.cfg: made null -> "on_save" (Paths.java:3)',
+    ]
+
+
 def test_a_changed_1x_size_is_changed():
     before = replace(OLD.facts, native=Native((480, 272), 1.765))
     after = replace(OLD, facts=replace(OLD.facts, native=Native((480, 272), 1.778)), where={**OLD.where, "native": "Screen.cpp:416"})

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from types import MappingProxyType
 from typing import Any, Iterator
 
@@ -62,10 +62,12 @@ def render(
     resolved: Resolved,
     secret: set[tuple[str, ...]] | frozenset[tuple[str, ...]] = frozenset(),
     answers: Mapping[tuple[str, ...], str] = MappingProxyType({}),
+    unused: Collection[tuple[str, ...]] = (),
 ) -> str:
     """One row per leaf, and one for each block of a model's facts: its path, its value, and the tier that set it. A path in
     `secret` (a raw key the stored scan marks secret: reap.config.settings.secret_paths) shows (secret) in place of
-    its value. `answers` is what a value reap works out comes to (reap.settings.rules.answers), shown after it."""
+    its value. `answers` is what a value reap works out comes to (reap.settings.rules.answers), shown after it. `unused` is the
+    systems' options that do nothing (reap.config.options.unused_options)."""
     rows = []
     for path, value in _leaves(resolved.values):
         if path in secret:
@@ -73,7 +75,7 @@ def render(
         elif path in MODEL_ROWS:
             text = MODEL_ROWS[path](value)
         else:
-            text = _text(value) + (" (unused)" if _unused(path, resolved) else "")
+            text = _text(value) + (" (unused)" if path in unused or _unused(path, resolved) else "")
             text += f" ({answers[path]})" if path in answers else ""
         rows.append((".".join(path), text, resolved.sources.get(path, "")))
     key_width = max((len(r[0]) for r in rows if len(r[0]) <= KEY_WIDTH_MAX), default=0)

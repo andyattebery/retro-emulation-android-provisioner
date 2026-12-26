@@ -7,8 +7,6 @@ the item, and where the detail is.
 
 ## Waits on the user
 
-- 2026-12-25 gc-ps2-rp5 → the user, in the desktop app: start the copy-library build (its five approved changes), in
-  `~/Projects/retro-emulation-library-copy`. Over Remote Control no session can start a thread in another folder. (tasks/2026-12-25-builds-to-start.md, brief 2)
 - 2026-12-24 gc-ps2-rp5 → the user's yes: deleting the 31 merged branches left after their worktrees were removed on
   2026-12-24 (every one is in `main`; the review thread's branch and worktree stay while it works).
   (tasks/2026-12-22-gc-ps2-rp5.md, "Where it stands")
@@ -259,10 +257,6 @@ From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-w
   `controls.layout: xbox` needs `InputSwapButtons` flipped there. (plans/2026-10-18-phase-3-esde-design.md)
 - 2026-10-17 impl-07 → impl-08: `render(resolved, secret=)` defaults to no mask; the one production caller passes
   it. Consider making it required when `plan` gains its own secret handling.
-- 2026-10-17 impl-07, updated 2026-12-25 core-options reader → core options piece 3: `_check_options` in `config/validate.py`
-  still refuses every `cores.<core>.options` with "core options aren't read yet (the core's stored facts hold none)", which is
-  no longer so for 21 cores. Piece 1 left the words alone, since nothing a user sees was to change in it; piece 3 replaces
-  the refusal with a check. `docs/topics/configuration.md` quotes them.
 - 2026-10-17 impl-07 → a small change on `main` now that scanner-sweep merged: the scan report's line for a
   mapping's `first_run`/`chords` `checked_on` that no longer matches the scanned version (design decision 10,
   `scan/compare.py`).
@@ -491,7 +485,7 @@ From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-w
   `device.controller_mode` and back, or one under a layout never listed, can leave the buttons wrong with no line.
   (docs/topics/writing.md, "Controller binds"; tasks/2026-12-25-private-apps-pieces-1-2.md)
 - 2026-12-25 core-options design → the core options plans (the design was approved on 2026-12-25): seven pieces in order (the
-  reader for 21 cores, built 2026-12-25; the check against the built core, built 2026-12-25; the config; writing; frame sizes that know their options; the
+  reader for 21 cores, built 2026-12-25; the check against the built core, built 2026-12-25; the config, built 2026-12-25; writing; frame sizes that know their options; the
   mapping per core; the readers for fbneo, mame2003_plus and neocd), each its own plan. The user's three decisions
   are in it. (plans/2026-12-25-core-options-design.md, "The pieces, in build order")
 - 2026-12-25 core-options design → piece 6's plan: the resolution mapping acts only where the model's screen is read,
@@ -615,7 +609,7 @@ Parked by impl-07's reviewers (2026-10-17), none load-bearing:
 
 - `_hint` is copied from `config/validate.py` into `appdata.py`; validate.py could import appdata's (layer 2 → 1).
 - Untested in-contract refusals: `load_settings`'s non-map entry, extra key, bad `values` and the OSError path;
-  `check_mapping`'s "an enum setting's file route needs values", a binds file that isn't own-keys, `binds.device`,
+  `check_mapping`'s "an enum setting's file route needs values", a binds file that isn't own-keys,
   the route "takes no / takes only" rules, "an import route needs file", mapping memoisation; hex `fullmatch`; the
   below-top-level raw-key hint.
 - `Setting.check` adds the quote-it suffix for any int or float an enum refuses, so `controls.layout: 1` is told to
@@ -632,7 +626,8 @@ Parked by impl-07's reviewers (2026-10-17), none load-bearing:
 Recovered from the earlier runs' task files on 2026-10-17 (`tasks/2026-10-17-backlog-sweep.md`):
 
 - 2026-10-12 impl-01: ten final-review minors: `match.chipset` unchecked; `--workspace` only before the command, and
-  a mistyped one passes; `doctor`'s `ok config` without resolving; `SDK 0`; `chipsets:` in a profile; shallow list
+  a mistyped one passes; `doctor`'s `ok config` without resolving, so a wrong option of a system's
+  passes it too; `SDK 0`; `chipsets:` in a profile; shallow list
   copies in merge; `_overrides(entry)`; no adb timeout; `cli.py:20`'s comment. (tasks/2026-10-12-impl-01-run.md)
 - 2026-10-12 impl-02: final-review minors still true: per-device fetches the docs call shared (`install.md:38`);
   blocked reasons with no next step; `doctor` ok at 0 API calls left, and "not reachable" for a non-JSON answer; no
@@ -915,8 +910,8 @@ From the RP5 run, 2026-12-24 (`tasks/2026-12-23-rp5-run.md`):
 - 2026-12-24 rp5-run → the apps step: every `plan` downloads DuckStation's APK again (70 MB), since its address gives no way to tell the version; on a slow
   connection that is most of a run. (src/reap/apk, the cache; tasks/2026-12-23-rp5-run.md)
 - 2026-12-24 rp5-run → the next accepts: names the RP5's apps wrote that no scan holds, none of them written by reap: ES-DE's `DisplayIndex`; Dolphin's
-  `Hotkeys.ini` and most of `WiimoteNew.ini`; Flycast's `input/maple_<descriptor>`. `Hotkeys.ini` has `Hotkeys/General/Stop` and the like, while Dolphin's
-  mapping routes no hotkey. (tasks/2026-12-23-rp5-run.md)
+  `Hotkeys.ini` outside the hotkeys Android acts on (`Hotkeys/General/Stop` and the like) and most of `WiimoteNew.ini`; Flycast's
+  `input/maple_<descriptor>`. (tasks/2026-12-23-rp5-run.md)
 - 2026-12-24 rp5-run → whoever next plays these on a handheld reap set up, since the RP5 left untested: `devices.md` open checks 18, 20, 27, 28,
   34, 37, 38, 40 and 42. (docs/topics/devices.md; tasks/2026-12-23-rp5-run.md)
 
@@ -1006,11 +1001,8 @@ From the design for the apps reap can't write, 2026-12-25 (`tasks/2026-12-25-pri
   "DuckStation 0.1-8969")
 
 From the app releases sweep, 2026-12-25 (`tasks/2026-12-25-app-releases-sweep.md`):
-- 2026-12-25 app-releases-sweep → a plan of its own: write Dolphin's hotkeys. Since 2612 they are four by-hand lines, though `Hotkeys.ini` is a file adb can
-  write. It takes a chord in `dolphin_expression` (``@(`Button L1`+`Button A`)``, `MappingCommon.cpp:107` at `66e4618`), a second device key in the
-  mapping, since `binds.device` is `GCPadNew.ini`'s alone, and a way to make the file, which Dolphin writes only when you leave a screen that maps a
-  control. Until then a raw key in it waits 30 s on a fresh install. Then a check on a device. (src/reap/settings/wanted.py, `_binds`;
-  src/reap/settings/encoders.py)
+- 2026-12-25 dolphin-hotkeys → whoever next sets up Dolphin on a handheld with `reap apply`: open check 66, Select+X opens its menu in a game and Select
+  alone doesn't. (docs/topics/devices.md; tasks/2026-12-25-dolphin-hotkeys.md)
 - 2026-12-25 app-releases-sweep → the next change to ARMSX2's scanner: a text in frame generation's own file, `I18nLsfg.kt`, could replace one in the
   maps it reads, and the scan wouldn't notice. None does at 3.0.6. (src/reap/scan/apps/armsx2settings.py, `_ENGLISH`)
 - 2026-12-25 app-releases-sweep → whoever changes the "newer than its mapping" note: a handheld still on ARMSX2 3.0.5 or Dolphin 2609b is now told so, though it
@@ -1043,3 +1035,17 @@ From core options piece 2, the check against the built core, 2026-12-25 (`tasks/
   with "not found again among the list's rows"; and after such a brace a note can name a row that was read. (src/reap/scan/coreoptions.py, `_keys`)
 - 2026-12-25 core-options built check → whoever next changes the `Spec`s of the cores: nothing holds `names_commit` to the source. A core that stopped naming its commit would be told it
   names another; only a finding's wording goes by it. (src/reap/scan/corespecs.py)
+
+From core options piece 3, options in the config, 2026-12-25 (`tasks/2026-12-25-core-options-config.md`):
+- 2026-12-25 core-options config → core options piece 4: which value is in effect for a system: its own over its core's, and any of yours over a built-in one (the design,
+  section 4). Nothing works it out or says it yet, so `config show` doesn't mark a built-in system's option that yours for the core beats. No built-in option exists.
+  (src/reap/config/options.py)
+- 2026-12-25 core-options config → core options piece 4: what goes when options are written: the note `reap doesn't write core options yet` (`_option_notes` in
+  src/reap/settings/step.py) and the sentences that say so in settings.md ("A core's options"), writing.md, retroarch.md and spec.md (Status and feature 12).
+- 2026-12-25 core-options config → whichever of core options pieces 3 and 7 is merged second: piece 7's stored facts gain `made_keys` and an open option with no default. `_no_such_option` in
+  src/reap/config/validate.py asks `made_key` first; `listing` in src/reap/config/options.py shows an option with no default; settings.md and spec.md stop
+  naming the three cores as unread; `no_options`' words and tests/test_config_options.py, which uses fbneo, follow. Agreed with piece 7's session.
+- 2026-12-25 core-options config → whoever meets it: an unquoted date given to an option is refused without the hint to quote it. No core has a choice that is one.
+  (src/reap/config/validate.py, `_check_options`)
+- 2026-12-25 core-options config → anyone, if people ask for it: `reap config options sega_game_gear` lists the cores and doesn't say which one the system runs on; the command reads no
+  config, so it can't know yours. (src/reap/commands/config.py)

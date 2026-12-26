@@ -22,7 +22,7 @@ from reap.appdata.settings import Setting
 from reap.errors import ConfigError
 
 ROUTES = ("file", "import", "automation", "by_hand")
-ENCODERS = ("text", "keycode", "device_name", "ppsspp_binding", "dolphin_expression", "flycast_binding")
+ENCODERS = ("text", "keycode", "ppsspp_binding", "dolphin_expression", "flycast_binding")
 FIRST_RUN = ("nothing", "tap", "pick")
 BIND_ROUTES = ("file", "by_hand")  # where a binds block goes: a file reap writes, or the app's own screens
 # The binds files in an app's own storage, whose values no screen of the app shows as they are (`97`, `15-,0-`).
@@ -139,19 +139,20 @@ class Chords:
 
 
 @dataclass(frozen=True)
-class DeviceKey:
-    """The key an app ties its binds to the pad's name with, and its encoder, `device_name`. `written_as` is the app's
-    own form around the name, a template over `{name}`, such as Dolphin's `Android/1/{name}`; None writes the name."""
+class PadName:
+    """Where the app wants its pad's name: `keys` maps each file whose buttons it takes only with the name in it to the
+    key that holds it. `written_as` is the app's own form around the name, a template over `{name}`, such as Dolphin's
+    `Android/1/{name}`."""
 
-    key: tuple[str, ...]
-    encoder: str
-    written_as: str | None = None
+    keys: dict[str, tuple[str, ...]]
+    written_as: str = "{name}"
 
     def __post_init__(self) -> None:
-        object.__setattr__(self, "key", _path(self.key))
-        _check("encoder", self.encoder, ("device_name",))
+        if not isinstance(self.keys, dict) or not self.keys or not all(isinstance(file, str) and file for file in self.keys):
+            raise ValueError(f"keys maps each file to the key that holds the pad's name, not {self.keys!r}")
+        object.__setattr__(self, "keys", {file: _named(file, lambda key=key: _path(key)) for file, key in self.keys.items()})
         form = self.written_as
-        if form is not None and (not isinstance(form, str) or re.findall(r"\{[^{}]*\}", form) != ["{name}"]):
+        if not isinstance(form, str) or re.findall(r"\{[^{}]*\}", form) != ["{name}"]:
             raise ValueError(f"written_as is text holding {{name}} once and no other placeholder, not {form!r}")
 
 
@@ -171,14 +172,12 @@ def _key_paths(given: Any) -> tuple[tuple[str, ...], ...]:
 @dataclass(frozen=True)
 class Binds:
     """The app's controller binds: one file, one encoder, the key paths of each slot (a slot is given one key path or a
-    list of them, and holds a tuple of them). `route` is `file`, for a file reap writes, with the device key where the app
-    ties its binds to the pad's name; or `by_hand`, for a file in the app's own storage, with `where` in the app they are
+    list of them, and holds a tuple of them). `route` is `file`, for a file reap writes; or `by_hand`, for a file in the app's own storage, with `where` in the app they are
     set: reap then lists the layout for you, unless the app starts with it."""
 
     file: str
     encoder: str
     slots: dict[str, tuple[tuple[str, ...], ...]]
-    device: DeviceKey | None = None
     route: str = "file"
     where: str | None = None
 
@@ -203,8 +202,6 @@ class Binds:
             raise ValueError(f"where is non-empty text, not {self.where!r}")
         if self.route == "by_hand" and self.where is None:
             raise ValueError("by-hand binds need where: where in the app they are set")
-        if self.route == "by_hand" and self.device is not None:
-            raise ValueError("by-hand binds take no device key")
         if self.route == "file" and self.where is not None:
             raise ValueError("only by-hand binds take where")
 
@@ -421,8 +418,8 @@ class SystemFiles:
 @dataclass(frozen=True)
 class Mapping:
     """An app's mapping: each setting's route, and what a maintainer decided about the app. No first_run means a
-    first run that needs you; no chords, that the app takes none; no binds, that reap writes the app none. `unbound`
-    is what the app writes for a button bound to nothing, which a file route writes for a button setting's `none`.
+    first run that needs you; no chords, that the app takes none; no binds, that reap writes the app none; no pad,
+    that it takes buttons without the pad's name. `unbound` is what the app writes for a button bound to nothing, which a file route writes for a button setting's `none`.
     `by_hand` says every setting is set in the app, in place of routes. `emulator`, for a frontend, is where it keeps
     each system's emulator. `system_files` says whose files each of its system-files places takes. `shader` says how the
     app takes a look from its own shader pack."""
@@ -434,6 +431,7 @@ class Mapping:
     chords: Chords | None = None
     unbound: str | None = None
     binds: Binds | None = None
+    pad: PadName | None = None
     refusals: tuple[Refusal, ...] = ()
     by_hand: ByHand | None = None
     emulator: Emulator | None = None
@@ -454,12 +452,12 @@ class Mapping:
 
     def uses(self) -> set[tuple[str, tuple[str, ...]]]:
         """(file, key) for every key the mapping writes, reads or sends you to: each file route's, each by-hand route's that
-        names one, each of a bind slot's, the device key, the emulator's, and the shader block's three."""
+        names one, each of a bind slot's, the pad's name's, the emulator's, and the shader block's three."""
         used = {(route.file, route.key) for route in self.settings.values() if route.route == "file"} | self.shows()
         if self.binds is not None:
             used |= {(self.binds.file, key) for keys in self.binds.slots.values() for key in keys}
-            if self.binds.device is not None:
-                used.add((self.binds.file, self.binds.device.key))
+        if self.pad is not None:
+            used |= set(self.pad.keys.items())
         if self.emulator is not None:
             used.add((self.emulator.file, self.emulator.key))
         if self.shader is not None:
@@ -483,7 +481,7 @@ def _read_mapping(path: Path) -> tuple[str, dict[str, Any]]:
 
 
 _MAPPING_BLOCKS = (
-    "reviewed", "first_run", "chords", "unbound", "binds", "data_folder", "by_hand", "emulator", "system_files", "shader",
+    "reviewed", "first_run", "chords", "unbound", "binds", "pad", "data_folder", "by_hand", "emulator", "system_files", "shader",
     "settings",
 )
 
@@ -492,17 +490,6 @@ def _map(data: Any) -> dict[str, Any]:
     if not isinstance(data, dict):
         raise ValueError(f"expected a map, not {data!r}")
     return data
-
-
-def _binds_from(data: Any) -> Binds:
-    data = dict(_map(data))
-    device = data.pop("device", None)
-    if device is not None:
-        try:
-            device = DeviceKey(**_map(device))
-        except (ValueError, TypeError) as exc:
-            raise ValueError(f"device: {exc}") from None
-    return Binds(**data, device=device)
 
 
 def _key_ref(name: str, data: Any) -> KeyRef:
@@ -616,7 +603,8 @@ def load_mapping(apps_dir: Path, app: str) -> Mapping | None:
         first_run=block("first_run", lambda d: FirstRun(**_map(d))),
         chords=block("chords", lambda d: Chords(**_map(d))),
         unbound=block("unbound", _unbound),
-        binds=block("binds", _binds_from),
+        binds=block("binds", lambda d: Binds(**_map(d))),
+        pad=block("pad", lambda d: PadName(**_map(d))),
         refusals=block("data_folder", _refusals_from) or (),
         by_hand=block("by_hand", lambda d: ByHand(**_map(d))),
         emulator=block("emulator", lambda d: Emulator(**_map(d))),
@@ -787,9 +775,9 @@ def check_mapping(mapping: Mapping, stored: StoredScan | None, settings: dict[st
     """Check what the mapping names against the app's stored scan and the settings list: every setting, file and
     key it names exists, and its values fit the setting. Every problem is listed in one ConfigError."""
     problems: list[str] = []
-    names_more = bool(mapping.settings or mapping.binds is not None or mapping.unbound is not None)
+    names_more = bool(mapping.settings or mapping.binds is not None or mapping.pad is not None or mapping.unbound is not None)
     if mapping.by_hand is not None and names_more:
-        problems.append("by_hand: every setting is set in the app, so the mapping takes no settings, binds or unbound")
+        problems.append("by_hand: every setting is set in the app, so the mapping takes no settings, binds, pad or unbound")
     if mapping.by_hand is not None and mapping.emulator is not None:
         problems.append("emulator: a by_hand mapping takes no emulator block")
     if mapping.by_hand is not None:
@@ -838,13 +826,23 @@ def check_mapping(mapping: Mapping, stored: StoredScan | None, settings: dict[st
                 elif binds.route == "file" and private:
                     problems.append(f"binds: {binds.file} is in the app's own storage, where reap can't write, so they need route: by_hand")
                 keys = [(f"binds.{slot}", key) for slot, paths in binds.slots.items() for key in paths]
-                if binds.device is not None:
-                    keys.append(("binds.device", binds.device.key))
                 for here, key in keys:
                     if problem := key_problem(binds.file, key):
                         problems.append(f"{here}: {problem}")
                     elif binds.route == "by_hand" and find_key(facts, binds.file, key).label is None:
                         problems.append(f"{here}: {'/'.join(key)} has no label in the stored scan to send you to")
+        if mapping.pad is not None:  # a file with a button route is checked as that route's, a file adb can't write too
+            buttons = {route.file for name, route in mapping.settings.items()
+                       if route.route == "file" and name in settings and settings[name].type == "button"}
+            if mapping.binds is not None and mapping.binds.route == "file":
+                buttons.add(mapping.binds.file)
+            for file, key in mapping.pad.keys.items():
+                if file not in own:
+                    problems.append(f"pad.{file}: not a file place with its own keys")
+                elif problem := scoped_problem(file) or key_problem(file, key):
+                    problems.append(f"pad.{file}: {problem}")
+                elif file not in buttons:
+                    problems.append(f"pad.{file}: reap writes no button in it, so it needs no pad's name")
         if mapping.refusals and not data_folder_moves(facts):
             problems.append("data_folder: this app's data folder can't move")
         for name, files in mapping.system_files.items():

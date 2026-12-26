@@ -7,7 +7,7 @@ This doc covers the settings you declare:
 - an app's own data folder;
 - overrides for one app, one core or one system;
 - shaders: the table of looks;
-- an app's own keys;
+- an app's own keys, and a RetroArch core's own options;
 - how a setting is defined, and how a new one is added.
 
 How reap finds out what each app has, and how each setting reaches it, is in
@@ -38,10 +38,11 @@ apps:
 cores:
   <core>:
     settings: {controls: {layout: nintendo}}      # settings, for this core only
-    options: {<option>: <value>}                  # the core's options
+    options: {<option>: <value>}                  # the core's own options
 systems:
   <system>:
     settings: {controls: {layout: nintendo}}      # settings, for this system only
+    options: {<option>: <value>}                  # its core's options, for this system only
 shaders:                      # the looks display.shader names
   <name>: {presets: [<pack preset>], parameters: {<id>: <number>}}
 ```
@@ -369,7 +370,7 @@ systems:
 
 ## An app's own keys
 
-Anything the settings don't cover, you write in the app's or core's own terms:
+Anything the settings don't cover, you write in the app's own terms. A RetroArch core's are its [options](#a-cores-options).
 
 ```yaml
 apps:
@@ -381,13 +382,10 @@ apps:
   names for YAML, TOML and XML and for a preference that holds JSON (ARMSX2's `config.global`), and just the name for
   RetroArch's `retroarch.cfg`. The names are the ones
   in the app's stored scan ([scanning.md](scanning.md#the-two-files-for-each-app)).
-- **`cores.<core>.options`:** core option names and values, as the core defines them; not built yet, so
-  refused ([configuration.md](configuration.md#validation)).
 
 Rules:
 
-- **Checked against the stored scan:** reap validates a raw key against every key that app has, and a
-  core's options against every option that core has, once core options are built. An unknown key is an
+- **Checked against the stored scan:** reap validates a raw key against every key that app has. An unknown key is an
   error, with the closest known key suggested, as for every other key
   ([configuration.md](configuration.md#validation)). A value is checked against the key's type, and against
   its values when it's an enum.
@@ -414,6 +412,50 @@ Rules:
   folder the app has now until then, so run reap again after it for what goes in the new one. The same goes for
   `auto_overrides_enable`: a run that turns it on writes the files for cores and systems on the next.
 - **Taking a raw key out of the config** leaves the app as it is, unless a setting goes to that key.
+
+## A core's options
+
+A RetroArch core has options of its own, such as the Game Boy core's palettes. You name them for the core, or for one system on it:
+
+```yaml
+cores:
+  gambatte:
+    options: {gambatte_gb_colorization: internal, gambatte_gb_internal_palette: GB - Pocket}
+systems:
+  sega_game_gear:
+    options: {genesis_plus_gx_lcd_filter: enabled}     # the Game Gear only, not the Genesis on the same core
+```
+
+**reap writes none of them to a device yet.** It checks them and shows them, and `plan` says so on every run of a config that names
+any.
+
+- **An option goes by the core's own name for it, and a value by the core's own word.** `reap config options <core>` lists each
+  option: its name, what RetroArch's menu calls it, its choices, each with the menu's word where that is another, and its default.
+  It needs no device and doesn't read your config. A choice is shown as you'd type it, so one that needs quotes has them, and so has one with a bracket of its own:
+  `'mame (ym2612)'` is all one choice, and in `cc (Cosine)` the bracket is the menu's word for `cc`.
+- **Checked against the options reap has stored for the core** ([scanning.md](scanning.md#a-cores-options)), in every tier: an unknown option
+  gets the core that has it, else the closest name where one is close, and the command that lists the core's. A value that isn't one of the
+  option's choices gets the list, or its length where it is very long, and, where reap can tell, the choice you meant.
+- **What a value means:**
+
+  | you write | it means |
+  |---|---|
+  | text | the choice spelled exactly so |
+  | a number: `60`, `1.0` | the one choice that reads as that number |
+  | `false`, or YAML's other words for it (`off`, `No`) | the option's one choice that is a word for no: `disabled`, `off`, `false` or `no`, in any case |
+  | `true`, or `on`, `Yes` | its one choice that is a word for yes: `enabled`, `on`, `true` or `yes`, in any case |
+
+  An option with no such choice, or two, doesn't take that value. YAML reads an unquoted `4:3` as 243 and `0xd420` as 54304, so a number that is
+  no choice is refused with the choice it stands for, `'4:3'`, or the one with a unit, `150%`, else with a hint to quote such a text. The merged config holds the core's word, so `reap config show` says `disabled`
+  where you wrote `off`, but for a value that does nothing (below).
+- **An option whose choices the core makes when it runs** (`open` in its stored facts) takes any text, which reap can't check, but for a line
+  break or a double quote, which RetroArch's options file can't hold.
+- **A system's options are for the core that system runs on,** whichever tier picked it, so they are checked once the tiers have merged. One that belongs to another
+  of reap's cores does nothing, and neither does any where the system isn't on RetroArch: `reap config show` marks it `(unused)`, and `plan` notes it, with why, where the value is yours. Its value isn't checked. Only a
+  name no core has is refused.
+- **Nothing is ever unset.** To go back to the core's default, write the default.
+- **A core reap knows no options of is refused, with why:** FinalBurn Neo, MAME 2003-Plus and NeoCD, which build their list as they run, and a
+  core you added yourself.
 
 ## How a setting is defined
 

@@ -185,6 +185,11 @@ write, `keeps_foreign`: `true` where a save loads the file and changes only the 
 does, `false` where the app rewrites the file from its own state, as ES-DE does (not yet read by its
 scanner); left out where the scanner doesn't read the writer.
 
+One of the app's own config files may say when the app makes it, `made: on_save`, as Dolphin's `Hotkeys.ini` does. It says three
+things the scanner checks: the app does without the file, makes it as it saves its settings and not on a first run, and saves by
+putting a new file in its place. reap makes such a file itself ([writing.md](writing.md#files-that-dont-exist-yet)): the last of the
+three is why the app can still save over it. Left out, the app's first run makes the file, or the scanner doesn't know.
+
 **Four facts describe where a place is, how it moves, and what the app looks for in it:**
 
 1. **`at`:** where the place is unless something moves it. It's a list of alternatives, in order,
@@ -417,8 +422,9 @@ settings:
 | `first_run` | `asks`: what the app's first run asks for, `nothing`, `tap` (anything you do in it but a pick; for Flycast, a press of any button on the pad) or `pick` (a folder); `checked_on`: the version name that was checked. Absent: reap treats the first run as one that needs you | the vocabulary; text |
 | `chords` | `takes`: whether the app binds two buttons to one action; `checked_on`. Absent: the app takes no chords | true or false; text |
 | `unbound` | what the app writes for a button bound to nothing, such as RetroArch's `nul`: a file route writes it for a button setting's `none` ([writing.md](writing.md#hotkeys)). The app's word, so it's in its mapping, not in an encoder | text; present exactly when a file route serves a button setting, and no such route's `values` names `none` |
-| `binds` | the app's controller binds ([writing.md](writing.md#controller-binds)): `route`, `file` for a file reap writes (the default) or `by_hand` for one in the app's own storage; `where`, with `by_hand`: where in the app the binds are set; `file`, `encoder`, `slots` (each slot's key path, or a list of key paths, each written as a list, that all take its input, such as a GameCube trigger's two; written for `controls.layout: xbox`; `nintendo` swaps the four face slots), and `device` (`key`, `encoder`, and optionally `written_as`) for an app that ties its binds to the pad's name, such as Dolphin. `written_as` is the app's own form around the name, a template over `{name}`: Dolphin's is `Android/1/{name}`. Absent: the app gets no binds | `route` is `by_hand` exactly when the file is in the app's own storage wherever the app keeps it (every `at` alternative `private`); `where` is there exactly when `route` is `by_hand`, which takes no `device`, nor a by-hand line for `controls.layout` in `settings`, and every slot's key then has a `label`; `file` is a file place with its own keys and no `scope`; every slot is in the list below, there is at least one, and none names a key twice; every key path, the device key's too, is one of that file's keys; `encoder` is in the list below, and `device`'s is `device_name`; `written_as` holds `{name}` once and no other placeholder |
-| `by_hand` | `where`: every setting of the app is set by hand in the app, there; `checked_on`, where a version was checked. An app with no public source says this instead of routes ([Apps with no public source](#apps-with-no-public-source)); `plan` lists each setting's value once, with where ([writing.md](writing.md#routes)) | text; the mapping then takes no `settings`, `binds`, `unbound` or `emulator`; with `system_files`, all a mapping with no stored scan may hold |
+| `binds` | the app's controller binds ([writing.md](writing.md#controller-binds)): `route`, `file` for a file reap writes (the default) or `by_hand` for one in the app's own storage; `where`, with `by_hand`: where in the app the binds are set; `file`, `encoder`, `slots` (each slot's key path, or a list of key paths, each written as a list, that all take its input, such as a GameCube trigger's two; written for `controls.layout: xbox`; `nintendo` swaps the four face slots). Absent: the app gets no binds | `route` is `by_hand` exactly when the file is in the app's own storage wherever the app keeps it (every `at` alternative `private`); `where` is there exactly when `route` is `by_hand`, which takes no by-hand line for `controls.layout` in `settings`, and every slot's key then has a `label`; `file` is a file place with its own keys and no `scope`; every slot is in the list below, there is at least one, and none names a key twice; every key path is one of that file's keys; `encoder` is in the list below |
+| `pad` | where the app wants its pad's name, for one that takes a button only with the name in the same file, such as Dolphin ([writing.md](writing.md#controller-binds)): `keys`, a map from each such file to the key that holds the name; optionally `written_as`, the app's own form around it, a template over `{name}`: Dolphin's is `Android/1/{name}`. Absent: the app takes buttons without the name | each file is a file place with its own keys and no `scope`, and one reap writes buttons in: the `binds` file, or a file route's of a button setting; each key is one of that file's; `written_as` holds `{name}` once and no other placeholder |
+| `by_hand` | `where`: every setting of the app is set by hand in the app, there; `checked_on`, where a version was checked. An app with no public source says this instead of routes ([Apps with no public source](#apps-with-no-public-source)); `plan` lists each setting's value once, with where ([writing.md](writing.md#routes)) | text; the mapping then takes no `settings`, `binds`, `pad`, `unbound` or `emulator`; with `system_files`, all a mapping with no stored scan may hold |
 | `data_folder.refuse` | a list of `{named, why}`: a last path segment the app treats specially, so a `data_folder` ending in it is refused with `why` ([settings.md](settings.md#an-apps-data-folder)) | the app's data place can move by something other than a launcher |
 | `emulator` | for a frontend, where it keeps each system's emulator ([writing.md](writing.md#a-frontends-emulator-for-each-system)): `file`, `key`, and `prefer`, a map from an app to the label to write where more than one of a system's commands launches that app (aPS3e's three for `ps3`). ES-DE's is `emulator: {file: gamelist.xml, key: [alternativeEmulator, label]}`. Absent: reap writes no emulator | the stored scan lists `systems`; `file` is a file place with its own keys and `scope: system`; `key` is one of its keys, with `values_from: systems`; each `prefer` label is a command of some system in the stored scan (whether that command launches the app is the settings step's to check, and a `prefer` naming none of the commands that do is passed over) |
 | `shader` | how the app takes a look from its own shader pack ([writing.md](writing.md#retroarchs-shader-presets)): `setting`, the setting that names the look; `switch`, the key that turns the app's shaders on; `shaders`, the folder place the pack is in; `unpacked`, the key that holds the build whose bundle the app last unpacked, and `unpacked_to`, the key that holds where. The preset files aren't named: they are the stored scan's `shader_preset` places, taken by their scope. Absent: the app takes no look | `setting` is a setting of type `shader`, with no route in `settings`; each key is one of an unscoped file place with its own keys: `switch` a `bool` with a stored default, which says how the app spells true and false, `unpacked` an `int`, `unpacked_to` a `path`; `shaders` is a folder place at the `private` base; the stored scan has a `shader_preset` place with `keys_from: shaders` for the app itself, one of scope `core` and one of scope `content_folder`. A `by_hand` mapping takes none |
@@ -496,7 +502,7 @@ arrangement `device.controller_mode` sets ([The facts](#the-facts)), so a model 
 
 The keys a mapping uses, which the scan's Broken check covers ([The app scan](#the-app-scan)), are every key a by-hand route
 names, every
-file route's key, every key of every bind slot, the device key, and the `emulator` block's key. The keys of a by-hand `binds`
+file route's key, every key of every bind slot, each key of the `pad` block, and the `emulator` block's key. The keys of a by-hand `binds`
 block are, with a by-hand route's, among those it sends you to.
 
 The vocabularies are closed in `reap.appdata`, as the stored scan's are:
@@ -509,22 +515,24 @@ The vocabularies are closed in `reap.appdata`, as the stored scan's are:
 - **Encoders:** `text` (the value, or its `values` entry, as the app writes it in that key: true and false in the key's own
   words, an enum's value in its `written_as` form), `keycode` (the position's keycode on this
   model, as a number; a position that sends only an axis there gets a note naming
-  `reap-scan models probe --slots`), `device_name` (the pad's name on this model), `ppsspp_binding`
+  `reap-scan models probe --slots`), `ppsspp_binding`
   (PPSSPP's `binding` form: `10-<keycode>` for the first pad, or `10-<4000 + axis*2, +1 if negative>` for an
   axis direction; a hotkey with a modifier is the two joined by `:`), `dolphin_expression` (Dolphin's bind
   expression, the control's name between backticks: `` `Button A` `` for a keycode, by Dolphin's own name for it, or
-  `` `Axis 17+` `` for an axis direction; a keycode reap has no name for gets a note) and `flycast_binding`
+  `` `Axis 17+` `` for an axis direction; a hotkey with a modifier is `` @(`Select`+`Button X`) ``, the held one first; a
+  keycode reap has no name for gets a note) and `flycast_binding`
   (Flycast's inputs: a keycode, `99`, or an axis direction, `18+`; a hotkey with a modifier is the two joined by `,`.
   Flycast turns the hat axes, 15 and 16, into the d-pad's keycodes, so for a d-pad on those it's the keycode).
   - **A slot that sends both a key and an axis,** as the Nova's and the Pocket DMG's triggers do: `dolphin_expression`
-    writes the axis, since a key can't say how far a trigger is pressed, and so does `flycast_binding` for a
+    writes the axis, since a key can't say how far a trigger is pressed. It does in a chord too: Dolphin keeps from the game only
+    the input the chord names, and the game's bind on a trigger is its axis. `flycast_binding` writes the axis as well for a
     button alone. In a chord, Flycast wants the two inputs one right after the other, and the Nova's triggers send
     the key before the axis ([devices.md](devices.md#controllers)); reap takes the Pocket DMG's to do the same. So `flycast_binding` writes the axis of a trigger held as the
     modifier and the key of one pressed after it. `keycode` and `ppsspp_binding` write the key.
   - **A button set to `none`:** `keycode`, `ppsspp_binding`, `dolphin_expression` and `flycast_binding` write the
     line's `values` entry for `none` where it has one, else the mapping's `unbound`.
-  - **A two-button chord:** an encoder that writes one button (`text`, `keycode`, `device_name`,
-    `dolphin_expression`) refuses it with a note rather than writing the button alone.
+  - **A two-button chord:** an encoder that writes one button (`text`, `keycode`)
+    refuses it with a note rather than writing the button alone.
 
   Each name has one handler in `reap.settings.encoders`, which a test checks. The list grows by one name per form, as
   an app's mapping needs a form of its own.
@@ -662,7 +670,7 @@ new pair needs a new `Frame`.
 
 A core declares its own options in its source, most as one C list, and hands the list to RetroArch when it loads. RetroArch's
 menu shows them, and RetroArch keeps their values in its options files ([Places](#places)). reap stores the ones the
-core's Android arm64 build has:
+core's Android arm64 build has, and checks a config's against them ([settings.md](settings.md#a-cores-options)):
 
 | field | holds |
 |---|---|
@@ -842,7 +850,7 @@ For each app:
      - a key or a place is New or Gone;
      - a key's type, default, values, `values_from`, `written_as`, label, `menu_path`, `secret`, `saved`,
        `per_game` or `list` Changed;
-     - a place's kind, format, purpose, `keeps_foreign`, `at`, `moved_by`, marker, `holds`, scope,
+     - a place's kind, format, purpose, `keeps_foreign`, `made`, `at`, `moved_by`, marker, `holds`, scope,
        `keys_from`, `takes`, layering, `carries` or `written` Changed;
      - a system is New or Gone, or its folder or commands Changed;
      - the build, version, input or native size Changed.
@@ -1279,7 +1287,7 @@ mapping wins, and the row is corrected from it. "Private" means adb can't write 
 |---|---|---|---|
 | RetroArch | `retroarch.cfg`; `Android/data` or `/sdcard/RetroArch`, decided at run time | file | has a hotkey modifier |
 | ES-DE | `es_settings.xml` in `<data>/settings`; the data folder (`ES-DE`) and the ROM folder (`ROMs`) are each picked in Android's folder picker at first run, kept in Android's grant table | file | all-files access; no ROM folder key on Android; no hotkeys. Scanned 2026-10-14 |
-| Dolphin | nine INI files in `Config/`, in `Android/data`, or `/sdcard/dolphin-emu` under legacy storage; by its source, the first launch makes all nine. A tenth, `Hotkeys.ini`, is written when you leave a screen of its settings that maps a control | file | reaches only its own folder and the folders you pick; its ROM folders are a list of picks in `Dolphin.ini`; maps no pad by itself, only its rumble; its hotkeys are in `Hotkeys.ini`, each a button or a two-button chord, with the pad's name in a key of their own: it has a menu, save, load and fast-forward, and no exit or frame rate; GameCube saves in `GC/<region>/Card A`, Wii saves in `Wii/`; needs no BIOS. Scanned 2026-12-25 |
+| Dolphin | nine INI files in `Config/`, in `Android/data`, or `/sdcard/dolphin-emu` under legacy storage; by its source, the first launch makes all nine. A tenth, `Hotkeys.ini`, is made when you change a setting or leave the settings, and replaced whole at each save (`made: on_save`) | file | reaches only its own folder and the folders you pick; its ROM folders are a list of picks in `Dolphin.ini`; maps no pad by itself, only its rumble; its hotkeys are in `Hotkeys.ini`, each a button or a two-button chord, with the pad's name in a key of their own: it has a menu, save, load and fast-forward, and no exit or frame rate; GameCube saves in `GC/<region>/Card A`, Wii saves in `Wii/`; needs no BIOS. Scanned 2026-12-25 |
 | PPSSPP | `ppsspp.ini`, `controls.ini` in `<memstick>/PSP/SYSTEM`; the memstick is the root of shared storage with path access, else picked in Android's folder picker (kept in the grant table) or the app's own `Android/data` folder ("Skip for now") | file, once the memstick is set | no default memstick from Android 11 (SDK 30) on a fresh install; no hotkey modifier; no BIOS; its ROM folder is picked with the Games tab's Browse button, in the same picker, and kept in the grant table. Scanned 2026-12-22 |
 | Eden | `config.ini` in `Android/data` | file | no hotkey keys |
 | Flycast | `emu.cfg` in `Android/data`; a file for each pad, `mappings/Android_<pad name>.cfg`, with its hotkeys and binds | file | fixed home folder; scoped storage, so the game and BIOS folders are picked in Android's folder picker; `naomi.zip` needed for NAOMI, no BIOS for most Dreamcast games; two-button chords, no modifier; the pad's file appears at the pad's first press in Flycast; its per-game, `_arcade` and descriptor variants win over it, and reap doesn't look at them. Its APK's version name is a `git describe` that starts with the tag: `v2.7-1-g44e4c7b50`, one empty commit after `v2.7`. Scanned 2026-12-22 |
@@ -1382,6 +1390,8 @@ not duplicated. `reap-scan models` isn't part of the run: it needs a device.
 | Scanner problem saying a key is named like a secret, or left out of the app's bug reports (PPSSPP, Flycast, ARMSX2) | reads what the key holds, and lists it in the scanner's `SECRETS`, or as none: in ARMSX2's `NOT_SECRET`, or, for the other two, by narrowing the names they look for. ARMSX2's `SECRETS` takes only a name `config.global` holds, and the scan stops on any other: a name the bug reports leave out that is saved elsewhere goes in `NOT_SECRET`, with a comment saying where it is kept |
 | Scanner problem saying a pad or a hotkey has a default bind (Dolphin) | reads where it is kept, and changes the mapping with the scanner |
 | Scanner problem saying the hotkeys listed and those acted on aren't the same, or that it can't read one (Dolphin) | reads `HotkeyScheduler.cpp` and `HotkeyManager.cpp`, and teaches the scanner the shape |
+| Scanner problem about starting without the hotkeys' file, saving it, or a save that replaces it (Dolphin) | reads `InputConfig.cpp`, `IniFile.cpp` and `Settings.kt`: where Dolphin's first run now makes the file, or a save writes into the old one, `Hotkeys.ini` loses `made: on_save` |
+| Scanner problem about a chord (Dolphin) | reads `MappingCommon.cpp` and `ExpressionParser.cpp`, and changes the encoder `dolphin_expression` with the scanner |
 | Scanner problem saying a `#if` names a macro the scanner doesn't know, or one `Android.mk` passes only under a condition it can't follow (RetroArch) | reads what defines the macro: it joins the scanner's toolchain names or its other targets', or the `Android.mk` reader learns the condition |
 | Scanner problem saying a `#if` asks for a name its own file sets, or that one is in a block comment or after one (RetroArch, PPSSPP, Dolphin, ES-DE, Flycast) | reads the file at that line, and teaches the shared `#if` reader (`reap.scan.apps.cpp`) what it does |
 | Scanner problem saying `Android.mk` has a line it can't follow (another makefile, a make function, a second module), takes a name away or sets a variable again after names were passed in it, or that `Application.mk` or `build.gradle`'s `ndkBuild` block gives the build a variable or a flag (RetroArch) | reads the build files at the release, and teaches the reader what the line does to the names the build passes |
