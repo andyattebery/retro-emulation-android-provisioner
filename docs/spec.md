@@ -25,6 +25,7 @@ partly built, and so is copying your library (feature 15). Updated 2026-12-26.
   - RetroArch's per-core and per-system files, and ES-DE's emulator for each enabled system;
   - a core's own options, for the core or for one system on it, in RetroArch's options files; one you changed on the device since
     is left;
+  - the resolution of the Nintendo 64, Jaguar and Saturn cores, which reaches each as one of its own options;
   - a shader for a system, a core or all of RetroArch, from RetroArch's own shader pack: a look is one pack preset or
     several;
   - system files: copied for RetroArch, Dolphin and Flycast, a pick for WatermelonDS, melonDS and ARMSX2, and named for
@@ -41,8 +42,7 @@ partly built, and so is copying your library (feature 15). Updated 2026-12-26.
   - the device probe for apps with no public source;
   - the other apps' scanners and mappings: Azahar, Cemu, Eden, Vita3K, aPS3e, Xendroid and Pico8, each a system's default
     emulator, and Xemu, ARMSX1 and ARMSX3. reap installs these and sets nothing in them;
-  - the nightly run in [Maintenance](#maintenance);
-  - a setting that reaches a core's option, such as its resolution, in [Planned](#planned-later-revisions).
+  - the nightly run in [Maintenance](#maintenance).
 
 What still has to be seen on a device is in [devices.md](topics/devices.md#open-checks).
 
@@ -256,6 +256,8 @@ checked, and on which device.
     core hasn't got is refused before anything reaches a device: a core's when the config loads, a system's once the tiers have
     merged. One a system can't use, because it runs on another core or in another
     app, is only unused, and `reap config show` marks it.
+  - One of reap's settings can reach a core as one of those options: `display.resolution_scale` does for three cores. An option you name
+    beats a setting of yours at its own level, and a more specific level beats a less specific one.
   - `device.controller_mode` picks the handheld's controller arrangement, `xbox` unless you say
     otherwise.
   - Folders are relative to `device.storage`, which is `/storage/emulated/0` unless you say otherwise.
@@ -269,10 +271,10 @@ checked, and on which device.
   - When a folder changes, `plan` warns about files left in the old folder, and
     `reap apply --move-files` moves them, but nothing out of a ROM folder it knows, nor, with `folders.roms: none`, out of
     one that may hold your games.
-  - Whole-number scaling and an app's resolution can be worked out: reap goes by the model's screen, and by the size each
-    core and app draws at. A core's size holds for the options it was read at. Where one of those has another value on a
-    system, from your config or from RetroArch's menu, reap doesn't know the size: whole-number scaling is off there, and
-    `plan` names the option.
+  - Whole-number scaling, and an app's or a core's resolution, can be worked out: reap goes by the model's screen, and by the size each
+    core and app draws at. A core's size holds for the options it was read at, and grows with its resolution. Where any other of those
+    options has another value on a system, from your config or from RetroArch's menu, reap doesn't know the size: whole-number
+    scaling is off there, and `plan` names the option.
   - A shader is a **look**: a name in `shaders:`, a table that merges through the waterfall like everything else, so a
     model's profile or yours changes one number of a look. `display.shader` takes a name, or `none`. reap manages a
     system's shader only where a look is set for it: thirteen systems have one built in, which loads once RetroArch
@@ -309,14 +311,15 @@ checked, and on which device.
     compare the next release. An app with no public source is to get the same scan from a device
     probe, which isn't built yet.
   - Each app's mapping says how each setting reaches it. The routes are a file adb can write,
-    the app's own settings import, scripted taps over adb, or by hand; the middle two aren't built yet.
+    the app's own settings import, scripted taps over adb, or by hand; the middle two aren't built yet. Three cores have a mapping
+    too: which of the core's options a setting sets, and which of its choices each value is.
   - `reap-scan models` probes a model's controller: what each button sends, in each arrangement the
     model offers. It also reads the model's screens: each one's size as held, its panel and its refresh rates.
   - `reap-scan cores` reads three facts of each RetroArch core from its source, at the head of the branch the libretro
     buildbot builds it from: its `library_name`, which RetroArch names the core's own folder and files after, the
     size and shape it draws each system at, with the options that size goes by, and the core's own options, each with its choices and its default, as the
     core's Android build has them. It then looks for each option's name in the built core reap installs, and stops where
-    one isn't there. FinalBurn Neo and MAME 2003-Plus also make options as they run, such as one for each DIP switch of the
+    one isn't there. An option or a choice that has gone, and that a core's mapping, a built-in value or a stored size uses, is Broken. FinalBurn Neo and MAME 2003-Plus also make options as they run, such as one for each DIP switch of the
     game; for those reap keeps how their names are formed. PPSSPP's, Dolphin's, Flycast's, hakuX's and ARMSX2's scanners read their
     app's own size.
   - `reap-scan folders import` stores each system's folder under `folders.roms`, from a library layout
@@ -376,7 +379,7 @@ checked, and on which device.
     written for a system that a shader you set up in RetroArch covers, and `plan` names that shader and the systems.
   - A core's options go into RetroArch's options file for the core, and a system's into one for the system's folder, which starts as the
     core's. reap writes an option you named the first time and whenever you change it in the config, and records it. One you changed in
-    RetroArch's menu since is left, and `plan` says what differs. A value nobody typed goes only over the option's
+    RetroArch's menu since is left, and `plan` says what differs. A value nobody typed, such as a resolution reap worked out, goes only over the option's
     default or reap's own.
   - reap keeps a copy of every file before it first changes it.
 - **Why:** it's the same promise as installing:
@@ -445,9 +448,8 @@ where the check points.
 This lists what the feature does and why. How it works is decided when it is specified. It builds on
 features 12–14.
 
-- **Display:** a 120 Hz recipe, Vulkan as RetroArch's default on the Snapdragon 8 Gen 2, once it is seen to work
-  there, and each core's own options, such as its resolution, added as settings
-  ([settings.md](topics/settings.md#adding-a-setting)), so each system looks and runs right on each chipset.
+- **Display:** a 120 Hz recipe, and Vulkan as RetroArch's default on the Snapdragon 8 Gen 2, once it is seen to work
+  there, so each system looks and runs right on each chipset.
 - **Adopting what you set on the device:** reading a look, or any setting, back from an app into the config.
 
 ## Not doing

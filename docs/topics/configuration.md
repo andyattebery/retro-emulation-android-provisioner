@@ -260,7 +260,7 @@ model and each screen's size as held.
 
 Beside a `display.resolution_scale` of `auto` is what it comes to on this device
 ([settings.md](settings.md#values-reap-works-out)): `auto (dolphin 1, flycast 2)` where several wanted apps share the value,
-`auto (3)` for one app's own. What `display.integer_scale` gives each system isn't shown: `reap plan` says it beside each file
+`auto (3)` for one app's own. What it gives a RetroArch core, and what `display.integer_scale` gives each system, isn't shown: `reap plan` says it beside each file
 it changes.
 
 A look is a row for its `presets` and one for each number, each with the tier that set it: `shaders.crt.parameters.sat
