@@ -1,8 +1,8 @@
 # Core options, piece 4: writing options to the device
 
 ## Status: In progress
-Started: 2026-12-26 10:49 CST · Updated: 2026-12-26 11:02 CST
-Docs done, code drafted in a scratch copy. Branch `claude/hungry-sanderson-6774c4`; the orchestration session checks and merges it.
+Started: 2026-12-26 10:49 CST · Updated: 2026-12-26 11:47 CST
+Docs done, the plan written and pre-flighted; the build is running. Branch `claude/hungry-sanderson-6774c4`; the orchestration session checks and merges it.
 
 ## Goal
 Piece 4 of `plans/2026-12-25-core-options-design.md` and only that: section 3 (how an option is written, with decision 1 as the user
@@ -21,8 +21,21 @@ answered it) and section 6. Pieces 5 (frame sizes) and 6 (the resolution mapping
 - **`(new)` follows the file's name, and what it starts as follows the value,** on a new file's first line only: the name's column stays short.
 - **`retroarch_cfg` reads a key with a hyphen.** Four cores' options have one (177 of 775), and reap would have added a second line for each.
 
+- **A system's value on record is left where the system has no file** and the core's file was changed on the device (the pre-flight's finding 2). The design's
+  "created when" cell says make the file; the user's answer to decision 1 says keep what was set in RetroArch, and that outranks it. The cost: on a core several
+  systems share, a change made while playing one is left for the others too, with a note.
+- **The third note says `your config gives`,** where the design has `reap wrote`: reap may only have found the value right.
+- **`begun` in the record,** as a preset has: adb lost between the copy and the read-back would otherwise let reap write the same value over a change.
+- **An option the config stops naming is set aside in the record (`dropped`), not forgotten:** typed again, it's new, so it's written; for a value nobody typed it still
+  says which value on the device is reap's own. Random sequences of config changes gave a false "changed on the device" without it.
+- **The two switches count as this run leaves them,** unlike `auto_overrides_enable`, so that a second `plan` lists nothing.
+
 ## Progress
 - 2026-12-26 10:49 CST: read the design, its review, the earlier pieces' records, `spec.md`, `architecture.md`, `writing.md`, the settings step and the backlog.
 - 2026-12-26 11:02 CST: docs written. The whole change drafted in a scratch copy, where the suite passes but for two of the new tests, which were wrong and are fixed since.
+
+- 2026-12-26 11:35 CST: the plan written (`plans/2026-12-26-core-options-4-writing.md`) and pre-flighted by a fresh agent on a copy: one Critical finding (a system's option
+  lost when its core's changes in the same run), four Important, five Minor, and 19 of 51 breakages no test caught. All ten fixed in the plan, with a test for each
+  that has a behaviour and for the breakages that matter to a user.
 
 ## Open / blocked

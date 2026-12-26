@@ -410,7 +410,8 @@ Rules:
     `controls.layout`, and the `hotkeys` settings the app takes.
 - **A key that moves any other folder** (`rgui_config_directory`, `system_directory`) is written like the rest. reap goes by the
   folder the app has now until then, so run reap again after it for what goes in the new one. The same goes for
-  `auto_overrides_enable`: a run that turns it on writes the files for cores and systems on the next.
+  `auto_overrides_enable`: a run that turns it on writes the files for cores and systems on the next. The two keys that decide which options
+  files RetroArch reads, `global_core_options` and `game_specific_options`, count in the run that writes them.
 - **Taking a raw key out of the config** leaves the app as it is, unless a setting goes to that key.
 
 ## A core's options

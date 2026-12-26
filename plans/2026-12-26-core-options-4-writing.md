@@ -16,7 +16,32 @@ changed on the device since.
 **Spec:** `plans/2026-12-25-core-options-design.md`, section 3 with decision 1 as answered, section 6, and piece 4 of the table. The docs are already
 written on this branch: `docs/topics/writing.md`, "RetroArch's core options files", is what the code has to do.
 
-**Status:** written, not run.
+**Status:** written and pre-flighted, not run.
+
+**Pre-flight, 2026-12-26,** by a fresh agent on a copy of its own: every diff applied and every count came as written. One Critical finding, four Important,
+five Minor, all fixed in the blocks below:
+
+- Critical: a system's option was lost when its core's option changed in the same run, since the new file was compared with the core's file as it was before.
+- A system's value already on record was written over a change made in RetroArch's menu, where the system had no file of its own. The design's "created when"
+  cell says to; the user's answer to decision 1 says not to, and that stands.
+- A built-in value left in the core's file was written into a new system's file one run later.
+- `global_core_options` and `game_specific_options` were judged by the file, not by what the same run writes there.
+- adb lost between the copy and the read-back left no record: `begun` now holds the write, as for a shader preset.
+- Minor: the third note said reap wrote a value it may only have found; the `record` line said a file that isn't there "has" options; two doc sentences;
+  and no word of a file RetroArch can't save over, made in its own `Android/data` folder.
+
+51 deliberate breakages, 19 caught by no test; those that matter to a user are now. Its random sequences of config changes, device changes and applies found the
+Critical one by themselves, and ran again after each round of fixes: 658 in all, 89 of them on the blocks below. None wrote over a
+change made on the device, or had a second `plan` list an option. They found two false notes more, from an option taken out of the config and put back, and from a built-in value that goes and comes back as
+another: `dropped`, in the record, is for those. One is left, for a built-in value alone (the backlog).
+
+**The backlog lines that touch these files** (`tasks/backlog.md` at `b41ce67`), from the pre-flight:
+
+- Settled by this plan: 398, 1046 and 1049; 490's "writing"; 229's half for the options files; 147's half for them (`plan` notes it).
+- Kept, about options: 189, 494, 497, 500, 505, 507, 1051, 1053.
+- Considered, and left as they are: 49, 117, 557, 559 (`(new)` runs over the file's column), 567, 569, 574, 597, 892.
+- Of the same files, on other matters: 119, 121, 123, 126, 128, 134, 138, 145, 366, 378, 482, 521, 540, 543, 552, 565, 579, 580, 585, 600, 603, 626, 750, 781, 795,
+  988, 1013.
 
 ## Global constraints
 
@@ -35,13 +60,14 @@ written on this branch: `docs/topics/writing.md`, "RetroArch's core options file
 | `_Options.core` | the core's file, then each of its systems', then the notes on other files in the folder |
 | `_decide` | the design's two tables: right, write or leave |
 | `_Start`, `OptionsFile` | what a new file starts as: the core's file on the device, or the core's options from RetroArch's one file for every core |
-| `state.json`, `options` | by app and file: `values`, and `made`, whether reap made the file |
+| `OptionsRecord` | `state.json`'s `options`, by app and file: `values`; `made`, whether reap made the file; `begun`, a write not seen finished; and `dropped`, what the config has stopped naming |
 
 What the code adds that the design leaves unsaid, each with its reason, is in `tasks/2026-12-26-core-options-writing.md`, "Decisions".
 
 ## How to apply a block
 
-Each task's code is one diff against the commit before it, in the task's ` ````diff ` block. This prints the n-th:
+Each task's code is one diff against the commit before it, in the task's ` ````diff ` block. Save this as
+`extract.py` outside the repo; run from the repo's root, it prints the n-th:
 
 ```python
 import re, sys
@@ -58,12 +84,13 @@ print(re.findall(r"^````diff\n(.*?)\n````$", text, re.S | re.M)[int(sys.argv[1])
 
 **Produces:**
 - `effective_options(resolved, names, core, system=None) -> dict[str, InEffect]` in `reap.config.settings`;
-- `DeviceState.options_recorded(app, first_install_time) -> dict[path, (values, made)]` and
-  `DeviceState.record_options(app, path, values, first_install_time, made=False)`;
+- `OptionsRecord(values, made, begun, dropped)`, with `known(held, typed) -> dict[str, str]`; `DeviceState.options_recorded(app, first_install_time) -> dict[path, OptionsRecord]`,
+  `begin_options(app, path, changes, first_install_time, made)`, `record_options(app, path, values, first_install_time, made=False)` and
+  `keep_options(app, in_effect, first_install_time)`;
 - `retroarch_cfg` reads and rewrites a key with a hyphen.
 
-- [ ] **Step 1: Extract this task's diff.** `python3 {extract} 1 > task1.diff`, with the script under "How to apply a block".
-- [ ] **Step 2: Apply the tests alone, and see them fail.** `git apply --include='tests/*' task1.diff`, then `uv run --isolated --python 3.13 pytest -q tests/test_state.py tests/test_core_options.py tests/test_settings_formats.py`. Expected: an ImportError for `effective_options`, an AttributeError for `options_recorded`, and `doc.keys() == []`.
+- [ ] **Step 1: Extract this task's diff.** `python3 extract.py 1 > task1.diff`, the script under "How to apply a block", both kept outside the repo.
+- [ ] **Step 2: Apply the tests alone, and see them fail.** `git apply --include='tests/*' task1.diff`, then `uv run --isolated --python 3.13 pytest -q tests/test_state.py tests/test_core_options.py tests/test_settings_formats.py`. Expected: an ImportError for `effective_options` and one for `OptionsRecord`, which stop the run at collection; `tests/test_settings_formats.py` alone fails with `doc.keys() == []`.
 - [ ] **Step 3: Apply the code.** `git apply --exclude='tests/*' task1.diff`, then the same command. Expected: all pass.
 - [ ] **Step 4: The whole suite** on 3.13. Expected: 3208 passed, 1 skipped.
 - [ ] **Step 5: Commit.** `git commit -m "The config says which core option is in effect, and a device's record can hold what reap wrote"`, a subject line only.
@@ -149,10 +176,17 @@ index a79192e..0ce9800 100644
  _INI_HEADER = re.compile(r"^\s*\[([^\]]+)\]\s*$")
  _INI_KEY = re.compile(r"^\s*([^=;#\[][^=]*?)\s*=\s*(.*?)\s*$")
 diff --git a/src/reap/state.py b/src/reap/state.py
-index f983320..490542e 100644
+index f983320..7533dce 100644
 --- a/src/reap/state.py
 +++ b/src/reap/state.py
-@@ -9,7 +9,7 @@ from pathlib import Path
+@@ -4,12 +4,14 @@ from __future__ import annotations
+ 
+ import json
+ import os
++from collections.abc import Callable
++from dataclasses import dataclass, field
+ from datetime import datetime, timezone
+ from pathlib import Path
  
  EMPTY = {
      "pack": None, "apps": {}, "cores": {}, "retroarch": {}, "obtainium_import": None, "settings": {}, "places": {},
@@ -161,34 +195,93 @@ index f983320..490542e 100644
  }
  
  
-@@ -142,5 +142,25 @@ class DeviceState:
+@@ -26,6 +28,27 @@ def write_json_atomic(path: Path, data, *, indent: int | None = 2) -> None:
+     os.replace(tmp, path)
+ 
+ 
++@dataclass(frozen=True)
++class OptionsRecord:
++    """What reap knows of one core options file: `values`, by option, the value it last wrote there or found there as wanted; `made`,
++    whether it made the file; `begun`, each option of a write it never saw finished, with the value before and the one to come; and
++    `dropped`, the value of each that your config has stopped naming: what tells a value of reap's own, and not one to hold you to."""
++
++    values: dict[str, str] = field(default_factory=dict)
++    made: bool = False
++    begun: dict[str, tuple[str | None, str]] = field(default_factory=dict)
++    dropped: dict[str, str] = field(default_factory=dict)
++
++    def known(self, held: Callable[[str], str | None], typed: bool) -> dict[str, str]:
++        """What counts as on record for a value you `typed`, or for one nobody did: `values`, with each option of an unfinished write
++        that the file, by what it `held`, has another value for than either of the write's: that write landed, and the value was
++        changed since. For a value nobody typed, `dropped` too."""
++        landed = {
++            name: new for name, (old, new) in self.begun.items() if (now := held(name)) is not None and now not in (old, new)
++        }
++        return {**({} if typed else self.dropped), **self.values, **landed}
++
++
+ class DeviceState:
+     def __init__(self, path: Path, data: dict):
+         self.path = Path(path)
+@@ -142,5 +165,56 @@ class DeviceState:
          entry.setdefault("written", {})[path] = {"text": text, "at": now()}
          entry.get("begun", {}).pop(path, None)
  
-+    def options_recorded(self, app: str, first_install_time: str | None) -> dict[str, tuple[dict[str, str], bool]]:
-+        """The app's core options files, by path on the device: the value reap last wrote for each option, or found there as
-+        wanted, and whether reap made the file (docs/topics/writing.md#what-reap-records). None of them where they were made under
-+        another firstInstallTime, as for the presets."""
++    def options_recorded(self, app: str, first_install_time: str | None) -> dict[str, OptionsRecord]:
++        """The app's core options files, by path on the device (docs/topics/writing.md#what-reap-records). None of them where they
++        were made under another firstInstallTime, as for the presets."""
 +        entry = self.data["options"].get(app) or {}
 +        if entry.get("first_install_time") != first_install_time:
 +            return {}
-+        return {path: (dict(record["values"]), record["made"]) for path, record in (entry.get("files") or {}).items()}
++        return {
++            path: OptionsRecord(
++                dict(record["values"]), record["made"], {name: (old, new) for name, (old, new) in record.get("begun", {}).items()},
++                dict(record.get("dropped", {})),
++            )
++            for path, record in entry.get("files", {}).items()
++        }
 +
-+    def record_options(
-+        self, app: str, path: str, values: dict[str, str], first_install_time: str | None, made: bool = False
-+    ) -> None:
-+        """The options reap wrote in a file, or found there as wanted, over those on record; a file reap `made` starts a new record."""
++    def _options(self, app: str, path: str, first_install_time: str | None, made: bool) -> dict:
++        """One options file's record, to add to: a new one where reap `made` the file. Those from another install go first."""
 +        entry = self.data["options"].get(app) or {}
 +        if entry.get("first_install_time") != first_install_time:
 +            entry = {"first_install_time": first_install_time, "files": {}}
 +        self.data["options"][app] = entry
-+        known = {} if made else entry["files"].get(path, {})
-+        entry["files"][path] = {"values": {**known.get("values", {}), **values}, "made": made or known.get("made", False), "at": now()}
++        files = entry.setdefault("files", {})
++        if made or path not in files:
++            files[path] = {"values": {}, "made": made}
++        return files[path]
++
++    def begin_options(
++        self, app: str, path: str, changes: dict[str, tuple[str | None, str]], first_install_time: str | None, made: bool
++    ) -> None:
++        """Options reap is about to write, each with the value before and the one to come: on record until record_options says they're
++        written."""
++        self._options(app, path, first_install_time, made)["begun"] = {name: list(change) for name, change in changes.items()}
++
++    def record_options(self, app: str, path: str, values: dict[str, str], first_install_time: str | None, made: bool = False) -> None:
++        """The options reap wrote in a file, or found there as wanted, over those on record."""
++        record = self._options(app, path, first_install_time, made)
++        record["values"].update(values)
++        record["at"] = now()
++        record.pop("begun", None)
++        for name in values:
++            record.get("dropped", {}).pop(name, None)
++
++    def keep_options(self, app: str, in_effect: dict[str, frozenset[str]], first_install_time: str | None) -> None:
++        """Of each file in `in_effect`, only the options named there stay in the record's `values`: one taken out of the config is new when
++        you put it back."""
++        entry = self.data["options"].get(app) or {}
++        for path, names in in_effect.items() if entry.get("first_install_time") == first_install_time else ():
++            if path in entry.get("files", {}):
++                record = entry["files"][path]
++                for name in [name for name in record["values"] if name not in names]:
++                    record.setdefault("dropped", {})[name] = record["values"].pop(name)
 +
      def save(self) -> None:
          write_json_atomic(self.path, self.data)
 diff --git a/tests/test_core_options.py b/tests/test_core_options.py
-index b37fd24..f921694 100644
+index b37fd24..d707e10 100644
 --- a/tests/test_core_options.py
 +++ b/tests/test_core_options.py
 @@ -10,6 +10,7 @@ from reap import cli
@@ -199,7 +292,7 @@ index b37fd24..f921694 100644
  from reap.config.show import render
  from reap.config.user import load_user
  from reap.config.validate import validate_layer
-@@ -198,3 +199,26 @@ def test_a_config_file_with_options_loads(tmp_path, apps):
+@@ -198,3 +199,27 @@ def test_a_config_file_with_options_loads(tmp_path, apps):
      (tmp_path / "config.yaml").write_text("cores: {snes9x: {options: {snes9x_aspect: 4:3}}}\n", encoding="utf-8")
      with pytest.raises(ConfigError, match="not 243 .did you mean `'4:3'`"):
          load_user(tmp_path / "config.yaml", IDS, apps=apps)
@@ -226,6 +319,7 @@ index b37fd24..f921694 100644
 +    assert got(ours)["snes9x_blend"] == ("merge", "cores.snes9x.options", True)
 +    (row,) = [line for line in render(ours).splitlines() if line.startswith("systems.nintendo_snes.options.snes9x_blend")]
 +    assert " ".join(row.split()[1:]) == "blur (unused) built-in defaults"
++    assert "(unused)" not in render(yours)  # yours for the system beats yours for its core
 diff --git a/tests/test_settings_formats.py b/tests/test_settings_formats.py
 index bc1a717..e1a95b9 100644
 --- a/tests/test_settings_formats.py
@@ -242,10 +336,19 @@ index bc1a717..e1a95b9 100644
 +    doc.set(("mupen64plus-43screensize",), "960x720")
 +    assert doc.render() == b'mupen64plus-43screensize = "960x720"\n# mupen64plus-aspect = "x"\n'
 diff --git a/tests/test_state.py b/tests/test_state.py
-index 3c1b235..da744e5 100644
+index 3c1b235..b636586 100644
 --- a/tests/test_state.py
 +++ b/tests/test_state.py
-@@ -93,3 +93,21 @@ def test_a_preset_begun_is_on_record_until_it_is_written(tmp_path):
+@@ -1,7 +1,7 @@
+ import json
+ 
+ from reap import state as state_module
+-from reap.state import DeviceState
++from reap.state import DeviceState, OptionsRecord
+ 
+ 
+ def test_settings_records_round_trip(tmp_path, monkeypatch):
+@@ -93,3 +93,32 @@ def test_a_preset_begun_is_on_record_until_it_is_written(tmp_path):
      assert state.presets_begun("retroarch", "2026-12-25 09:00:00") == {} == state.presets_begun("ppsspp", installed)
      state.record_preset("retroarch", path, "new", installed)
      assert state.presets_begun("retroarch", installed) == {} and state.presets_written("retroarch", installed) == {path: "new"}
@@ -255,18 +358,29 @@ index 3c1b235..da744e5 100644
 +    monkeypatch.setattr(state_module, "now", lambda: "2026-12-26T20:00:00+00:00")
 +    path = tmp_path / "S1" / "state.json"
 +    state = DeviceState.load(path)
-+    assert state.options_recorded("retroarch", "t1") == {}
++    assert state.options_recorded("retroarch", "t1") == {} == state.options_recorded("retroarch", None)  # None: not installed yet
 +    state.record_options("retroarch", "/a.opt", {"x": "1", "y": "2"}, "t1", made=True)
 +    state.record_options("retroarch", "/a.opt", {"x": "3"}, "t1")  # over what is on record; still a file reap made
-+    state.record_options("retroarch", "/b.opt", {"z": "1"}, "t1")
++    state.begin_options("retroarch", "/b.opt", {"z": (None, "1")}, "t1", made=False)
 +    state.save()
 +    state = DeviceState.load(path)
-+    assert state.options_recorded("retroarch", "t1") == {"/a.opt": ({"x": "3", "y": "2"}, True), "/b.opt": ({"z": "1"}, False)}
++    assert state.options_recorded("retroarch", "t1") == {
++        "/a.opt": OptionsRecord({"x": "3", "y": "2"}, True), "/b.opt": OptionsRecord({}, False, {"z": (None, "1")}),
++    }
++    state.record_options("retroarch", "/b.opt", {"z": "1"}, "t1")
 +    state.record_options("retroarch", "/a.opt", {"x": "4"}, "t1", made=True)  # made again
-+    assert state.options_recorded("retroarch", "t1")["/a.opt"] == ({"x": "4"}, True)
++    assert state.options_recorded("retroarch", "t1") == {"/a.opt": OptionsRecord({"x": "4"}, True), "/b.opt": OptionsRecord({"z": "1"})}
++    state.keep_options("retroarch", {"/a.opt": frozenset(), "/c.opt": frozenset({"x"})}, "t1")
++    assert state.options_recorded("retroarch", "t1") == {
++        "/a.opt": OptionsRecord({}, True, {}, {"x": "4"}), "/b.opt": OptionsRecord({"z": "1"}),
++    }
++    record = state.options_recorded("retroarch", "t1")["/a.opt"]  # reap's own value still tells as reap's; yours starts anew
++    assert record.known({}.get, typed=False) == {"x": "4"} and record.known({}.get, typed=True) == {}
++    state.record_options("retroarch", "/a.opt", {"x": "5"}, "t1")
++    assert state.options_recorded("retroarch", "t1")["/a.opt"] == OptionsRecord({"x": "5"}, True)
 +    assert state.options_recorded("retroarch", "t2") == {}
 +    state.record_options("retroarch", "/b.opt", {"z": "5"}, "t2")
-+    assert state.options_recorded("retroarch", "t2") == {"/b.opt": ({"z": "5"}, False)}
++    assert state.options_recorded("retroarch", "t2") == {"/b.opt": OptionsRecord({"z": "5"})}
 ````
 
 ### Task 2: What a new file starts as, and two shared helpers
@@ -275,18 +389,18 @@ index 3c1b235..da744e5 100644
 suite covers what is moved.
 
 **Produces:**
-- `OptionsFile(records, start=b"", starts_as=None)`, `FileWork.options`, `AppWork.recorded: dict[path, (shown, values)]`; `rewrite` starts a
+- `OptionsFile(records, start=b"", starts_as=None)`, `FileWork.options`, `AppWork.recorded: dict[path, (shown, values)]`, `AppWork.in_effect: dict[path, frozenset[str]]`; `rewrite` starts a
   created file as `options` says;
 - `_own_missing(reads, wanted, pending) -> bool` and `_shares_core_file(systems, folders, library) -> str | None` in `scoped`.
 
-- [ ] **Step 1: Extract this task's diff.** `python3 {extract} 2 > task2.diff`, with the script under "How to apply a block".
+- [ ] **Step 1: Extract this task's diff.** `python3 extract.py 2 > task2.diff`, the script under "How to apply a block", both kept outside the repo.
 - [ ] **Step 2: Apply it.** `git apply task2.diff`.
 - [ ] **Step 3: The whole suite** on 3.13. Expected: 3208 passed, 1 skipped.
 - [ ] **Step 4: Commit.** `git commit -m "A file reap makes can start as another one, and two helpers of the per-core files stand alone"`, a subject line only.
 
 ````diff
 diff --git a/src/reap/settings/files.py b/src/reap/settings/files.py
-index 0c1357f..92b44ef 100644
+index 0c1357f..efc5de6 100644
 --- a/src/reap/settings/files.py
 +++ b/src/reap/settings/files.py
 @@ -30,6 +30,17 @@ def shown_name(place: str, path: str, scoped: Scoped | None, whole: bool = False
@@ -331,19 +445,20 @@ index 0c1357f..92b44ef 100644
 -    adb can write, and `asked` everything there is for you to do in the app, what you were told before included."""
 +    adb can write, and `asked` everything there is for you to do in the app, what you were told before included. `recorded`
 +    maps a core options file to its shown name and its options that are as wanted already and aren't on record so: `plan` lists it
-+    and `apply` records them."""
++    and `apply` records them. `in_effect` maps each options file's path to the options the config names for it."""
  
      key: str
      package: str
-@@ -125,6 +139,7 @@ class AppWork:
+@@ -125,6 +139,8 @@ class AppWork:
      later: bool = False
      raw: list[KeyChange] = field(default_factory=list)
      asked: list[Asked] = field(default_factory=list)
 +    recorded: dict[str, tuple[str, dict[str, str]]] = field(default_factory=dict)
++    in_effect: dict[str, frozenset[str]] = field(default_factory=dict)
  
  
  def _lost(dev: DeviceLike) -> bool:
-@@ -224,6 +239,14 @@ def same(current: str | None, wanted: str, stored: Key | None, unbound: str | No
+@@ -224,6 +240,14 @@ def same(current: str | None, wanted: str, stored: Key | None, unbound: str | No
      return current is not None and same_value(stored, current, wanted)
  
  
@@ -358,7 +473,7 @@ index 0c1357f..92b44ef 100644
  def rewrite(
      dev: DeviceLike, file: FileWork, facts: Facts, original: Path, tmp: Path, writing: Callable[[], None] = lambda: None
  ) -> str | None:
-@@ -231,14 +254,14 @@ def rewrite(
+@@ -231,14 +255,14 @@ def rewrite(
      changed, or, for a file written `whole`, its every byte replaced, pushed beside the old one as `<path>.reap-tmp`,
      copied into the old one and the copy removed, then read back. A file written whole is written only over the bytes
      it was decided on (`was`); another is a FormatError, and the file is left. A scoped file that wasn't there when the
@@ -437,10 +552,10 @@ index fe7acc6..31d707f 100644
 
 **Produces:** `core_options(apps, run, reads, work, missing, roms) -> None`, which adds the options files' work, notes and problems to `work`.
 
-- [ ] **Step 1: Extract this task's diff.** `python3 {extract} 3 > task3.diff`, with the script under "How to apply a block".
+- [ ] **Step 1: Extract this task's diff.** `python3 extract.py 3 > task3.diff`, the script under "How to apply a block", both kept outside the repo.
 - [ ] **Step 2: Apply the tests alone, and see them fail.** `git apply --include='tests/*' task3.diff`, then `uv run --isolated --python 3.13 pytest -q tests/test_settings_options.py`. Expected: an ImportError: `reap.settings.options` doesn't exist.
 - [ ] **Step 3: Apply the code.** `git apply --exclude='tests/*' task3.diff`, then the same command. Expected: all pass.
-- [ ] **Step 4: The whole suite** on 3.13. Expected: 3252 passed, 1 skipped.
+- [ ] **Step 4: The whole suite** on 3.13. Expected: 3270 passed, 1 skipped.
 - [ ] **Step 5: Commit.** `git commit -m "reap writes a core's own options, and leaves one changed on the device"`, a subject line only.
 
 ````diff
@@ -462,10 +577,10 @@ index 577af07..4517a8e 100644
      isn't on RetroArch. The config is a checked one, so some core has each."""
 diff --git a/src/reap/settings/options.py b/src/reap/settings/options.py
 new file mode 100644
-index 0000000..aaefa5e
+index 0000000..7bfaaa5
 --- /dev/null
 +++ b/src/reap/settings/options.py
-@@ -0,0 +1,316 @@
+@@ -0,0 +1,343 @@
 +"""A core's own options in RetroArch's options files (docs/topics/writing.md#retroarchs-core-options-files), for the settings
 +step: the core's file, and one for a system that wants another value than its core's file gives it. The app reads one of its options
 +files and no more, so each carries everything wanted at its level. An option you changed on the device since is left, with a
@@ -484,7 +599,9 @@ index 0000000..aaefa5e
 +from reap.settings.formats import Document, parse
 +from reap.settings.places import conditions, join_and, switched_off
 +from reap.settings.scoped import LATER, _cores, _listed, _runs, _shares_core_file
++from reap.settings.system_files import _own as _in_own_storage
 +from reap.settings.wanted import KeyChange, Scoped
++from reap.state import OptionsRecord
 +
 +
 +@dataclass(frozen=True)
@@ -536,13 +653,13 @@ index 0000000..aaefa5e
 +
 +def _left(what: str, now: str | None, option: CoreOption, wanted: InEffect, typed: bool, record: str | None) -> str:
 +    """The note on an option reap leaves: `what` is the app, the file and the option."""
++    gives = f"{'your config' if typed else wanted.where} gives" if wanted.yours else "the built-in value is"
 +    if now is not None and now == option.default and record == wanted.value:
-+        return (f"{what} is back at its default ({now!r}; reap wrote {wanted.value!r}): set on the device, or the installed core"
-+                f" doesn't take {wanted.value!r}; reap leaves it")
++        return (f"{what} is back at its default ({now!r}; {gives} {wanted.value!r}): set on the device, or the installed core doesn't"
++                f" take {wanted.value!r}; reap leaves it")
 +    held = repr(now) if now is not None else "no line for it"
 +    if typed:
-+        return f"{what} was changed on the device ({held}; your config gives {wanted.value!r}); reap leaves it"
-+    gives = f"{wanted.where} gives" if wanted.yours else "the built-in value is"
++        return f"{what} was changed on the device ({held}; {gives} {wanted.value!r}); reap leaves it"
 +    return f"{what} is {held} on the device ({gives} {wanted.value!r}); reap leaves it"
 +
 +
@@ -553,6 +670,7 @@ index 0000000..aaefa5e
 +        self.reads, self.work, self.roms = reads, work, roms
 +        self.places = {place.scope: name for name, place in reads.facts.places.items() if place.keys_from == "cores"}
 +        self.recorded = run.state.options_recorded(work.key, work.first_install_time)
++        self.given = {(change.file, change.key): change.value for change in work.raw}  # written before these files are
 +        self.kept_out: list[str] = []  # the systems that want a value of their own where the app reads no file per folder
 +
 +    def _note(self, text: str) -> None:
@@ -560,15 +678,25 @@ index 0000000..aaefa5e
 +
 +    def _path(self, scope: str, scoped: Scoped) -> str | None:
 +        """Where a level's file is; one reap can't place is that file's problem."""
-+        path = self.reads.located(self.places[scope], scoped).path
++        path = self.reads.located(self.places[scope], scoped, self.given).path
 +        if path is None:
 +            self.work.problems.append(f"{self.work.key}: {self.places[scope]} for {scoped.label()} is nowhere reap can see")
 +        return path
 +
 +    def _document(self, scope: str, scoped: Scoped, path: str) -> tuple[Document | None, bool]:
 +        """A level's file, None where it isn't there, and whether it is there but can't be read, which is its own problem."""
-+        doc = self.reads.document(self.places[scope], scoped)
++        doc = self.reads.document(self.places[scope], scoped, self.given)
 +        return doc, shown_name(self.places[scope], path, scoped) in self.reads.problems
++
++    def names(self, level: _Level) -> None:
++        """The options the config names for one file on record, the only ones to stay there: every one in effect, or, for a system with no
++        file, those set for the system itself."""
++        scope = "core" if level.folder is None else "content_folder"
++        path = self.reads.located(self.places[scope], level.scoped, self.given).path if scope in self.places else None
++        if path not in self.recorded:
++            return
++        there = scope == "core" or self._document(scope, level.scoped, path)[0] is not None
++        self.work.in_effect[path] = frozenset(name for name, each in level.effects.items() if there or each.where.startswith("systems."))
 +
 +    def _one_file(self, stored: StoredCore) -> _Start | None:
 +        """What the app would start a core's first file from: that core's options in its one file for every core, where the
@@ -589,16 +717,17 @@ index 0000000..aaefa5e
 +
 +    def _settle(
 +        self, effects: dict[str, InEffect], options: dict[str, CoreOption], shown: str, held: Callable[[str], str | None],
-+        record: Callable[[str], str | None], typed: Callable[[InEffect], bool],
++        record: Callable[[str, bool], str | None], typed: Callable[[InEffect], bool],
 +    ) -> _Settled:
++        """A level's options against one file: what it `held`, and the `record` for an option, by whether you `typed` its value."""
 +        got = _Settled()
 +        for name, wanted in effects.items():
-+            option, now = options[name], held(name)
-+            verdict = _decide(now, option.default, wanted.value, typed(wanted), record(name))
++            option, now, on_record = options[name], held(name), record(name, typed(wanted))
++            verdict = _decide(now, option.default, wanted.value, typed(wanted), on_record)
 +            if verdict == "leave":
 +                now = now if now is not None else option.default
 +                what = f"{self.work.key}: {shown} {name}"
-+                got.notes.append(_left(what, now, option, wanted, typed(wanted), record(name)))
++                got.notes.append(_left(what, now, option, wanted, typed(wanted), on_record))
 +                got.gives[name] = now
 +                continue
 +            got.gives[name] = got.keep[name] = wanted.value
@@ -616,7 +745,7 @@ index 0000000..aaefa5e
 +        place = self.places[scope]
 +        shown = shown_name(place, path, level.scoped)
 +        if not write:
-+            known = self.recorded.get(path, ({}, False))[0]
++            known = self.recorded.get(path, OptionsRecord()).values
 +            unrecorded = {name: value for name, value in keep.items() if known.get(name) != value}
 +            if unrecorded:
 +                self.work.recorded[path] = (shown, unrecorded)
@@ -629,6 +758,9 @@ index 0000000..aaefa5e
 +            place, path, self.reads.facts.places[place].format, changes, there, {(name,): held(name) for name in write},
 +            scoped=level.scoped, options=OptionsFile(keep, start.doc.render() if start.doc is not None else b"", starts_as),
 +        ))
++        if not there and _in_own_storage(path):
++            self._note(f"{shown} will be in {self.work.key}'s own folder under Android/data, where it can't save over a file reap makes:"
++                       " an option you change in its menu won't last there")
 +        for name in write:
 +            if options[name].open:
 +                self._note(f"{shown} {name}: reap can't check this value; the core makes its list when it runs")
@@ -646,8 +778,10 @@ index 0000000..aaefa5e
 +        settled = _Settled()
 +        if start is not None:
 +            shown = shown_name(self.places["core"], path, first.scoped) if doc is not None or start.doc is None else start.shown
-+            known = self.recorded.get(path, ({}, False))[0] if doc is not None else {}  # a file that isn't there holds none of it
-+            settled = self._settle(first.effects, stored.options, shown, start.get, known.get, lambda each: each.yours)
++            record = self.recorded.get(path, OptionsRecord())
++            record = record if doc is not None else OptionsRecord()  # a file that isn't there holds nothing of yours
++            settled = self._settle(first.effects, stored.options, shown, start.get,
++                                   lambda name, typed: record.known(start.get, typed).get(name), lambda each: each.yours)
 +            self.work.notes += settled.notes
 +            new = f"starts from {start.shown}" if doc is None and start.doc is not None else ""
 +            self._add("core", first, path, doc is not None, stored.options, settled.write, settled.keep, start.get, start, new=new)
@@ -661,7 +795,7 @@ index 0000000..aaefa5e
 +        ours = {path.casefold()}
 +        for level in systems if "content_folder" in self.places else []:
 +            if folders_off:
-+                if start is not None and self._own(level, stored, gives, settled, "").write:
++                if start is not None and self._own(level, stored, gives, settled, "", {}).write:
 +                    self.kept_out.append(level.system)
 +                continue
 +            own_path = self._path("content_folder", level.scoped)
@@ -674,13 +808,20 @@ index 0000000..aaefa5e
 +            self._others(path, ours)
 +
 +    def _own(
-+        self, level: _Level, stored: StoredCore, gives: Callable[[str], str | None], core: _Settled, shown: str
++        self, level: _Level, stored: StoredCore, gives: Callable[[str], str | None], core: _Settled, shown: str,
++        known: dict[str, str],
 +    ) -> _Settled:
-+        """The values set for a system itself, against what its core's file `gives` it. A built-in one stands over a value reap wrote
-+        for the core, never over one of yours."""
++        """The values set for a system itself, against what its core's file `gives` it, `known` those on record for the system. One of yours
++        that was right there is left once the core's value is changed on the device, and written once your config changes the core's. A
++        built-in one stands over a value reap wrote for the core, never over one of yours."""
 +        own = {name: each for name, each in level.effects.items() if each.where.startswith("systems.")}
-+        return self._settle(own, stored.options, shown, gives, lambda name: None if own[name].yours else core.keep.get(name),
-+                            lambda each: each.yours)
++
++        def record(name: str, typed: bool) -> str | None:
++            if not typed:
++                return core.keep.get(name)
++            return known.get(name) if core.keep.get(name) != gives(name) else None
++
++        return self._settle(own, stored.options, shown, gives, record, lambda each: each.yours)
 +
 +    def _system(
 +        self, stored: StoredCore, level: _Level, path: str, core_path: str, start: _Start | None, core: _Settled,
@@ -690,38 +831,37 @@ index 0000000..aaefa5e
 +        it, starting as that file. `made`: the core's file is there by the time this one is written."""
 +        doc, broken = self._document("content_folder", level.scoped, path)
 +        shown = shown_name(self.places["content_folder"], path, level.scoped)
-+        known, by_reap = self.recorded.get(path, ({}, False))
++        record = self.recorded.get(path, OptionsRecord())
 +        if doc is not None:
-+            def held(name: str) -> str | None:
-+                return doc.get((name,))
-+
-+            def typed(each: InEffect) -> bool:
-+                return each.yours and (by_reap or each.where.startswith("systems."))
-+
-+            settled = self._settle(level.effects, stored.options, shown, held, known.get, typed)
++            has = _Start(doc).get
++            settled = self._settle(level.effects, stored.options, shown, has, lambda name, typed: record.known(has, typed).get(name),
++                                   lambda each: each.yours and (record.made or each.where.startswith("systems.")))
 +            self.work.notes += settled.notes
-+            self._add("content_folder", level, path, True, stored.options, settled.write, settled.keep, held)
++            self._add("content_folder", level, path, True, stored.options, settled.write, settled.keep, has)
 +            return
 +        if broken or start is None:  # start: the core's own file can't be read, so nothing says what this one starts as
 +            return
 +        core_shown = shown_name(self.places["core"], core_path, Scoped(library_name=stored.library_name))
-+        own = self._own(level, stored, gives, core, core_shown)
++        own = self._own(level, stored, gives, core, core_shown, {} if record.made else record.values)
 +        self.work.notes += own.notes
 +        if not own.write:
 +            self._add("content_folder", level, path, False, stored.options, {}, own.keep, start.get)
 +            return
-+        write, keep = {}, dict(own.keep)
++        write, keep = {}, {name: each.value for name, each in level.effects.items()}  # left or not
 +        for name, each in level.effects.items():
 +            value = own.gives.get(name, gives(name))
 +            before = start.get(name)
-+            if value is not None and value != (before if before is not None else stored.options[name].default):
++            is_there = value is None or value == (before if before is not None else stored.options[name].default)
++            if name in own.write or not is_there:  # its own over the core's, which may change in this same run
 +                write[name] = value
-+            if name not in own.gives and (each.yours or value == each.value):  # its core's, as that file has it, left or not
-+                keep[name] = each.value
 +        starts = [f"starts as {posixpath.basename(core_path)}"] if made else [f"starts from {start.shown}"] if start.doc is not None else []
 +        where = f"{self.roms}/{level.folder}" if self.roms is not None else f"its {level.folder} folder"
++
++        def held(name: str) -> str | None:  # what the file starts with: for a value of its own, as the core's is by then
++            return core.write[name] if name in own.write and name in core.write else start.get(name)
++
 +        new = "; ".join([*starts, f"for the games directly in {where}"])
-+        self._add("content_folder", level, path, False, stored.options, write, keep, start.get, start, core_path, new)
++        self._add("content_folder", level, path, False, stored.options, write, keep, held, start, core_path, new)
 +
 +    def _others(self, path: str, ours: set[str]) -> None:
 +        """The rest of the core's folder: a game's options file, or a folder's that isn't an enabled system's."""
@@ -754,20 +894,19 @@ index 0000000..aaefa5e
 +    if core_place is None:
 +        return
 +    systems = _runs(run.values, work.key)
-+    wanted: list[tuple[StoredCore, list[_Level]]] = []
++    known: list[tuple[StoredCore, list[_Level]]] = []
 +    for core in _cores(systems):
 +        stored = apps.core(core)
 +        if stored is None or stored.options is None:  # one the config can name no option of
 +            continue
-+        levels = _levels(apps, run, core, stored, [system for system, spec in systems if spec.get("core") == core])
-+        if any(level.effects for level in levels):
-+            wanted.append((stored, levels))
++        known.append((stored, _levels(apps, run, core, stored, [system for system, spec in systems if spec.get("core") == core])))
++    wanted = [(stored, levels) for stored, levels in known if any(level.effects for level in levels)]
 +    if missing or any(reads.document(condition.file) is None for condition in conditions(reads.ctx, core_place)):
 +        if any(each.value != stored.options[name].default for stored, levels in wanted for level in levels
 +               for name, each in level.effects.items()):
 +            work.notes.append(f"{work.key}: {LATER}")
 +        return
-+    off = switched_off(reads.ctx, core_place)
++    off = switched_off(reads.ctx, core_place, options.given)
 +    if off is not None and wanted:
 +        names = dict.fromkeys(
 +            each.where.split(".")[1] for _stored, levels in wanted for level in levels for each in level.effects.values()
@@ -775,7 +914,10 @@ index 0000000..aaefa5e
 +        work.notes.append(f"{work.key}: {'/'.join(off[0].key)} is {off[1]}, so the options for {join_and(list(names))} aren't written:"
 +                          " reap doesn't write the one file that then holds every core's")
 +        return
-+    folders_off = switched_off(reads.ctx, options.places["content_folder"]) if "content_folder" in options.places else None
++    folders_off = switched_off(reads.ctx, options.places["content_folder"], options.given) if "content_folder" in options.places else None
++    for _stored, levels in known:
++        for level in levels:
++            options.names(level)
 +    for stored, levels in wanted:
 +        options.core(stored, levels, folders_off is not None)
 +    if options.kept_out:
@@ -783,7 +925,7 @@ index 0000000..aaefa5e
 +        work.notes.append(f"{work.key}: {'/'.join(condition.key)} is {value}, so {join_and(options.kept_out)} can't have options of"
 +                          f" {'its' if len(options.kept_out) == 1 else 'their'} own: the core's apply")
 diff --git a/src/reap/settings/step.py b/src/reap/settings/step.py
-index 69a3fe7..ff9dbbf 100644
+index 69a3fe7..e7acadd 100644
 --- a/src/reap/settings/step.py
 +++ b/src/reap/settings/step.py
 @@ -17,7 +17,7 @@ from reap.appdata import (
@@ -855,8 +997,8 @@ index 69a3fe7..ff9dbbf 100644
          lines.append(f"  {'record':<16} {work.key:<14} {shown} is your config's look already; reap takes it as its own")
 +    for shown, values in work.recorded.values():  # options that are as wanted already, and not yet on record
 +        them = "it" if len(values) == 1 else "them"
-+        lines.append(f"  {'record':<16} {work.key:<14} {shown} has {_options(values)} as your config gives {them} already; reap records"
-+                     f" {them}")
++        lines.append(f"  {'record':<16} {work.key:<14} {shown}: {_options(values)} {'is' if len(values) == 1 else 'are'} as your config"
++                     f" gives {them} already; reap records {them}")
      for copies in work.copies:
          what = f"{_count_files(len(copies.files))} {copies.source} -> {copies.target}"
          lines.append(f"  {'copy':<16} {work.key:<14} {what}")
@@ -895,7 +1037,15 @@ index 69a3fe7..ff9dbbf 100644
          ]
          try:
              mode = apply_mode(run.device, work.mode)
-@@ -731,6 +745,10 @@ class SettingsStep:
+@@ -627,6 +641,7 @@ class SettingsStep:
+             return [Outcome(False, f"{key}: {exc}")], _lost(run.device)
+         if now.first_install_time != run.state.settings_first_install(key):
+             run.state.forget_settings(key)  # reinstalled: what was listed for it is listed again
++        run.state.keep_options(key, now.in_effect, now.first_install_time)  # one you took out of the config is new when it's put back
+         outcomes = [Outcome(False, problem) for problem in now.problems]
+         if now.waits:
+             outcomes.append(Outcome(True, now.waits, pending=True))
+@@ -731,6 +746,10 @@ class SettingsStep:
                  if path in planned.adopt:
                      run.state.record_preset(key, path, written, work.first_install_time)
                      outcomes.append(Outcome(True, f"{key}: {shown} is on record as reap's"))
@@ -906,7 +1056,21 @@ index 69a3fe7..ff9dbbf 100644
          return outcomes, lost
  
      def _await_unpack(
-@@ -810,5 +828,7 @@ class SettingsStep:
+@@ -797,9 +816,12 @@ class SettingsStep:
+         original = workspace.device_dir(run.facts.serial) / "originals" / work.package / file.path.lstrip("/")
+         record = (work.key, file.path, file.whole.decode("utf-8"), work.first_install_time) if file.whole is not None else None
+ 
+-        def writing() -> None:  # a preset's write that stops part way leaves one that is still reap's
++        def writing() -> None:  # a write that stops part way leaves a preset that is still reap's, or options that may be
+             if record is not None:
+                 run.state.begin_preset(*record)
++            if file.options is not None:
++                changes = {change.key[0]: (file.old.get(change.key), change.value) for change in file.changes}
++                run.state.begin_options(work.key, file.path, changes, work.first_install_time, made=file.created)
+ 
+         try:
+             differs = rewrite(run.device, file, self.apps.stored(work.key).facts, original, workspace.var / "tmp", writing)
+@@ -810,5 +832,7 @@ class SettingsStep:
          if record is not None:  # a shader preset: on record as reap's, so a later change to its look reaches it
              run.state.record_preset(*record)
              return Outcome(True, f"{work.key}: wrote {file.shown}")
@@ -916,10 +1080,10 @@ index 69a3fe7..ff9dbbf 100644
          return Outcome(True, f"{work.key}: wrote {count} key{'' if count == 1 else 's'} in {file.shown}")
 diff --git a/tests/test_settings_options.py b/tests/test_settings_options.py
 new file mode 100644
-index 0000000..b60f363
+index 0000000..c974dae
 --- /dev/null
 +++ b/tests/test_settings_options.py
-@@ -0,0 +1,405 @@
+@@ -0,0 +1,535 @@
 +"""A core's own options in RetroArch's options files, through the settings step (docs/topics/writing.md#retroarchs-core-options-
 +files): a made-up Nova with RetroArch set up, the shipped scan and mapping, and the shipped cores' options."""
 +
@@ -1043,11 +1207,17 @@ index 0000000..b60f363
 +    config = GB + f"cores: {{gambatte: {{options: {{{COLOR}: disabled}}}}}}\n"
 +    b = handheld(tmp_path, config)
 +    plan, outcomes = apply(b)
-+    assert lines(plan) == ["record retroarch Gambatte/Gambatte.opt has 1 option as your config gives it already; reap records it"]
-+    assert [each.message for each in outcomes] == ["retroarch: 1 option of Gambatte/Gambatte.opt on record"]
++    assert lines(plan) == ["record retroarch Gambatte/Gambatte.opt: 1 option is as your config gives it already; reap records it"]
++    assert plan.changes and [each.message for each in outcomes] == ["retroarch: 1 option of Gambatte/Gambatte.opt on record"]
 +    assert GAMBATTE not in b.dev.remote_files and quiet(again(b, config))
 +    b = again(b, config, {GAMBATTE: opt(**{COLOR: "auto"})})  # then chosen in RetroArch's menu
 +    assert lines(plan_of(b)) == [] and "was changed on the device ('auto'" in notes(plan_of(b))[0]
++
++
++def test_a_config_with_no_options_has_no_options_file_read(tmp_path):
++    b = handheld(tmp_path, GB, {GAMBATTE: opt(**{COLOR: "auto"})})
++    apply(b)
++    assert not any(path.endswith(".opt") for path in b.dev.reads) and b.run.state.data["options"] == {}
 +
 +
 +# When the device and the config disagree
@@ -1090,7 +1260,7 @@ index 0000000..b60f363
 +    apply(b)
 +    b = again(b, gambatte(), {GAMBATTE: opt(**{COLOR: "internal", PALETTE: "GB - DMG"})})
 +    assert notes(plan_of(b)) == [
-+        f"retroarch: Gambatte/Gambatte.opt {PALETTE} is back at its default ('GB - DMG'; reap wrote 'GB - Pocket'): set on the"
++        f"retroarch: Gambatte/Gambatte.opt {PALETTE} is back at its default ('GB - DMG'; your config gives 'GB - Pocket'): set on the"
 +        " device, or the installed core doesn't take 'GB - Pocket'; reap leaves it"
 +    ]
 +
@@ -1100,7 +1270,7 @@ index 0000000..b60f363
 +    apply(b)
 +    b = again(b, gambatte("GB - Light"), {GAMBATTE: opt(**{COLOR: "internal", PALETTE: "GB - Light"})})
 +    plan, _outcomes = apply(b)
-+    assert lines(plan) == ["record retroarch Gambatte/Gambatte.opt has 1 option as your config gives it already; reap records it"]
++    assert lines(plan) == ["record retroarch Gambatte/Gambatte.opt: 1 option is as your config gives it already; reap records it"]
 +    assert notes(plan) == [] and quiet(again(b, gambatte("GB - Light")))
 +    b = again(b, gambatte("GB - Light"), {GAMBATTE: opt(**{COLOR: "internal", PALETTE: "GB - DMG"})})
 +    assert lines(plan_of(b)) == []  # changed again after: left
@@ -1118,6 +1288,31 @@ index 0000000..b60f363
 +    assert record["files"][GAMBATTE]["values"] == {COLOR: "internal", PALETTE: "GB - Pocket"}
 +
 +
++def test_a_file_you_removed_is_made_again(tmp_path):
++    b = handheld(tmp_path, gambatte())
++    apply(b)
++    del b.dev.remote_files[GAMBATTE]
++    assert len(lines(plan_of(again(b, gambatte())))) == 2
++
++
++def test_a_write_cut_off_before_it_was_read_back_isnt_repeated_over_a_change(tmp_path):
++    b = handheld(tmp_path, gambatte(), {GAMBATTE: opt(**{COLOR: "auto", PALETTE: "GB - DMG"})})
++
++    def lost(command):
++        raise DeviceError("no device")
++
++    b.dev.on(f"rm -f {GAMBATTE}", lost)  # the copy landed, and then adb lost the device
++    _plan, (outcome,) = apply(b)
++    assert not outcome.ok and b"GB - Pocket" in b.dev.remote_files[GAMBATTE]
++    b.dev._handlers = [each for each in b.dev._handlers if not each[0].startswith("rm -f ")]
++    landed = b.dev.remote_files[GAMBATTE]
++    assert [line.split()[0] for line in lines(plan_of(again(b, gambatte())))] == ["record"]
++    b = again(b, gambatte(), {GAMBATTE: landed.replace(b"GB - Pocket", b"GB - Light")})
++    assert not any(PALETTE in line for line in lines(plan_of(b))) and "was changed on the device ('GB - Light'" in notes(plan_of(b))[0]
++    b = again(b, gambatte(), {GAMBATTE: opt(**{COLOR: "auto", PALETTE: "GB - DMG"})})  # or it never landed: written
++    assert len(lines(plan_of(b))) == 2
++
++
 +def built_in(b):
 +    b.run.resolved = replace(b.run.resolved, yours=frozenset())
 +    return plan_of(b)
@@ -1129,6 +1324,23 @@ index 0000000..b60f363
 +    assert lines(plan) == [f"set retroarch Gambatte/Gambatte.opt {COLOR} 'disabled' -> 'internal'"]
 +    assert notes(plan) == [f"retroarch: Gambatte/Gambatte.opt {PALETTE} is 'GB - Light' on the device (the built-in value is"
 +                           " 'GB - Pocket'); reap leaves it"]
++
++
++def test_a_built_in_value_that_goes_and_comes_back_as_another_is_still_reaps(tmp_path):
++    def run_with(b, value):
++        b = again(b, genesis(core=f"genesis_plus_gx_overscan: {value}, {SPRITES}: enabled" if value else f"{SPRITES}: enabled", own=""))
++        b.run.resolved = replace(b.run.resolved, yours=frozenset())
++        plan = plan_of(b)
++        b.step.apply(b.run, plan, b.earlier)
++        b.run.state.save()
++        return b, plan
++
++    b, _plan = run_with(handheld(tmp_path, NONE), "full")
++    b.dev.remote_files[CFG_PATH] = CFG  # something else to write, so that the next apply looks at RetroArch at all
++    b, _plan = run_with(b, None)
++    b, plan = run_with(b, "top/bottom")
++    assert lines(plan) == ["set retroarch Genesis Plus GX/Genesis Plus GX.opt genesis_plus_gx_overscan 'full' -> 'top/bottom'"]
++    assert notes(plan) == []
 +
 +
 +# A system's file
@@ -1182,6 +1394,49 @@ index 0000000..b60f363
 +    assert len([note for note in notes(plan_of(b)) if "back at its default" in note]) == 2
 +
 +
++@pytest.mark.parametrize("more", ["", f", {SPRITES}: enabled"])
++@pytest.mark.parametrize("before", [None, "enabled"])
++def test_a_systems_own_value_holds_while_its_cores_changes_in_the_same_run(tmp_path, before, more):
++    """The Game Gear's is the core's default, or what its file has now; the core's own is another from this run on."""
++    own, core = ("disabled", "enabled") if before is None else ("enabled", "disabled")
++    config = genesis(own=f"{FILTER}: {own}{more}", core=f"{FILTER}: {core}")
++    b = handheld(tmp_path, config, {GENESIS: opt(**{FILTER: before})} if before else None)
++    plan, _outcomes = apply(b)
++    assert f"Genesis Plus GX/gamegear.opt (new) {FILTER} '{core}' -> '{own}'" in lines(plan)[1]
++    assert opt(**{FILTER: own}).strip() in b.dev.remote_files[GAME_GEAR] and opt(**{FILTER: core}) == b.dev.remote_files[GENESIS]
++    assert quiet(again(b, config))
++
++
++def test_a_systems_value_on_record_is_left_once_its_cores_file_is_changed_on_the_device(tmp_path):
++    b = handheld(tmp_path, genesis(), {GENESIS: opt(**{FILTER: "enabled"})})
++    assert lines(apply(b)[0]) == ["record retroarch Genesis Plus GX/gamegear.opt: 1 option is as your config gives it already; reap records it"]
++    b = again(b, genesis(), {GENESIS: opt(**{FILTER: "disabled"})})  # in the menu, in a game on this core
++    plan, _outcomes = apply(b)
++    assert lines(plan) == [] and len(notes(plan)) == 1 and GAME_GEAR not in b.dev.remote_files
++    assert notes(plan)[0].startswith(f"retroarch: Genesis Plus GX/Genesis Plus GX.opt {FILTER} is back at its default ('disabled'")
++    b = again(b, genesis(core=f"{FILTER}: disabled"))  # and once your config is what changes the core's, the system's own is written
++    assert any("gamegear.opt (new)" in line for line in lines(plan_of(b)))
++
++
++def test_an_option_taken_out_of_the_config_is_new_when_it_is_put_back(tmp_path):  # the device never touched
++    b = handheld(tmp_path, genesis(core=f"{FILTER}: enabled"))
++    apply(b)  # the Game Gear's is right with no file, and on record
++    b = again(b, genesis(own="", core=f"{FILTER}: disabled"))
++    apply(b)
++    b = again(b, genesis())
++    plan, _outcomes = apply(b)
++    assert lines(plan)[0].startswith(f"set retroarch Genesis Plus GX/gamegear.opt (new) {FILTER} 'disabled' -> 'enabled'") and notes(plan) == []
++    assert quiet(again(b, genesis()))
++
++
++def test_a_cores_option_counts_as_typed_in_a_systems_file_reap_made(tmp_path):
++    b = handheld(tmp_path, genesis())
++    apply(b)
++    b = again(b, genesis(core=f"{SPRITES}: enabled, genesis_plus_gx_overscan: full"),
++              {GAME_GEAR: opt(**{FILTER: "enabled", "genesis_plus_gx_overscan": "top/bottom"})})
++    assert "set retroarch Genesis Plus GX/gamegear.opt genesis_plus_gx_overscan 'top/bottom' -> 'full'" in lines(plan_of(b))
++
++
 +def test_a_system_that_wants_what_its_core_gives_gets_no_file(tmp_path):
 +    config = genesis(core=f"{FILTER}: enabled")
 +    b = handheld(tmp_path, config)
@@ -1211,6 +1466,22 @@ index 0000000..b60f363
 +    overscan = genesis(own="genesis_plus_gx_overscan: full")
 +    plan = built_in(handheld(tmp_path, overscan, {GENESIS: opt(genesis_plus_gx_overscan="top/bottom")}))
 +    assert lines(plan) == [] and len(notes(plan)) == 1 and "is 'top/bottom' on the device (the built-in value is 'full')" in notes(plan)[0]
++
++
++def test_a_built_in_value_left_in_the_cores_file_is_left_in_a_new_systems(tmp_path, monkeypatch):
++    core = f"{SPRITES}: enabled"
++    ours = ("cores", "genesis_plus_gx", "options", SPRITES)
++
++    def with_built_in(b):  # the core's option built in, the Game Gear's yours
++        b.run.resolved = replace(b.run.resolved, yours=b.run.resolved.yours - {ours})
++        return b
++
++    b = with_built_in(handheld(tmp_path, genesis(own="", core=core)))
++    apply(b)
++    b = with_built_in(again(b, genesis(core=core), {GENESIS: opt(**{SPRITES: "disabled"})}))
++    apply(b)
++    assert opt(**{SPRITES: "disabled"}) in b.dev.remote_files[GAME_GEAR]
++    assert lines(plan_of(with_built_in(again(b, genesis(core=core))))) == []
 +
 +
 +def test_a_system_whose_folder_is_its_cores_name_has_one_file(tmp_path):  # PokeMini's folder is pokemini
@@ -1245,6 +1516,22 @@ index 0000000..b60f363
 +    ]
 +
 +
++def test_one_file_for_every_core_is_no_news_to_a_config_with_no_options(tmp_path):
++    assert notes(plan_of(handheld(tmp_path, GB, cfg=b'global_core_options = "true"\n'))) == []
++
++
++@pytest.mark.parametrize("key, held, raw, files", [
++    ("global_core_options", "true", "false", [GENESIS, GAME_GEAR]), ("global_core_options", "false", "true", []),
++    ("game_specific_options", "false", "true", [GENESIS, GAME_GEAR]), ("game_specific_options", "true", "false", [GENESIS]),
++])
++def test_a_switch_your_config_changes_counts_in_the_run_that_writes_it(tmp_path, key, held, raw, files):
++    config = genesis(core=f"{SPRITES}: enabled") + f"apps: {{retroarch: {{raw: {{retroarch.cfg: {{{key}: {raw}}}}}}}}}\n"
++    b = handheld(tmp_path, config, cfg=f'{key} = "{held}"\n'.encode())
++    apply(b)
++    assert sorted(path for path in b.dev.remote_files if path.endswith(".opt")) == sorted(files)
++    assert lines(plan_of(again(b, config))) == []
++
++
 +def test_with_folder_files_off_only_the_cores_is_written(tmp_path):
 +    off = b'game_specific_options = "false"\n'
 +    b = handheld(tmp_path, genesis(core=f"{SPRITES}: enabled"), {GAME_GEAR: opt(**{FILTER: "disabled"})}, cfg=off)
@@ -1269,6 +1556,14 @@ index 0000000..b60f363
 +    assert b.dev.remote_files[f"{CONFIG}/NeoCD/NeoCD.opt"] == opt(neocd_bios="My own BIOS") and quiet(again(b, config))
 +    b = again(b, config, {f"{CONFIG}/NeoCD/NeoCD.opt": opt(neocd_region="USA")})  # its line gone, and the core gives no default
 +    assert "neocd_bios was changed on the device (no line for it; your config gives 'My own BIOS')" in notes(plan_of(b))[0]
++
++
++def test_a_file_made_in_the_apps_own_storage_is_said_not_to_keep_what_its_menu_changes(tmp_path):
++    b = handheld(tmp_path, gambatte(), cfg=f'rgui_config_directory = "{STORAGE}/Android/data/{RETROARCH}/files/config"\n'.encode())
++    said = ("retroarch: Gambatte/Gambatte.opt will be in retroarch's own folder under Android/data, where it can't save over a file reap"
++            " makes: an option you change in its menu won't last there")
++    plan, _outcomes = apply(b)
++    assert notes(plan) == [said] and quiet(again(b, gambatte()))
 +
 +
 +def test_another_options_file_in_the_cores_folder_is_noted_where_reap_wants_options(tmp_path):
@@ -1315,7 +1610,7 @@ index 0000000..b60f363
 +    assert b.dev.remote_files[GAME_GEAR] == opt(**{SPRITES: "enabled"}) + opt(**{FILTER: "enabled"})
 +
 +
-+def test_a_write_the_device_refuses_records_nothing(tmp_path):
++def test_a_write_the_device_refuses_is_listed_again(tmp_path):
 +    b = handheld(tmp_path, gambatte())
 +
 +    def refuse(command):
@@ -1323,8 +1618,7 @@ index 0000000..b60f363
 +
 +    b.dev.on(f"cp {GAMBATTE}", refuse)
 +    _plan, (outcome,) = apply(b)
-+    assert not outcome.ok and b.run.state.data["options"] == {}
-+    assert len(lines(plan_of(again(b, gambatte())))) == 2  # listed again
++    assert not outcome.ok and len(lines(plan_of(again(b, gambatte())))) == 2
 diff --git a/tests/test_settings_step.py b/tests/test_settings_step.py
 index 29d8c7a..1105082 100644
 --- a/tests/test_settings_step.py
@@ -1369,7 +1663,7 @@ index 29d8c7a..1105082 100644
 
 ### Task 4: Seeing it run
 
-- [ ] **Step 1: The suite on both Pythons.** Expected: 3252 passed, 1 skipped, on each.
+- [ ] **Step 1: The suite on both Pythons.** Expected: 3270 passed, 1 skipped, on each.
 - [ ] **Step 2: The command line against the tests' simulated device,** with a config that names options for a core and for one system: `plan`, `apply`,
   `plan` again (no line for an option), a game played (every option in the file), an option changed in the file (left, with the note), the config changed
   (written).
