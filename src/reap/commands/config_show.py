@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from reap.commands.common import add_device_options, load_configs, select
+from reap.config.options import unused_options
 from reap.config.resolve import resolve
 from reap.config.settings import secret_paths
 from reap.config.show import render
@@ -27,5 +28,6 @@ def run(ctx, args) -> int:
             file=ctx.err,
         )
     worked_out = answers(resolved, builtin.settings, builtin.apps)
-    print(render(resolved, secret_paths(resolved.values, builtin.apps), worked_out), file=ctx.out)
+    secret, unused = secret_paths(resolved.values, builtin.apps), unused_options(resolved.values, builtin.apps)
+    print(render(resolved, secret, worked_out, unused), file=ctx.out)
     return 0

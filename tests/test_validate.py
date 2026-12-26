@@ -357,12 +357,6 @@ def test_a_scoped_file_takes_no_raw_keys(apps):
     assert "apps.retroarch.raw: unknown key `gamelist.xml`" in message
 
 
-def test_core_options_arent_read_yet(apps):
-    message = problems({"cores": {"snes9x": {"options": {"snes9x_overclock": "100%"}}}}, apps=apps)
-    assert "cores.snes9x.options: core options aren't read yet (the core's stored facts hold none), so cores take no options yet" in message
-    assert "cores.snes9x.options: expected a map" in problems({"cores": {"snes9x": {"options": "x"}}}, apps=apps)
-
-
 def test_data_folder_only_where_the_app_lets_it_move(apps):
     validate_layer({"apps": {"ppsspp": {"data_folder": "Emulators/PSPGames"}}}, "config.yaml", user=True, system_ids=IDS, apps=apps)
     message = problems({"apps": {"retroarch": {"data_folder": "Emulators/RetroArch"}, "ppsspp": {"data_folder": 3},

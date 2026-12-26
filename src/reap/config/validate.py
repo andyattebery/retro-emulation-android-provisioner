@@ -10,6 +10,7 @@ from typing import Any, Callable, Collection, Iterable
 from reap.appdata import (
     NO_SHADER,
     Apps,
+    CoreOption,
     Setting,
     ShaderFacts,
     UnusablePreset,
@@ -27,6 +28,7 @@ from reap.appdata import (
     shader_name,
 )
 from reap.config.match import match_tier
+from reap.config.options import options_of, owner, running_core
 from reap.errors import ConfigError
 
 TOP_KEYS = (
@@ -45,7 +47,7 @@ MOVED_KEYS = {("obtainium", "install"): "apps.obtainium.install"}  # still unkno
 GONE_KEYS = {("pack", "variant"): "the pack has shipped one file since v8.0.0; remove this key"}
 ENTRY_KEYS = {
     "chipsets": ("description", "soc_models"),
-    "systems": ("enabled", "emulator", "core", "settings"),
+    "systems": ("enabled", "emulator", "core", "settings", "options"),
     "apps": ("pack_id", "package", "source", "install", "hold", "settings", "raw", "data_folder"),
     "cores": ("builds", "settings", "options"),
 }
@@ -189,7 +191,7 @@ def _check_entries(kind, value, path, problems, *, user, system_ids, settings, a
             elif key == "raw":
                 _check_raw(val, here, name, problems, apps)
             elif key == "options":
-                _check_options(val, here, problems)
+                _check_options(val, f"{here}.options", problems, core=name if kind == "cores" else None, apps=apps)
             elif key == "data_folder":
                 _check_data_folder(val, here, name, problems, apps)
 
@@ -361,12 +363,58 @@ def _check_raw_level(level, path, prefix, facts, file, paths, problems, format, 
             problems.unknown(path, part, sorted(nexts))
 
 
-def _check_options(value, here, problems) -> None:
-    """`cores.<core>.options`: a map, refused for now: nothing checks one against the core's stored options, or writes it."""
+def no_options(core: str, apps: Apps) -> str | None:
+    """Why reap knows no options of a core, or None when it knows them."""
+    stored = apps.core(core)
+    if stored is None:
+        return f"reap has no facts of a core `{core}`, so it knows none of its options{_hint(core, apps.cores())}"
+    if stored.options is None:
+        return f"reap doesn't know `{core}`'s options: the core builds its list of them as it runs, which reap can't read yet"
+    return None
+
+
+def _no_such_option(name: str, core: str, options: dict[str, CoreOption], apps: Apps) -> str:
+    whose = owner(name, apps)
+    return f"`{name}` isn't an option of `{core}`" + (f"; it is one of `{whose}`'s" if whose else _hint(name, options))
+
+
+def _check_options(value, path, problems, *, core, apps) -> None:
+    """One tier's `cores.<core>.options`, each option and its value checked against the core's stored options, or, with
+    `core` None, its `systems.<system>.options`, of which only the form is: which core the system runs on is known
+    once the tiers have merged (_system_options)."""
     if not isinstance(value, dict):
-        problems.add(f"{here}.options: expected a map")
-    else:
-        problems.add(f"{here}.options: core options aren't read yet (the core's stored facts hold none), so cores take no options yet")
+        problems.add(f"{path}: expected a map")
+        return
+    if core is not None and value and (why := no_options(core, apps)) is not None:
+        problems.add(f"{path}: {why}")
+        return
+    options = options_of(core, apps)
+    for name, val in value.items():
+        if not isinstance(name, str):
+            problems.add(f"{path}: names must be text; quote `{name}`")
+        elif not isinstance(val, (str, bool, int, float)):
+            problems.add(f"{path}.{name}: expected text, a number, or true or false")
+        elif core is not None and name not in options:
+            problems.add(f"{path}: {_no_such_option(name, core, options, apps)}")
+        elif core is not None and (message := options[name].check(val)) is not None:
+            problems.add(f"{path}.{name}: {message}")
+
+
+def _system_options(path: str, spec: dict, problems: _Problems, apps: Apps) -> None:
+    """A system's options in the merged config, against the core it runs on. One that another core has is unused, not an
+    error (reap.config.options.unused_options), as is any on a system that isn't on RetroArch; a name no core has is refused."""
+    core = running_core(spec)
+    options = options_of(core, apps)
+    for name, value in spec["options"].items():
+        if name in options:
+            if (message := options[name].check(value)) is not None:
+                problems.add(f"{path}.{name}: {message}")
+        elif owner(name, apps) is None:
+            if core is None:
+                every = [each for one in apps.cores() for each in options_of(one, apps)]
+                problems.add(f"{path}: `{name}` isn't an option of any core reap knows{_hint(name, every)}")
+            else:
+                problems.add(f"{path}: {no_options(core, apps) or _no_such_option(name, core, options, apps)}")
 
 
 def _check_data_folder(value, here, app, problems, apps) -> None:
@@ -505,11 +553,14 @@ def validate_resolved(
     *,
     pack: Callable[[], ShaderFacts | None] | None = None,
     names: Collection[str] = (),
+    stored: Apps | None = None,
 ) -> None:
-    """Check one device's merged config. `settings` is the settings list; None means the shipped one. `names` are the
+    """Check one device's merged config. `settings` is the settings list, and `stored` holds the cores' facts that a system's
+    options are checked against; None means the shipped ones. `names` are the
     looks of the table of shader names to check against the shader facts, which `pack` loads: those one of your tiers
     touches. The built-in table is the same on every run, so a test checks it, not each run."""
     settings = load_settings() if settings is None else settings
+    stored = Apps(settings=settings) if stored is None else stored
     problems = _Problems(where)
     table = values.get("shaders") or {}
     for name, entry in table.items():
@@ -535,8 +586,12 @@ def validate_resolved(
             core = spec.get("core")
             if not core:
                 problems.add(f"systems.{system}: RetroArch needs a `core`")
+                continue  # with no core, or no such core, nothing can say which options it has
             elif core not in cores:
                 problems.add(f"systems.{system}.core: `{core}` is not a core{_hint(core, cores)}")
+                continue
+        if spec.get("options"):
+            _system_options(f"systems.{system}.options", spec, problems, stored)
     for key, spec in apps.items():
         if not {"pack_id", "source", "package"} & spec.keys():  # a package alone: from extra-apks/ only
             problems.add(f"apps.{key}: needs a pack_id, a source, or a package (for an app that comes only from extra-apks/)")
