@@ -100,7 +100,7 @@ def arrangement_for(controller: Controller | None, mode: str) -> tuple[Arrangeme
     """The arrangement the apps' binds are built in, and a note when it isn't `mode`'s
     (docs/topics/writing.md#the-controller-mode)."""
     if controller is None:
-        return None, "no controller facts for this model: the controller mode isn't set and its apps get no binds"
+        return None, "no controller facts for this model: the controller mode isn't set, and reap writes its apps no binds"
     if mode not in controller.arrangements and len(controller.arrangements) == 1:
         [(name, arrangement)] = controller.arrangements.items()
         model = controller.probed.model
@@ -298,7 +298,6 @@ def _no_key_notes(
 
 def _binds(
     app: str, mapping: Mapping, stored: StoredScan | None, effective: _Effective, arrangement: Arrangement | None,
-    raws: frozenset[tuple[str, tuple[str, ...]]] = frozenset(),
 ) -> list[KeyChange | Instruction | Note]:
     """The mapping's device key, then its bind slots, each as this arrangement's input for it in every key the slot
     names; the four face slots swapped for `controls.layout: nintendo` when the app has no key of its own for the
@@ -309,8 +308,7 @@ def _binds(
         return []
     swap = _value(effective, "controls.layout", "xbox") == "nintendo" and "controls.layout" not in mapping.settings
     if binds.route == "by_hand":
-        yours = "controls.layout" in effective and effective["controls.layout"].yours
-        return _binds_by_hand(app, binds, stored, swap, arrangement, raws, yours)
+        return _binds_by_hand(app, binds, stored, swap, arrangement)
     if arrangement is None:
         return [Note(f"{app}: no controller facts for this model, so no binds")]
     got: list[KeyChange | Note] = []
@@ -334,25 +332,15 @@ def _binds(
 
 def _binds_by_hand(
     app: str, binds: Binds, stored: StoredScan, swap: bool, arrangement: Arrangement | None,
-    raws: frozenset[tuple[str, tuple[str, ...]]], yours: bool,
 ) -> list[Instruction | Note]:
     """Binds the app keeps where adb can't write, as one step for you: each slot's key with the position it goes on,
     worked out as for a file. It is the app's default when every slot's key starts as what that position sends here. A
-    key of yours in `apps.<app>.raw` stands over the layout's, so it is left out, with a note where the layout is `yours`
-    too; a slot the encoder can't write here is a note. On a model with no controller facts reap can't tell what the
-    app starts with here, so the line is listed."""
+    slot the encoder can't write here is a note. On a model with no controller facts reap can't tell what the app starts
+    with here, so the line is listed."""
     got: list[Instruction | Note] = []
     said: list[str] = []
     starts_so = arrangement is not None
     for slot, keys in binds.slots.items():
-        if yours:
-            got += [
-                Note(f"{app} controls.layout: apps.{app}.raw sets {'/'.join(key)} instead")
-                for key in keys if (binds.file, key) in raws
-            ]
-        keys = tuple(key for key in keys if (binds.file, key) not in raws)
-        if not keys:
-            continue
         source = SWAP.get(slot, slot) if swap else slot
         encoded = None
         if arrangement is not None:
@@ -509,8 +497,7 @@ def app_wanted(
             change = replace(change, yours=effective[name].yours)
         got.append(change)
     got += _no_key_notes(app, mapping, settings, effective, shape)
-    raws = frozenset(ref for item in raw or [] if (ref := _ref(item)) is not None)
-    got += _binds(app, mapping, stored, effective, arrangement, raws)
+    got += _binds(app, mapping, stored, effective, arrangement)
     got = _with_raw(app, mapping, got, raw or [], effective, level)
     return _one_action_each(app, mapping, stored, got, mod)
 

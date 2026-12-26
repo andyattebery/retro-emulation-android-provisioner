@@ -25,6 +25,8 @@ ROUTES = ("file", "import", "automation", "by_hand")
 ENCODERS = ("text", "keycode", "device_name", "ppsspp_binding", "dolphin_expression", "flycast_binding")
 FIRST_RUN = ("nothing", "tap", "pick")
 BIND_ROUTES = ("file", "by_hand")  # where a binds block goes: a file reap writes, or the app's own screens
+# The binds files in an app's own storage, whose values no screen of the app shows as they are (`97`, `15-,0-`).
+_PRIVATE_BINDS = ("hakux_binds", "melonds_binds")
 
 
 @dataclass(frozen=True)
@@ -445,6 +447,11 @@ class Mapping:
             shown |= {(self.binds.file, key) for keys in self.binds.slots.values() for key in keys}
         return shown
 
+    def lays_out(self, file: str, key: tuple[str, ...]) -> bool:
+        """Whether a key is a slot's of a by-hand binds block, so the layout's one line sends you to it."""
+        binds = self.binds
+        return binds is not None and binds.route == "by_hand" and file == binds.file and any(key in keys for keys in binds.slots.values())
+
     def uses(self) -> set[tuple[str, tuple[str, ...]]]:
         """(file, key) for every key the mapping writes, reads or sends you to: each file route's, each by-hand route's that
         names one, each of a bind slot's, the device key, the emulator's, and the shader block's three."""
@@ -758,7 +765,8 @@ def _shader_problems(mapping: Mapping, facts: Any, own: dict, settings: dict[str
 def raw_refusal(app: str, mapping: Mapping | None, facts: Facts, key: Key) -> str | None:
     """Why `apps.<app>.raw` can't set a key, with what to set instead; None when it can (docs/topics/settings.md#an-apps-
     own-keys). A folder only a pick grants; a key that moves a folder reap has a setting for, which also makes the folder
-    and says what is left behind; and the switch a look goes with."""
+    and says what is left behind; the switch a look goes with; a button the by-hand layout names, since two lines would then
+    ask for one button; and any key of a binds file only the app writes."""
     if key.type == "picker_uri":
         return "only a pick in the app grants what this key names, so writing it does nothing"
     for place in facts.places.values():
@@ -767,6 +775,11 @@ def raw_refusal(app: str, mapping: Mapping | None, facts: Facts, key: Key) -> st
                 return f"this key moves the app's {place.purpose} folder; set apps.{app}.settings.folders.{place.purpose}"
     if mapping is not None and mapping.shader is not None and mapping.shader.switch == KeyRef(key.file, key.key):
         return f"reap turns shaders on and off with a look; set apps.{app}.settings.{mapping.shader.setting}"
+    layout = f"apps.{app}.settings.controls.layout"
+    if mapping is not None and mapping.lays_out(key.file, key.key):
+        return f"reap lists this button with the layout; set {layout}"
+    if facts.places[key.file].format in _PRIVATE_BINDS:
+        return f"reap can't write this file, and the app's screens show no such value; set {layout} or apps.{app}.settings.hotkeys"
     return None
 
 

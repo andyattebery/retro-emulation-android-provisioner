@@ -399,12 +399,17 @@ Rules:
   notes on every run that it does nothing. A value of yours for one core or system is the more specific, so it stands there.
 - **You write the value plainly,** whatever the app's file looks like: `true` or `false` for a key that is one or the
   other, a choice by the app's own value as the stored scan lists it, a number as a number.
-- **Three kinds of key are refused,** since another way does what you mean:
+- **Five kinds of key are refused,** since another way does what you mean, or none does:
   - one that moves a folder reap has a setting for, such as RetroArch's `savefile_directory`: `folders.saves` also makes the
     folder and says what is left in the old one;
   - the switch that goes with a look, `video_shader_enable`: `display.shader` sets it, with the preset it needs;
   - one that names a folder or file only Android's picker grants, such as Dolphin's `ISOPath0`: the key alone gives the app
-    nothing.
+    nothing;
+  - a button that an app's by-hand layout names, such as ARMSX2's `pad.map.cross`: `controls.layout` lists those buttons in one
+    line ([writing.md](writing.md#controller-binds));
+  - any key of a binds file that only the app writes: hakuX's `controllers.json`, and melonDS's and WatermelonDS's
+    `controller_config.json`. A bind is stored there in a form no screen of the app shows, such as `97` or `15-,0-`. Set
+    `controls.layout`, and the `hotkeys` settings the app takes.
 - **A key that moves any other folder** (`rgui_config_directory`, `system_directory`) is written like the rest. reap goes by the
   folder the app has now until then, so run reap again after it for what goes in the new one. The same goes for
   `auto_overrides_enable`: a run that turns it on writes the files for cores and systems on the next.

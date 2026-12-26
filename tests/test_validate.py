@@ -318,6 +318,18 @@ def test_a_raw_string_with_a_line_break_is_refused_on_a_line_format():
      "video_shader_enable: reap turns shaders on and off with a look; set apps.retroarch.settings.display.shader"),
     ("dolphin", "Dolphin.ini", {"General": {"ISOPath0": "content://x"}},
      "General.ISOPath0: only a pick in the app grants what this key names, so writing it does nothing"),
+    ("armsx2", "ARMSX2.xml", {"pad.map.cross": 97},  # a slot of its by-hand binds
+     "pad.map.cross: reap lists this button with the layout; set apps.armsx2.settings.controls.layout"),
+    ("hakux", "controllers.json", {"A": "97"}, "A: reap lists this button with the layout; set apps.hakux.settings.controls.layout"),
+    ("hakux", "controllers.json", {"START": "108"},  # no slot, but in a binds file
+     "START: reap can't write this file, and the app's screens show no such value; set apps.hakux.settings.controls.layout or"
+     " apps.hakux.settings.hotkeys"),
+    ("melonds", "controller_config.json", {"PAUSE": "97"},
+     "PAUSE: reap can't write this file, and the app's screens show no such value; set apps.melonds.settings.controls.layout or"
+     " apps.melonds.settings.hotkeys"),
+    ("watermelonds", "controller_config.json", {"PAUSE": "15-,0-"},
+     "PAUSE: reap can't write this file, and the app's screens show no such value; set"
+     " apps.watermelonds.settings.controls.layout or apps.watermelonds.settings.hotkeys"),
     ("ppsspp", "ppsspp.ini", {"SystemParam": {"NickName": " x"}},
      "SystemParam.NickName: a value in an INI file can't start or end with a space"),
     ("retroarch", "retroarch.cfg", {"netplay_nickname": 'a"b'},
@@ -331,6 +343,12 @@ def test_a_raw_string_with_a_line_break_is_refused_on_a_line_format():
 def test_a_raw_key_or_value_that_would_do_harm_or_nothing_is_refused(app, file, keys, why):  # the shipped facts
     message = problems({"apps": {app: {"raw": {file: keys}}}})
     assert f"apps.{app}.raw.{file}.{why}" in message
+
+
+def test_a_button_that_is_in_no_slot_of_a_by_hand_layout_or_in_a_file_reap_writes_takes_a_raw_key():
+    validate_layer({"apps": {"armsx2": {"raw": {"ARMSX2.xml": {"pad.map.start": 108}}},
+                             "retroarch": {"raw": {"retroarch.cfg": {"input_player1_a_btn": 97}}}}},
+                   "config.yaml", user=True, system_ids=IDS)
 
 
 def test_a_scoped_file_takes_no_raw_keys(apps):

@@ -632,12 +632,12 @@ each `<label>` the app's own name for the slot's key (a slot's several keys are 
 - **It's listed only where the app doesn't have the layout already:** when every slot's key starts, by its stored default, as
   what its position sends here, there is nothing to do, and the line is listed only to undo one listed before. A key with no
   stored default counts as different.
-- **It names every slot,** not only the ones that differ, so its text depends on the layout you want alone.
+- **It names every slot** the encoder can write here, not only the ones that differ, so its text says the whole layout you want.
 - **On a model with no controller facts** reap can't tell what the app starts with, so the line is listed. It names positions,
   which need no facts.
-- **A slot whose key `apps.<app>.raw` sets** is left out of the line. Where `controls.layout` is a value of yours, that gets
-  the note any setting beaten by a raw key gets ([An app's own keys](#an-apps-own-keys)).
-- **A slot the encoder can't write here** is left out too, with the same note as for a file.
+- **`apps.<app>.raw` can't set one of its buttons,** nor any key of a binds file only the app writes
+  ([settings.md](settings.md#an-apps-own-keys)), so one line says it all.
+- **A slot the encoder can't write here** is left out, with the same note as for a file.
 
 A wrong full binding can leave an app with no input at all (Dolphin, for example, ties its binds to a
 device name), so `plan` lists every bind before `apply` writes it.
