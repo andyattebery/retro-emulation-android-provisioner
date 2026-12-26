@@ -1,0 +1,344 @@
+# Copying your library as part of a reap run: design view
+
+**Status:** a design for the user's approval. Nothing is built, in reap or in copy-library.
+**Facts behind it:** `tasks/2026-12-25-library-copy-design.md` (copy-library's command line, with file and line),
+`tasks/2026-12-22-copy-library-facts.md` (what it puts where), `tasks/2026-12-23-rp5-run.md` (what went wrong by hand).
+
+## What it is for
+
+Today a handheld takes two tools and a person in between: copy-library for the games, BIOS and artwork, reap for the apps
+and their settings. On the RP5 that meant the copy ran on the side, the apps that need a BIOS waited for it, a second `apply`
+was needed once the files were there, a card was filled to its last GB, and nobody saw it coming in a `plan`.
+
+After this, `library:` in reap's config makes the copy part of the run. `reap plan` says what would be copied, how big it is
+and whether it fits. `reap apply` copies the system files before the apps are set up and the games after, and a second `plan`
+lists nothing.
+
+reap still copies no game itself. It starts your copy tool, reads what the tool says, and checks that the two agree.
+
+## The pieces
+
+| piece | where | what it does |
+|---|---|---|
+| **A report** | copy-library | one command that says, as JSON and without copying: where each kind goes on this device, each folder's size, what is still to send, whether it fits, what it leaves out and why |
+| **`library:` in the config** | reap | which command starts the tool, which kinds to copy, how much to keep free; per system, which of your sets |
+| **The tool's caller** | reap, a new unit `reap.library` | starts the tool for one device, reads the report into a closed schema, checks it against reap's own folders and systems |
+| **Two steps** | reap | `library files` (system files) before the settings step; `library games` (games, then artwork) as the last step |
+| **The settings step, told what is coming** | reap | plans each app's system files from the files the first step will bring, so one `plan` and one `apply` do it |
+| **Outcomes as they happen** | reap's pipeline | each step's results are printed when it ends, so what is yours to do is on screen before the long copy starts |
+
+## The flow
+
+```
+reap plan
+  └─ library files: asks the tool for the report (one call, all kinds)
+       ├─ can't start it, or can't reach the library ─► one note; the other steps plan as before
+       ├─ the tool and reap disagree on a folder or a system ─► problem naming both; that kind isn't copied
+       ├─ games and system files don't fit ─► problem: short by how much, the largest systems, the line that changes a set
+       ├─ artwork doesn't fit where ES-DE keeps it ─► warning: not copied, and the line that moves it
+       └─ lines: what is still to send, per kind, with its size and where it goes
+  └─ settings: system files planned as if the first step had run
+  └─ library games: its lines, from the same report
+
+reap apply
+  apps ─► grants ─► cores ─► library files ─► settings ─► obtainium import ─► library games
+                              (minutes)        (your picks are listed here)     (hours; you can use the device)
+```
+
+**Why two steps.** ARMSX2 can't finish its setup without a BIOS folder to pick, DuckStation wants its BIOS, and reap itself
+gives RetroArch, Dolphin and Flycast their files from `BIOS/<system>/`. All of that is 0.4 GB and took 3 minutes on the RP5.
+The games are 395 GB and nothing reap does needs them: an app is asked for a ROM folder, and reap makes that folder whether
+or not it is full yet. So the small copy goes before the settings step and the long one goes last, after the Obtainium
+import, which stays the last thing that opens anything on the screen. While the games copy, you make the picks and the
+by-hand settings; only playing a system waits for its games.
+
+**Why the settings step is told what is coming.** In `apply`, a copy of a system file that `plan` didn't list fails with
+`run plan again`. That is the rule that makes `plan` the whole truth, and it stays. So `plan` has to list those copies
+before the files are on the device: the report gives the names and sizes of the system files the first step brings, and the
+settings step plans from the folder as it is plus those. A file planned this way can't be compared with one already in the
+app's folder until it has arrived; `apply` compares it then, as it does now.
+
+**What one `plan` can't know.** A file a core looks for only beside its games (MAME 2003-Plus's sets) is judged from the ROM
+folder, and the report gives games as counts, not names. The first `plan` may carry a note for such a file that the `plan`
+after the copy doesn't.
+
+## What you write
+
+```yaml
+library:
+  command: copy-library          # how to start your copy tool. Without this line nothing is copied
+  copy: [games, system_files, artwork]   # the kinds; all three unless you say
+  artwork: card                  # or internal. Left out: wherever ES-DE keeps its artwork
+  keep_free: {card: 10, internal: 10}    # GB left free on each storage; these are the defaults
+
+settings:
+  folders:
+    roms: card:ROMs              # the folders the tool fills; `card:` is the device's SD card
+    system_files: card:BIOS
+
+systems:
+  sony_playstation: {library: {set: minimal}}   # which of your sets of this system's games
+  snk_neo_geo_cd: {library: {set: none}}        # none of its games
+```
+
+- **`library.command`** is a command line: `copy-library` on your PATH, or `uv run --project <its checkout> copy-library`.
+  No built-in profile sets it, so a config without `library:` behaves exactly as today.
+- **Where your library is stays in copy-library's own config.** reap doesn't read that file and has no key for it.
+- **Which systems** is decision 1. As recommended: the systems enabled for the device, so there is one list.
+- **`set`** is copy-library's "variant": `minimal`, `best`, `tiny`, whatever your library names them. It merges through the
+  waterfall, so a profile for a handheld with a 256 GB card picks smaller sets than one with 1 TB.
+- **`card:`** in a folder saves writing the card's id, which differs per card. Without it you write
+  `/storage/1234-ABCD/ROMs`, and `plan` prints that path when the folders disagree. `device.storage` stays as it is, so
+  saves and states stay on internal storage.
+
+## What `plan` and `apply` show
+
+A new handheld with a 512 GB card:
+
+```
+  library          system files   20 systems, 0.4 GB -> /storage/1234-ABCD/BIOS
+  copy             retroarch      3 files /storage/1234-ABCD/BIOS/sega_cd -> /storage/emulated/0/RetroArch/system   (once copied from your library)
+  pick             armsx2         pick /storage/1234-ABCD/BIOS/sony_playstation_2 on its BIOS page
+  …
+  library          games          37 systems, 395.2 GB -> /storage/1234-ABCD/ROMs   (fits: 71.4 GB spare, keeping 10)
+  library          artwork        23 systems, 18.9 GB -> /storage/emulated/0/ES-DE/downloaded_media   (fits: 76.1 GB spare, keeping 10)
+  note             library: no games in your library for microsoft_xbox, sega_naomi, nintendo_pokemon_mini, nintendo_virtual_boy
+  note             library: the games are copied last; what is yours to do can be done meanwhile
+```
+
+When it doesn't fit:
+
+```
+  problem          library: games and system files need 431.2 GB; the card has 402.0 GB free, keeping 10: short by 39.2 GB. No games are copied
+  note             library: the largest are sony_playstation_2 148.0 GB (set default; also minimal), sega_saturn 61.3 GB (best; also minimal),
+                   nintendo_gamecube 44.0 GB (minimal; also best, tiny). A smaller set: systems.<system>.library.set; none of a system's games: set: none
+  warning          library: artwork (18.9 GB) doesn't fit internal storage (12.1 GB free, keeping 10): not copied. It fits the card: library.artwork: card
+```
+
+The system files are asked for by themselves, so they are copied and the apps get them even when the games don't fit.
+
+`apply`, with each step's results printed as it ends:
+
+```
+  ok    library: system files for 20 systems copied in 3 min 1 s
+  ok    retroarch: 3 files copied to /storage/emulated/0/RetroArch/system
+  ok    armsx2: pick /storage/1234-ABCD/BIOS/sony_playstation_2 on its BIOS page
+  …
+  the games copy starts now: 395.2 GB. What is listed above is yours to do meanwhile. Ctrl-C stops it; the next apply goes on from there
+  [4/37] roms sony_playstation_2 -> /storage/1234-ABCD/ROMs/ps2
+    61.2 GB of 148.0 GB (41%), 84.1 MB/s
+  …
+  ok    library: games for 37 systems copied in 1 h 22 min
+  ok    library: artwork for 23 systems copied in 6 min
+```
+
+The lines between are copy-library's own, passed through untouched: it draws its progress line only on a terminal, so reap
+gives it the terminal and reads nothing from it. What happened is taken from the tool's exit code and a fresh report
+afterwards, never from its text.
+
+A second `plan` lists nothing for the library. A `plan` after an interrupted copy lists what is left:
+`library  games  21 systems, 212.4 GB of 395.2 GB still to copy -> …`.
+
+## How reap knows the copy is done
+
+This is decision 2. As recommended: **it asks the tool, every time.** The report lists both sides, file by file, by name and
+size, which is exactly how copy-library itself decides what to send when it is run again. So "done" means the same thing to
+both tools, and reap keeps no second opinion that could go stale: a game deleted on the device, a card swapped for another,
+or new games in your library all show up in the next `plan` as something to copy.
+
+- **When the library can't be reached** (the computer is away from it), `plan` doesn't fail. It says
+  `library: couldn't ask copy-library (<its message>): not checked. It last reported everything copied on 2026-12-25`, as a
+  note, and the other steps go on. reap records the last report's summary for that line and for nothing else.
+- **Sizes, not contents.** A file of the right size with the wrong contents isn't noticed, by either tool.
+
+## Space
+
+- **A card is never filled.** `keep_free` is passed to the tool, which already refuses a copy that would go past it: 10 GB
+  on each storage unless you say. copy-library's own setting is 1 GB on a card, which is how the RP5's card got to 0.8 GB.
+  reap never passes `--force`.
+- **Games and system files that don't fit are not copied at all,** which is copy-library's rule: the problem line says how
+  short, names the largest systems with the set each takes and its other sets, and the config line that changes one.
+  Choosing what is left out is choosing a smaller set, or `set: none`, for a system; `plan` again shows the new total.
+- **Artwork goes where ES-DE looks for it,** read from the device: its `MediaDirectory` if that is set, else
+  `downloaded_media` in its data folder, which is internal storage unless you moved it. Internal storage is the default
+  because the card is for games. The tool copies artwork whole or not at all, after the games have their room.
+- **When the artwork doesn't fit there** is decision 3. As recommended: `plan` says so, says where it would fit, and
+  `library.artwork: card` (or `internal`) is the one line that moves it: reap then points ES-DE's `MediaDirectory` at
+  `<that storage>/ES-DE/downloaded_media`, with ES-DE closed, and the tool copies there.
+- **An artwork folder the tool can't fill:** copy-library writes artwork only to `<a storage>/ES-DE/downloaded_media`. If
+  ES-DE's is anywhere else, `plan` notes that the artwork isn't copied and why.
+
+## Time
+
+- **What you see:** the size before it starts, then copy-library's own lines: which system, how much of how much, and the
+  speed. A slow line (the RP5's copy ran at 2 MB/s through a relay) shows there in the first minute, and Ctrl-C costs nothing.
+  `plan` gives a time only when reap has the speed of an earlier copy to this device to go by.
+- **Interrupted** (Ctrl-C, a cable, a sleeping computer): every finished file stays. The file being written is left short,
+  under its own name, until the next run sends it again; until then ES-DE may list a game that doesn't start. reap ends the
+  step with `interrupted: 16 of 37 systems done; run apply again to go on`, exit 1, and the next `apply` sends only what is
+  missing.
+- **Nothing waits for it.** It is the last step, so every app is installed and set before it starts. With `--all`, the
+  next device does wait; that is the one cost of copying inside the run.
+- **A second reap on the same device while it copies** (an `apply` for a hotkey, from another terminal) works: reap leaves a
+  lock beside the device's state while the tool runs, and a run that finds it skips the library steps with a note.
+- **One transfer failing** doesn't stop the others, as in copy-library. reap's outcome names the systems that failed, and
+  the run exits 1.
+
+## How the two tools stay in step
+
+By checking at `plan` time, not by trusting. The report says where the tool would put every folder; reap compares that with
+what it would tell the apps:
+
+| the report's | must equal reap's | if not |
+|---|---|---|
+| system ids | reap's own ids (the same 49 today) | a problem naming the id; that system isn't copied |
+| each games folder | `folders.roms` + the folder table's name for the system | a problem naming both paths; no games are copied |
+| each system-files folder | `folders.system_files/<system id>` | the same, for system files |
+| the artwork folder | where ES-DE's artwork folder is, or will be | a note; the artwork isn't copied |
+| `keep_free` | `library.keep_free` | only if the tool can't take it on the command line: a problem naming the line in its config |
+
+The folder names themselves still come from one place: reap's folder table is imported from copy-library's layout
+(`reap-scan folders import`), and both read ES-DE's. The check is what tells you when one of them has moved on.
+
+On the first run the usual disagreement is the card: the tool puts games on the card whenever there is one, and reap's
+built-in `folders.roms` is `ROMs` on internal storage. `plan` then says
+`library: copy-library puts games in /storage/1234-ABCD/ROMs and folders.roms is /storage/emulated/0/ROMs: set folders.roms
+to card:ROMs`, and nothing is copied until they agree.
+
+## What reap must never do
+
+The spec's "Not doing" has "Downloading ROMs, BIOS, keys or firmware". This design keeps that line and says where it is:
+
+- reap fetches no game, BIOS or artwork from anywhere, has no address for one, and holds no list of games or of BIOS
+  hashes to go looking with.
+- reap doesn't know where your library is. That is in your copy tool's config, which reap neither reads nor writes.
+- reap doesn't ship, install or configure the copy tool, and no built-in profile turns `library` on.
+- The only thing the step does is start the command you named, for the device you chose, and read its report.
+- It never deletes or moves anything on the device for the library: no old set, no macOS file, no artwork. It never passes
+  `--force`.
+
+The spec line would read: "Downloading ROMs, BIOS, keys or firmware. Copying your own library from your own machine to your
+own device is your copy tool's work, which reap can start."
+
+| rule | enforced by |
+|---|---|
+| no `library` unless your config sets it | a test over the built-in data |
+| nothing started but `library.command` | the step's code has no other way to move a file for the library; the architecture test keeps `reap.net` out of `reap.library` |
+| never `--force`, never a delete | a test over the command lines the caller can build |
+| copy-library's config unread | convention: nothing checks it |
+
+## What it asks of copy-library
+
+Each is yours to say yes or no to. Nothing is changed there without your word.
+
+| # | change | needed for | without it |
+|---|---|---|---|
+| 1 | **A report as JSON:** `copy … --adb --rsync-dry-run --json` prints one document and no other text. It holds what that command and `sizes --adb` work out already; nothing new is measured | everything here | the design isn't built: reap would be reading text written for people to decide what to copy |
+| 2 | **Several systems as one selector,** such as `nintendo_snes,sony_playstation_2` | decision 1 as recommended | a preset is named in reap's config instead, and `plan` notes where its systems differ from the device's |
+| 3 | **`--keep-free-gb` and `--esde-dir` on the command line,** over `config/android.yaml` | `library.keep_free` and `library.artwork` per device | reap checks the report's values and names the line of `android.yaml` to edit; one value then serves every device |
+| 4 | **macOS files on a device:** counted in the report, and `clean --adb` removes them | a note in `plan` when a card that was once in a reader has them (the RP5's 9,522) | reap says nothing about them. It never deletes them itself either way |
+
+### The report's shape (change 1)
+
+```json
+{"format": 1,
+ "device": {"serial": "…", "model": "…"},
+ "storages": {"sd": {"root": "/storage/1234-ABCD", "free": 402000000000, "keep_free": 10000000000},
+              "internal": {"root": "/storage/emulated/0", "free": 105000000000, "keep_free": 10000000000}},
+ "room": [{"kinds": ["bios", "roms"], "storage": "sd", "needs": 395600000000, "fits": true},
+          {"kinds": ["media"], "storage": "internal", "needs": 18900000000, "fits": true}],
+ "transfers": [
+   {"kind": "roms", "system": "sony_playstation_2", "set": "default", "sets": ["default", "minimal"],
+    "to": "/storage/1234-ABCD/ROMs/ps2",
+    "files": 12, "bytes": 148000000000, "send": {"files": 12, "bytes": 148000000000}},
+   {"kind": "bios", "system": "sony_playstation_2", "to": "/storage/1234-ABCD/BIOS/sony_playstation_2",
+    "files": 4, "bytes": 8500000, "send": {"files": 4, "bytes": 8500000},
+    "names": {"<file>": 4194304}}],
+ "not_copied": [{"kind": "roms", "system": "microsoft_xbox", "reason": "no source ROMs"}],
+ "macos_files": 0}
+```
+
+- `files` and `bytes` are what the library holds for that folder; `send` is what the device lacks or holds at another size.
+- `names` is given for system files only: every file wanted, with its size, for the settings step.
+- It names no folder on the library's machine. The exact fields are settled when it is built, in copy-library's own words.
+
+## What reap records
+
+In the device's `state.json`, one block, with no format number raised:
+
+```json
+"library": {"asked": "2026-12-25T21:40:03",
+            "kinds": {"system_files": {"left": 0}, "games": {"left": 212400000000}, "artwork": {"left": 0}},
+            "speed": 84100000}
+```
+
+It is read for two lines only: the note when the library can't be reached, and a time in `plan`. The lock is a file of its
+own beside it.
+
+## The pieces in build order
+
+| # | piece | where | size | depends on |
+|---|---|---|---|---|
+| 1 | The JSON report (change 1), and changes 2 to 4 as you say | copy-library | medium | your yes |
+| 2 | `library:` in the config with its validation; the tool's caller and the report's schema; the checks that the two agree; `reap doctor` says whether the command starts. `plan` lists the copies; `apply` doesn't copy yet. The report's time on the real library is measured here | reap | medium | 1 |
+| 3 | The `library files` step, and the settings step planning from the files to come | reap | medium | 2 |
+| 4 | The `library games` step: last in the order, the terminal handed to the tool, outcomes printed as each step ends, Ctrl-C, the lock, the record | reap | medium | 2 |
+| 5 | Space: the lines for what doesn't fit, `systems.<system>.library.set`, `library.artwork` and ES-DE's `MediaDirectory` | reap | small to medium | 2; change 3 for per-device values |
+| 6 | `card:` in a folder | reap | small | nothing; can be left out |
+
+Each piece changes `docs/spec.md` first (a feature 15, and the "Not doing" line), then a new `docs/topics/library.md`, and
+`docs/architecture.md`: the new unit goes in the layer table, and the two steps in the step table. Where the unit sits is
+settled in piece 2's plan: the settings step reads the first step's plan, and the last step reads where the settings step
+leaves ES-DE's artwork folder, so the tool's caller has to sit below the settings step.
+
+After piece 4 a handheld is one command. Pieces 5 and 6 make what doesn't fit, and a config for several handhelds, easy.
+
+## Decisions that are yours
+
+1. **Which systems' games are copied.**
+   - **Recommended: the systems enabled for the device.** One list decides what a handheld runs and what it holds; sets
+     are chosen per system in reap's config, per device where that matters. **Cost:** change 2 in copy-library, and the two
+     smaller sets your preset `up-to-gamecube-ps2` picks for a 512 GB card are written again in reap's config.
+   - Or: a copy-library preset named in reap's config (`library.preset`). No change 2. Two lists then say what a handheld
+     has, kept alike by hand; `plan` notes each system one has and the other doesn't (the preset has PICO-8 today).
+2. **How reap knows the copy is done.**
+   - **Recommended: ask the tool on every `plan`.** Always true, against the library and the device, with nothing
+     remembered. **Cost:** every `plan` takes longer by the time of one report (not measured yet; piece 2 measures it), the
+     library's machine has to be reachable for the check (otherwise one note), and with no ssh key for that machine each
+     `plan` asks its password.
+   - Or: remember a finished copy, and on later plans look only at the device (same card, the folders still there, no
+     fewer files than recorded). Fast, and works away from the library. It doesn't see new games in your library until you
+     ask (`reap plan --check-library`), and it is a second idea of "done" that can be wrong.
+3. **When the artwork doesn't fit where ES-DE keeps it.**
+   - **Recommended: `plan` says so and names the line that moves it.** Where 19 GB lands is something you wrote, the same
+     on every run. **Cost:** on a device where it doesn't fit, one more line in the config and one more `plan` before the
+     artwork is copied; nothing has been copied by then, so no time is lost.
+   - Or: reap puts it on the other storage by itself when it fits there, and says so. One step fewer; where the artwork is
+     then depends on what was free that day.
+4. **Where the long copy sits.**
+   - **Recommended: system files before the settings step, games and artwork last.** Every app is set up in the first
+     minutes, and you make the picks while the games copy. **Cost:** the settings step has to plan from files that aren't
+     there yet (piece 3), and the first `plan` may carry a note about a file beside the games that the next one doesn't.
+   - Or: everything copied before the settings step. Simpler, with no planning ahead; but the apps' settings and your
+     picks wait behind hours of copying, and an interrupted copy stops the run before any app is set.
+5. **The changes to copy-library,** each yes or no (the table above).
+
+Decided here, small enough to change in the config: 10 GB kept free on each storage; artwork on internal storage unless
+you say; `library.command` as a command line.
+
+## What it leaves open
+
+- **How long a report takes** for 41 systems against the real library. If it is minutes, decision 2's other answer looks
+  better; piece 2 measures it before anything rests on it.
+- **Whether a handheld that goes to sleep stalls an hours-long copy.** No device has shown either way: the RP5 was kept
+  awake for other reasons. The first real copy shows it. If it stalls, reap would keep the device awake while plugged in
+  for the length of the copy and put the setting back.
+- **A card that gives wrong sizes.** On the RP5, with the card at 0 KB free, a file's size and contents were sometimes
+  another file's until the card was remounted. A report read then could ask for a file again or miss one. Keeping 10 GB
+  free is the only thing here that bears on it, and whether a full card is what causes it isn't known.
+- **Old sets and stray files.** A copy never deletes, so a device that held a bigger set keeps it. `copy-library leftovers`
+  lists them; reap doesn't call it.
+- **copy-library isn't published.** reap's docs would describe a `library.command` nobody else can get. Publishing it, or
+  describing the report so another tool could give it, is yours to decide when reap is released.
+- **copy-library's paths no real run has covered:** a device with no card, artwork on the card (`esde_dir: sd`), artwork
+  that doesn't fit, wireless debugging. `library.artwork: card` is the first to use the second.
