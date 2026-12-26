@@ -1,5 +1,5 @@
 """The cores' own options in a merged config (docs/topics/settings.md#a-cores-options): which core has one, which of a
-system's are unused, and each value as its core's own word."""
+system's are unused, each value as its core's own word, and the text of `reap config options`."""
 
 from __future__ import annotations
 
@@ -55,3 +55,23 @@ def settle(values: dict[str, Any], apps: Apps) -> None:
             option = options_of(key if kind == "cores" else running_core(spec), apps).get(name)
             if option is not None:
                 spec["options"][name] = option.choice(value)
+
+
+def _choices(option: CoreOption) -> str:
+    listed = [
+        option.typed(name) + (f" ({label})" if label is not None and label.casefold() != name.casefold() else "")
+        for name, label in option.values
+    ]
+    if option.open:
+        listed.append("any text: the core makes its list when it runs")
+    return ", ".join(listed)
+
+
+def listing(core: str, options: dict[str, CoreOption]) -> str:
+    """The text of `reap config options <core>`: each option's name, the menu's name for it, its choices as you'd type them,
+    each with the menu's word where that is another, and its default."""
+    count = f"{len(options)} option{'' if len(options) == 1 else 's'}"
+    lines = [f"{core}: {count}, set under cores.{core}.options, or systems.<system>.options for one system that runs on it"]
+    for name, option in sorted(options.items()):
+        lines += ["", name, f"  menu     {option.label}", f"  choices  {_choices(option)}", f"  default  {option.typed(option.default)}"]
+    return "\n".join(lines)

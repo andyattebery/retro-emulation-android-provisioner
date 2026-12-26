@@ -18,11 +18,11 @@ Run = Callable[[Context, argparse.Namespace], int]
 
 def commands() -> dict[str, tuple[AddParser, Run]]:
     """Every subcommand: name -> (adds its parser, runs it). Later tasks add entries here."""
-    from reap.commands import by_hand, config_show, devices, doctor, pack, plan_apply
+    from reap.commands import by_hand, config, devices, doctor, pack, plan_apply
 
     return {
         "devices": (devices.add_parser, devices.run),
-        "config": (config_show.add_parser, config_show.run),
+        "config": (config.add_parser, config.run),
         "doctor": (doctor.add_parser, doctor.run),
         "plan": (plan_apply.add_plan_parser, plan_apply.run_plan),
         "apply": (plan_apply.add_apply_parser, plan_apply.run_apply),
@@ -84,6 +84,8 @@ def main(
         http = Http()
     elif not isinstance(http, Http):
         http = Http(transport=http)
+    if out is None and hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(errors="replace")  # a `?` for a character that Windows's code page lacks, where output is piped
     ctx = Context(
         workspace=Workspace((args.workspace or Path.cwd()).resolve()),
         adb=adb,
