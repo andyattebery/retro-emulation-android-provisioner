@@ -188,9 +188,22 @@ def _level_notes(app: str, level: str, items: list, below: set[str]) -> list[Not
     ]
 
 
+def _shares_core_file(systems: list[str], folders: dict[str, str], library: str) -> str | None:
+    """The system whose folder is named as its core's own is, but for case: the two names are one file where storage ignores case."""
+    return next((system for system in systems if folders[system].casefold() == library.casefold()), None)
+
+
 LATER = "its own files aren't there yet; its per-core and per-system files follow on a later run"
 
 # The work, with the device.
+
+
+def _own_missing(reads: Reads, wanted: list[KeyChange | Instruction | Note], pending: dict[str, str]) -> bool:
+    """Whether a file of the app's own that its `wanted` changes are in isn't there yet, or can't be read; one inside a `pending` place
+    isn't asked for."""
+    own = {item.file for item in wanted if isinstance(item, KeyChange) and item.scoped is None}
+    own = {file for file in own if not any(within(reads.facts, file, place) for place in pending)}
+    return any(reads.document(file) is None for file in own)
 
 
 def _scoped(
@@ -207,10 +220,8 @@ def _scoped(
     `pending` place isn't asked for: it's neither read nor written until you pick it. `looks` is the app's looks, for
     one whose mapping has a shader block: each level's switch goes into that level's changes, and its presets are
     gathered there (reap.settings.shaders)."""
-    key, mapping, facts = work.key, work.mapping, reads.facts
-    own = {item.file for item in wanted if isinstance(item, KeyChange) and item.scoped is None}
-    own = {file for file in own if not any(within(facts, file, place) for place in pending)}
-    missing = any(reads.document(file) is None for file in own)  # read first: then no scoped folder is looked at
+    key, mapping = work.key, work.mapping
+    missing = _own_missing(reads, wanted, pending)  # read first: then no scoped folder is looked at
     got: list[KeyChange | Note] = []
     if mapping.emulator is not None:
         got += _frontend(apps, run, key, mapping)
@@ -384,7 +395,7 @@ def _levels(
 
     known = [system for system, _spec in systems if system in folders] if per_folder else []
     notes = [_no_folder_known(key, system) for system, _spec in systems if per_folder and system not in folders]
-    shares = next((system for system in known if folders[system].casefold() == library.casefold()), None)
+    shares = _shares_core_file(known, folders, library)
     first = level(shares, app_below, Scoped(library_name=library))
     under = {**app_below, **{(c.file, c.key): c.value for c in first.changes if isinstance(c, KeyChange)}}
     rest = [

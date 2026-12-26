@@ -30,6 +30,17 @@ def shown_name(place: str, path: str, scoped: Scoped | None, whole: bool = False
     return "/".join(path.split("/")[-2:])
 
 
+@dataclass(frozen=True)
+class OptionsFile:
+    """What a core options file has beside its changes (reap.settings.options): `records`, the value to have on record for each option once
+    the file is written; and, for a file that isn't there, what it starts as: the lines of the file at `starts_as`, where that is there
+    when it's written, else `start`."""
+
+    records: dict[str, str]
+    start: bytes = b""
+    starts_as: str | None = None
+
+
 @dataclass
 class FileWork:
     """One of an app's files with keys to change. `old` holds each changed key's value in the file now (None: absent),
@@ -39,7 +50,7 @@ class FileWork:
     `plan` lists, and `was` the bytes of the file the decision to write was made on, None for one that wasn't there.
     `made_in` is the folder of an own file the app makes only as it saves (its place's `made`), so reap makes it: in that
     folder alone, which the app's first run makes. One adb made would be adb's, and the app couldn't save its other files
-    there."""
+    there. `options` is for a core options file."""
 
     place: str
     path: str
@@ -52,6 +63,7 @@ class FileWork:
     whole: bytes | None = None
     was: bytes | None = None
     made_in: str | None = None
+    options: OptionsFile | None = None
 
     @property
     def shown(self) -> str:
@@ -97,7 +109,9 @@ class AppWork:
     bundle the app last unpacked, with the value it has once it has unpacked this build's, set where a preset waits for
     that. `build` is the app's versionCode once the apps step has run. `later` says the app's own files weren't there, so
     its per-core and per-system files follow on a later run. `raw` holds your keys of the app's own (`apps.<app>.raw`) that
-    adb can write, and `asked` everything there is for you to do in the app, what you were told before included."""
+    adb can write, and `asked` everything there is for you to do in the app, what you were told before included. `recorded`
+    maps a core options file to its shown name and its options that are as wanted already and aren't on record so: `plan` lists it
+    and `apply` records them. `in_effect` maps each options file's path to the options the config names for it."""
 
     key: str
     package: str
@@ -125,6 +139,8 @@ class AppWork:
     later: bool = False
     raw: list[KeyChange] = field(default_factory=list)
     asked: list[Asked] = field(default_factory=list)
+    recorded: dict[str, tuple[str, dict[str, str]]] = field(default_factory=dict)
+    in_effect: dict[str, frozenset[str]] = field(default_factory=dict)
 
 
 def _lost(dev: DeviceLike) -> bool:
@@ -224,6 +240,14 @@ def same(current: str | None, wanted: str, stored: Key | None, unbound: str | No
     return current is not None and same_value(stored, current, wanted)
 
 
+def _first_lines(dev: DeviceLike, file: FileWork) -> bytes:
+    """What a file reap makes starts as: nothing, but for a core options file (OptionsFile)."""
+    if file.options is None:
+        return b""
+    source = file.options.starts_as
+    return dev.read(source) if source is not None and dev.exists(source) else file.options.start
+
+
 def rewrite(
     dev: DeviceLike, file: FileWork, facts: Facts, original: Path, tmp: Path, writing: Callable[[], None] = lambda: None
 ) -> str | None:
@@ -231,14 +255,14 @@ def rewrite(
     changed, or, for a file written `whole`, its every byte replaced, pushed beside the old one as `<path>.reap-tmp`,
     copied into the old one and the copy removed, then read back. A file written whole is written only over the bytes
     it was decided on (`was`); another is a FormatError, and the file is left. A scoped file that wasn't there when the
-    work was planned, and still isn't, starts empty and is created,
+    work was planned, and still isn't, starts empty, or a core options file as another (`_first_lines`), and is created,
     with no original to keep; one that appeared since (closing the app can write it) is read like any other. `writing` is
     called just before the file itself is written: from then on a failure can leave part of it. Returns
     None when the file reads back as the bytes pushed; else what differs: the first managed key that didn't read back,
     or `bytes differ` when every one did. MissingFile and FormatError fail this file; any other DeviceError is adb
     failing."""
     created = file.created and not dev.exists(file.path)
-    data = b"" if created else dev.read(file.path)
+    data = _first_lines(dev, file) if created else dev.read(file.path)
     if file.whole is not None and (None if created else data) != file.was:
         # written whole only over the bytes it was decided on: a preset saved in the app since then is yours
         raise FormatError(f"{file.path} changed since it was read; run plan again")
