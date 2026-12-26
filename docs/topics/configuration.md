@@ -197,9 +197,7 @@ reap validates each tier and each device's merged result before doing anything:
   ([settings.md](settings.md#a-setting-with-no-default)).
 - **An app's own keys:** `apps.<app>.raw` is checked against that app's stored scan
   ([scanning.md](scanning.md#the-two-files-for-each-app)), with the closest key suggested. An app with no
-  stored scan takes no raw keys. `cores.<core>.options` is refused, whatever it holds: reap has most cores' options in
-  their stored facts ([scanning.md](scanning.md#a-cores-options)), but checks no config against them and writes none.
-  The error is `core options aren't read yet (the core's stored facts hold none), so cores take no options yet`.
+  stored scan takes no raw keys.
   - A raw key names a file with its own keys and no per-core, per-folder, per-game or per-system scope, and
     nests the key path under it: `raw: {ppsspp.ini: {General: {FirstRun: false}}}`.
   - A list key matches by its number, so `Recent: {FileName2: …}` is PPSSPP's `Recent/FileName{n}`.
@@ -219,6 +217,11 @@ reap validates each tier and each device's merged result before doing anything:
   - Five kinds of key are refused ([settings.md](settings.md#an-apps-own-keys)): one that moves a folder reap has a setting
     for, the switch a look goes with, a button an app's by-hand layout names, and any key of a binds file only the app writes,
     each with what to set instead; and one that names a folder or file only a pick grants.
+- **A core's options:** `cores.<core>.options` is checked in each tier against the core's stored options, and
+  `systems.<system>.options`, once the tiers merge, against those of the core the system then runs on
+  ([settings.md](settings.md#a-cores-options)). So a mistake in a system's options, in a profile that matches no connected device, shows only
+  when such a device is connected, as one in its `core` does. An option of another core, or on a system that isn't on
+  RetroArch, is **ignored**, and `config show` marks it `(unused)`, for the reason a leftover `core` is.
 - **Paths on the device:**
   - `device.storage` must be an absolute path;
   - `settings.folders.*` and `apps.<app>.data_folder` are relative to it unless they start with `/`
@@ -263,6 +266,9 @@ A look is a row for its `presets` and one for each number, each with the tier th
 A built-in setting for one app, core or system shows `(unused)` where you set that setting for every app, since any value of
 yours beats a built-in one ([settings.md](settings.md#overrides-for-one-app-core-or-system)).
 
+A core's option is a row with the core's own word for its value: `cores.gambatte.options.gambatte_gb_colorization  disabled
+config.yaml top level`. A system's that does nothing shows `(unused)` ([settings.md](settings.md#a-cores-options)).
+
 A raw key that the app's stored scan marks `secret` shows `(secret)` instead of its value
 ([settings.md](settings.md#an-apps-own-keys)).
 
@@ -278,6 +284,7 @@ A raw key that the app's stored scan marks `secret` shows `(secret)` instead of 
 | `systems.<system>.emulator` | an app's name | [defaults.md](defaults.md#systems) | The app that runs this system. |
 | `systems.<system>.core` | a core's name | [defaults.md](defaults.md#systems) | The RetroArch core. Only used when `emulator` is `retroarch`. |
 | `systems.<system>.settings` | the keys of `settings` | none, but a shader for thirteen systems ([defaults.md](defaults.md#shaders)) | Settings for this system only ([settings.md](settings.md#overrides-for-one-app-core-or-system)). |
+| `systems.<system>.options` | map: option, value | none | The options of the core the system runs on, for this system only ([settings.md](settings.md#a-cores-options)). |
 | `apps.<app>.pack_id` | string | built-in | The pack entry's `id`. |
 | `apps.<app>.package` | string | `pack_id` when that is a package name | The Android package the APK must have ([install.md](install.md#package-identity)). With no `pack_id` or `source`, the app comes only from `extra-apks/`. |
 | `apps.<app>.source` | Obtainium-format entry | built-in only | For an app that isn't in the pack. Only Obtainium itself uses it. |
@@ -288,7 +295,7 @@ A raw key that the app's stored scan marks `secret` shows `(secret)` instead of 
 | `apps.<app>.data_folder` | path, relative to `device.storage` unless it starts with `/` | none | The app's own data folder, for an app that lets it move ([settings.md](settings.md#an-apps-data-folder)). |
 | `cores.<core>.builds` | list of `{id, min_gles}` | `[{id: <core>}]` | Buildbot builds, in order of preference ([retroarch.md](retroarch.md#build-choice)). |
 | `cores.<core>.settings` | the keys of `settings` | none | Settings for this core only. |
-| `cores.<core>.options` | map: option, value | none | The core's options; refused for now ([Validation](#validation)). |
+| `cores.<core>.options` | map: option, value | none | The core's own options, by its names and words for them ([settings.md](settings.md#a-cores-options)). `reap config options <core>` lists them. |
 | `extra_apks.dir` | path | `extra-apks` | Relative to the workspace ([install.md](install.md#extra-apks)). |
 | `obtainium.import` | bool | `true` | Send the import link to Obtainium. |
 | `updates.apps` | bool | `true` | Upgrade installed apps when a higher versionCode resolves. |
