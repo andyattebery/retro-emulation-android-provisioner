@@ -4,12 +4,12 @@ import json
 
 import pytest
 
-from reap.appdata import Alternative, Build, Input, Key, Mover, Native, Place, key_item, data_dir, load_mapping, load_stored, place_item
+from reap.appdata import Alternative, Build, Carried, Input, Key, Mover, Native, Place, Written, key_item, data_dir, load_mapping, load_stored, place_item
 from reap.errors import ScanError
 from reap.net import Http
 from reap.pack.fetch import PACK_API
 from reap.scan.apps import armsx2
-from reap.scan.apps.armsx2 import CARDS, CONFIG, CORE, GRADLE, LAYOUT, MAPPINGS, MODES, NATIVE, NATIVE_APP, PKG, PREFS, RELEASE_APK, RENDERER, RUNTIME, SETUP, SETUP_MODEL, STATES, VIDEO
+from reap.scan.apps.armsx2 import CARDS, CONFIG, CORE, GRADLE, LAYOUT, MAPPINGS, MODES, NATIVE, NATIVE_APP, PKG, PREFS, RELEASE_APK, RENDERER, RUNTIME, SETUP, SETUP_MODEL, STATES, STORE, VIDEO
 from reap.scan.tree import DictTree
 from tests.armsx2_tree import SETTINGS_FILES
 from tests.fakenet import FakeWeb
@@ -181,6 +181,10 @@ def test_the_places_build_version_and_input():
     grant = (Mover("picker", kept="grant"),)
     assert facts.places == {
         PREFS: Place("file", format="preferences", keys_from="own", at=(Alternative("private", "shared_prefs/ARMSX2.xml"),)),
+        "armsx2-settings.json": Place(
+            "file", format="json", keys_from="carried", at=(Alternative("data", "armsx2-settings.json"),),
+            carries=(Carried(PREFS, ("global",), ("config.global",)),), written=Written("always"),
+        ),
         "bios": Place("folder", purpose="bios", at=(Alternative("app_external", "bios"),)),
         "data": Place("folder", purpose="data", at=(Alternative("app_external"),), moved_by=grant, marker="PCSX2-Android.ini"),
         "roms": Place("folder", purpose="roms", at=(Alternative("none"),), moved_by=grant),
@@ -190,10 +194,18 @@ def test_the_places_build_version_and_input():
     assert (facts.build, facts.version, facts.input, facts.systems) == (Build("com.armsx2", "github", 37), "3.0.5", Input("by_keycode", None), None)
 
 
+def test_the_settings_copys_name_and_the_path_it_carries_the_settings_under_are_the_sources():
+    renamed = scanned(**edited(STORE, 'BACKUP_FILENAME = "armsx2-settings.json"', 'BACKUP_FILENAME = "settings-copy.json"')).facts.places
+    assert "armsx2-settings.json" not in renamed and renamed["settings-copy.json"].at == (Alternative("data", "settings-copy.json"),)
+    moved = scanned(**edited(STORE, 'root.put("global", ', 'root.put("all", ')).facts.places["armsx2-settings.json"]
+    assert moved.carries == (Carried(PREFS, ("all",), ("config.global",)),)
+
+
 def test_every_item_says_where_it_was_found():
     scan = scanned()
     items = {key_item(key.file, key.key) for key in scan.facts.keys} | {place_item(name) for name in scan.facts.places} | {"build", "version", "input", "native"}
     assert set(scan.where) == items
+    assert scan.where[place_item("armsx2-settings.json")] == f"{STORE}:18"
 
 
 def test_a_games_1x_size_is_the_consoles_ntsc_mode():
@@ -250,6 +262,16 @@ def test_an_empty_list_and_one_that_never_ends_are_scanner_problems():
         (SETUP, "val folderPicker =", "val romPicker =", "the ROM folders' picker no longer has"),
         (SETUP_MODEL, 'putString("systemDir", selected)', 'putString("dataDir", selected)', "the data folder's pick no longer has"),
         (SETUP_MODEL, "        MainActivityRuntime.setRomsDirs(updated)\n    }\n", "        MainActivityRuntime.setRomsDirs(updated)\n", "a ROM folder's pick never ends"),
+        (STORE, '= "armsx2-settings.json"', "= PREFIX + SUFFIX", "the settings copy's name isn't a constant this scanner reads: BACKUP_FILENAME"),
+        (STORE, "MainActivityRuntime.currentInitDataRoot()", "MainActivityRuntime.cacheRoot()", "the settings copy's folder no longer has"),
+        (STORE, "return File(root, BACKUP_FILENAME)", 'return File(File(root, "backup"), BACKUP_FILENAME)', "the settings copy's folder no longer has"),
+        (STORE, 'KEY_GLOBAL = "config.global"', 'KEY_GLOBAL = "config.v2"', "the settings copy carries config.v2, not config.global, which the scanner reads the settings from"),
+        (STORE, "if (key == KEY_GLOBAL) root", "if (key == KEY_SHARED) root", "the keys the settings copy carries are put in it in a way this scanner doesn't read"),
+        (STORE, 'root.put("global", forEdit(raw as String, SettingsScope.Global))', 'root.put("global", raw.hashCode())', "the keys the settings copy carries are put in it in a way this scanner doesn't read"),
+        (STORE, "toGlobalJson().toString()) }\n        writeBackupMirror()\n", "toGlobalJson().toString()) }\n", "when the settings copy is written no longer has"),
+        (STORE, "mirrorSnapshot(MainActivityRuntime.prefs.all)", "mirrorSnapshot(gamePrefs.all)", "when the settings copy is written no longer has"),
+        (STORE, "replaceMirror(file) {", "replaceMirror(old) {", "when the settings copy is written no longer has"),
+        (STORE, "val file = backupFile() ?: return", "val file = oldFile() ?: return", "when the settings copy is written no longer has"),
         (CARDS, '"memcards"', '"cards"', "the memory card folder no longer has"),
         (CORE, '"sstates"', '"states"', "the save state folder no longer has"),
         (GRADLE, "targetSdk = 37", "targetSdk = libs.versions.target.get()", "no targetSdk this scanner reads"),
@@ -335,6 +357,19 @@ PINNED = [
     (SETUP_MODEL, "context.contentResolver.takePersistableUriPermission(uri, FLAGS)"),
     (SETUP_MODEL, "MainActivityRuntime.setRomsDirs(updated)"),
     (SETUP_MODEL, "if (!MainActivityRuntime.prefs.edit()"),
+    (STORE, 'private const val KEY_GLOBAL = "config.global"'),
+    (STORE, "internal const val BACKUP_FILENAME ="),
+    (STORE, "private fun backupFile(): File? {"),
+    (STORE, "val root = MainActivityRuntime.currentInitDataRoot()"),
+    (STORE, "return File(root, BACKUP_FILENAME)"),
+    (STORE, "internal fun mirrorSnapshot("),
+    (STORE, 'if (key == KEY_GLOBAL) root.put("global", '),
+    (STORE, "fun saveGlobal(s: Settings) {"),
+    (STORE, "        writeBackupMirror()\n    }\n\n    fun clearOverrides("),
+    (STORE, "private fun writeBackupMirror() {"),
+    (STORE, "val file = backupFile() ?: return"),
+    (STORE, "val root = mirrorSnapshot(MainActivityRuntime.prefs.all)"),
+    (STORE, "replaceMirror(file) {"),
     (CARDS, "private fun cardDirectory()"),
     (STATES, ".flatMap { base ->"),
     (NATIVE_APP, "biosFolder = externalFilesDir"),
@@ -372,11 +407,18 @@ def test_a_piece_commented_out_stops_the_scan(path, piece):
         (SETUP, "val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts", "val folderPicker = rememberLauncherForActivityResult(\n        ActivityResultContracts"),
         (SETUP_MODEL, 'putString("systemDir", selected)', 'putString("systemDir", path)'),  # as it was until 3.0.3
         (SETUP_MODEL, "MainActivityRuntime.setRomsDirs(updated)", "MainActivityRuntime.setRomsDirs(folders)"),
+        (STORE, "for ((key, raw) in values) {\n            if (key == KEY_GLOBAL) root", "for ((name, raw) in values) {\n            if (name == KEY_GLOBAL) root"),
         (GRADLE, '?: "2.6.1"', '?: "3.0.5"'),
     ],
 )
 def test_a_release_that_only_tidies_its_code_still_scans(path, old, new):
     assert scanned(**edited(path, old, new)).facts == scanned().facts
+
+
+def test_a_settings_copy_code_in_a_block_comment_has_gone():
+    call = "        writeBackupMirror()\n    }\n\n    fun clearOverrides("
+    with pytest.raises(ScanError, match="when the settings copy is written no longer has"):
+        scanned(**edited(STORE, call, call.replace("writeBackupMirror()", "/*\n        writeBackupMirror()\n        */")))
 
 
 def test_a_new_file_that_uses_the_apps_accessor_is_a_scanner_problem():

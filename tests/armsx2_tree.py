@@ -114,9 +114,47 @@ STORE_KT = """package com.armsx2.config
 
 object ConfigStore {
     private const val KEY_GLOBAL = "config.global"
+    /** The copy in the data folder ([BACKUP_FILENAME]). */
+    internal const val BACKUP_FILENAME = "armsx2-settings.json"
 
     fun saveGlobal(s: Settings) {
         MainActivityRuntime.prefs.edit { putString(KEY_GLOBAL, s.toGlobalJson().toString()) }
+        writeBackupMirror()
+    }
+
+    fun clearOverrides(serial: String) {
+        prefs.edit { remove(keyForGame(serial)) }
+        writeBackupMirror()
+    }
+
+    private fun backupFile(): File? {
+        val root = MainActivityRuntime.currentInitDataRoot()?.takeIf { it.isNotBlank() } ?: return null
+        return File(root, BACKUP_FILENAME)
+    }
+
+    internal fun mirrorSnapshot(values: Map<String, *>): JSONObject {
+        val root = JSONObject()
+        val games = JSONObject()
+        for ((key, raw) in values) {
+            if (key == KEY_GLOBAL) root.put("global", forEdit(raw as String, SettingsScope.Global))
+            if (key.startsWith("config.game.")) {
+                games.put(key.removePrefix("config.game."), forEdit(raw as String, SettingsScope.Game))
+            }
+        }
+        if (games.length() > 0) root.put("games", games)
+        return root
+    }
+
+    internal fun replaceMirror(file: File, write: (java.io.FileOutputStream) -> Unit) {
+        file.outputStream().use(write)
+    }
+
+    private fun writeBackupMirror() {
+        val file = backupFile() ?: return
+        runCatching {
+            val root = mirrorSnapshot(MainActivityRuntime.prefs.all)
+            replaceMirror(file) { it.write(root.toString().toByteArray()) }
+        }
     }
 }
 """

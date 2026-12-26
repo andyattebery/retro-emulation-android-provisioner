@@ -1,7 +1,7 @@
 # Private apps, pieces 1 and 2: the run
 
 ## Status: In progress
-Started: 2026-12-25 18:14 CST · Updated: 2026-12-25 19:11 CST
+Started: 2026-12-25 18:14 CST · Updated: 2026-12-25 19:16 CST
 The plan is pre-flighted and corrected; the build is starting.
 
 ## Goal
@@ -94,6 +94,12 @@ merging the design into `main` (`e258660`). The plan is `plans/2026-12-25-privat
   object too, since with the plan's `leaves` an empty object at a key would read as the key's default, not as no one value.
   The docs already describe ARMSX2's settings copy and the step reading it back, which Tasks 2.4 and 2.5 build. 2763
   passed, 1 skipped on 3.13 and 3.11.
+
+- 2026-12-25 19:16 CST: Task 2.4 done: ARMSX2's scanner reads its settings copy, `armsx2-settings.json`, from `config/ConfigStore.kt`: the name, the folder,
+  the path it carries `config.global` under, and that a save writes it, each a scanner problem when it can't be read. `3.0.6`
+  (`70413bf`) is out and the scan of it stops, so the stored scan was generated at the reviewed `3.0.5`: one new place line,
+  and `scan armsx2 --reviewed` reproduces it. The name and the path in the copy are read, so a release that only renames one is
+  reported as a changed place, not a scanner problem. `3.0.6`'s two stops are in the backlog. 2789 passed, 1 skipped on 3.13 and 3.11.
 
 ## Open / blocked
 - The build.

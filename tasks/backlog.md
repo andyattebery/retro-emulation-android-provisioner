@@ -367,6 +367,9 @@ From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-w
 - 2026-12-24 display plan 3 → ARMSX2's next release, before it is accepted: the scan will stop. Its `master` (`6ce63fa`) has the
   settings redesigned: three things to teach the scanner, then nine stops, `renderer`'s row among them, one of the four settings
   display plan 4 uses. (tasks/2026-12-23-display-3-armsx2-hakux-run.md, "ARMSX2's next release")
+- 2026-12-25 private apps, piece 2 → that same release, now out: `3.0.6` (`70413bf`) has two scanner problems seen so far. Its English
+  texts aren't `BASE_EN + LSFG_EN` any more (`i18n/I18n.kt`), and `saveGlobal` writes the settings copy through a new function,
+  `written()`, which calls `writeBackupMirror()`: the copy is still written at every save. (tasks/2026-12-25-private-apps-pieces-1-2.md)
 - 2026-12-24 display plan 3 → whoever needs the label or the place of a setting on another of ARMSX2's tabs: the app's settings
   search has a list of its own, 269 entries over ten tabs, each with its label, tab and sections, and whether only a game's
   own settings show it. It's less to read than the tabs, and could check `menu_path` too.
