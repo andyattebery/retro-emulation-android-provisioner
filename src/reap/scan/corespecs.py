@@ -4,7 +4,6 @@ options."""
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass, field
 
 from reap.scan.apps.native import Frame, PerGame, Pin, Read, Stated
