@@ -467,8 +467,119 @@ option(USE_MGBA "Enables GBA controllers emulation using libmgba" ON)
 option(USE_RETRO_ACHIEVEMENTS "Enables integration with retroachievements.org" ON)
 """
 
+HOTKEYS_H = """\
+enum Hotkey
+{
+  HK_OPEN,
+#ifdef ANDROID
+  HK_MENU,
+#endif
+
+  HK_TOGGLE_THROTTLE,
+
+  HK_SAVE_STATE_SLOT_1,
+  HK_SAVE_STATE_SLOT_2,
+  HK_SAVE_STATE_SLOT_SELECTED,
+
+  NUM_HOTKEYS,
+};
+
+enum HotkeyGroup : int
+{
+  HKGP_GENERAL,
+  HKGP_SPEED,
+  HKGP_SAVE_STATE,
+
+  NUM_HOTKEY_GROUPS,
+};
+"""
+
+HOTKEYS_CPP = """\
+constexpr std::array<const char*, NUM_HOTKEYS> s_hotkey_labels{{
+    _trans("Open"),
+#ifdef ANDROID
+    _trans("Emulation Menu"),
+#endif
+
+    // i18n: a verb.
+    _trans("Disable Emulation Speed Limit"),
+
+    _trans("Save State Slot 1"),
+    _trans("Save State Slot 2"),
+    _trans("Save to Selected Slot")
+}};
+
+static InputConfig s_config("Hotkeys", _trans("Hotkeys"), "Hotkeys", "Hotkeys");
+
+constexpr std::array<HotkeyGroupInfo, NUM_HOTKEY_GROUPS> s_groups_info = {
+#ifdef USE_RETRO_ACHIEVEMENTS
+    {{_trans("General"), HK_OPEN, HK_MENU},
+#else   // USE_RETRO_ACHIEVEMENTS
+    {{_trans("General"), HK_OPEN, HK_OPEN},
+#endif  // USE_RETRO_ACHIEVEMENTS
+     {_trans("Emulation Speed"), HK_TOGGLE_THROTTLE, HK_TOGGLE_THROTTLE},
+     {_trans("Save State"), HK_SAVE_STATE_SLOT_1, HK_SAVE_STATE_SLOT_SELECTED, true}}};
+
+HotkeyManager::HotkeyManager()
+{
+        (m_keys[group] = new ControllerEmu::Buttons(s_groups_info[group].name));
+      m_keys[group]->AddInput(ControllerEmu::Translatability::Translate, s_hotkey_labels[key]);
+}
+
+std::string HotkeyManager::GetName() const
+{
+  return "Hotkeys";
+}
+
+void HotkeyManager::LoadDefaults(const ControllerInterface& ciface)
+{
+#ifndef ANDROID
+        ->control_ref->SetExpression(expression);
+#endif
+}
+"""
+
+SCHEDULER_CPP = """\
+void HandleHotkeys()
+{
+  if (IsHotkey(HK_MENU))
+    OpenMenu();
+  if (IsHotkey(HK_TOGGLE_THROTTLE))
+    Toggle();
+  if (IsHotkey(HK_SAVE_STATE_SLOT_1 + i))
+    Save(i + 1);
+  if (IsHotkey(HK_SAVE_STATE_SLOT_SELECTED))
+    SaveSelected();
+}
+
+const std::vector<int>& GetSupportedHotkeys()
+{
+  static const std::vector<int> supported = [] {
+    std::vector<int> hotkeys{
+        // General
+        HK_MENU,
+        HK_TOGGLE_THROTTLE,
+    };
+
+    hotkeys.insert(hotkeys.end(),
+                   {HK_SAVE_STATE_SLOT_SELECTED});
+
+    for (u32 i = 0; i < State::NUM_STATES; ++i)
+      hotkeys.push_back(HK_SAVE_STATE_SLOT_1 + i);
+
+    return hotkeys;
+  }();
+
+  return supported;
+}
+"""
+
 FILES = {
     **{path: "" for path in dolphin.INFO_FILES},
+    dolphin.HOTKEYS_H: HOTKEYS_H,
+    dolphin.HOTKEYS: HOTKEYS_CPP,
+    dolphin.HOTKEY_SCHEDULER: SCHEDULER_CPP,
+    dolphin.STATE_H: "static const u32 NUM_STATES = 2;\n",
     dolphin.MAIN_SETTINGS: MAIN_SETTINGS_CPP,
     f"{dolphin.CORE}Core/Config/GraphicsSettings.cpp": GRAPHICS_CPP,
     f"{dolphin.CORE}Core/Config/NetplaySettings.cpp": NETPLAY_CPP,
@@ -504,7 +615,7 @@ FILES = {
     dolphin.GCPAD_EMU: GCPAD_EMU_CPP,
     dolphin.GCPAD_EMU_H: GCPAD_EMU_H,
     dolphin.INPUT_CONFIG: "bool InputConfig::LoadConfig()\n{\n  inifile.Load(ini_filename);\n}\n\nvoid InputConfig::SaveConfig()\n{\n"
-    "  std::string ini_filename = Path();\n  inifile.Load(ini_filename);\n}\n",
+    "  std::string ini_filename = File::GetUserPath(D_CONFIG_IDX) + m_ini_name + \".ini\";\n  inifile.Load(ini_filename);\n}\n",
     dolphin.CONTROLLER_EMU: '  if (sec->Get("Device", &defdev, "") && !defdev.empty())\n'
     '  sec->Set("Device", GetDefaultDevice().ToString(), "");\n',
     dolphin.CONTROLLER_EMU_H: CONTROLLER_EMU_H,
@@ -518,7 +629,6 @@ FILES = {
     dolphin.CONTROLLER_INTERFACE: "      device->SetId(*preferred_id);\n",
     f"{dolphin.CORE}Core/IOS/USB/USB_KBD.cpp": "  ini.Load(File::GetUserPath(F_DOLPHINCONFIG_IDX));\n",
     dolphin.EXPRESSIONS: "    case '`':\n",
-    dolphin.MAPPING_COMMON: "  HotkeyManagerEmu::GetConfig()->SaveConfig();\n",
     f"{dolphin.MODEL}BooleanSetting.kt": BOOLEAN_KT,
     f"{dolphin.MODEL}IntSetting.kt": INT_KT,
     f"{dolphin.MODEL}FloatSetting.kt": FLOAT_KT,
@@ -597,6 +707,13 @@ def test_every_shape_of_declaration_is_read():
     )
 
 
+def test_a_byte_is_written_as_a_number_where_wider_unsigned_types_are_hexadecimal():
+    declared = 'const Info<u8> GFX_CLEAR{{System::GFX, "Hacks", "EFBToTextureClearByte"}, 16};\n'
+    path = f"{dolphin.CORE}Core/Config/GraphicsSettings.cpp"
+    gfx = keys_of(dolphin.scan(tree(**{path: FILES[path] + declared})), "GFX.ini")
+    assert (gfx["Hacks", "EFBToTextureClearByte"].type, gfx["Hacks", "EFBToTextureClearByte"].default) == ("int", "16")
+
+
 def test_defaults_are_as_dolphin_writes_them():
     scan = dolphin.scan(tree())
     keys, gfx = keys_of(scan), keys_of(scan, "GFX.ini")
@@ -655,7 +772,7 @@ def test_the_secrets():
 
 
 @pytest.mark.parametrize("old, new, message", [
-    ("Info<int> MAIN_ISO_PATH_COUNT", "Info<u8> MAIN_ISO_PATH_COUNT", r"MainSettings\.cpp:43: General/ISOPaths has the C\+\+ type u8"),
+    ("Info<int> MAIN_ISO_PATH_COUNT", "Info<s8> MAIN_ISO_PATH_COUNT", r"MainSettings\.cpp:43: General/ISOPaths has the C\+\+ type s8"),
     ("Info<int> MAIN_ISO_PATH_COUNT", "Info<Other::Region> MAIN_ISO_PATH_COUNT", r"MainSettings\.cpp:43: General/ISOPaths has the C\+\+ type Other::Region"),
     ("#ifdef HAS_LIBMGBA", "#ifdef HAS_VULKAN", r"MainSettings\.cpp:51: #if names HAS_VULKAN"),
     ("#if defined(ANDROID)", "#if defined(ANDROID) && X", r"MainSettings\.cpp:9: can't read #if defined\(ANDROID\) && X"),
@@ -815,11 +932,55 @@ def test_a_control_renamed_is_a_scanner_problem():
         problem(edit(dolphin.ANDROID_INPUT, old, new), r"Android\.cpp: the control names no longer has")
 
 
-def test_default_binds_or_hotkeys_on_android_are_scanner_problems():
+def test_default_binds_on_android_are_a_scanner_problem():
     problem(edit(dolphin.GCPAD_EMU, "  // Rumble\n", '  m_buttons->SetControlExpression(0, "`Button A`");\n'), r"GCPadEmu\.cpp:52: a pad now has default binds on Android")
     problem(edit(dolphin.GCPAD_EMU, "#ifdef ANDROID\n", '  m_buttons->SetControlExpression(0, "`Button A`");\n#ifdef ANDROID\n'), r"GCPadEmu\.cpp:51: a pad now has default binds on Android")
-    for path, text in ((f"{dolphin.PKG}ui/Hot.kt", "class Hot {\n    val hotkeys = 1\n}\n"), (f"{dolphin.JNI}Scheduler.h", "\nclass HotkeyScheduler;\n")):
-        problem(tree(**{path: text}), rf"^{path}:2: the Android app names hotkeys now")
+
+
+# --- the hotkeys
+
+
+def test_the_hotkeys_android_acts_on_are_keys_of_a_file_of_their_own():
+    scan = dolphin.scan(tree())
+    keys = keys_of(scan, "Hotkeys.ini")
+    binds = {key[1]: found.label for key, found in keys.items() if found.type == "binding"}
+    assert binds == {
+        "General/Emulation Menu": "Emulation Menu",
+        "Emulation Speed/Disable Emulation Speed Limit": "Disable Emulation Speed Limit",
+        "Save State/Save State Slot 1": "Save State Slot 1",
+        "Save State/Save State Slot 2": "Save State Slot 2",
+        "Save State/Save to Selected Slot": "Save to Selected Slot",
+    }  # not Open, which nothing on Android acts on
+    assert keys["Hotkeys", "General/Emulation Menu"].default == "" and keys["Hotkeys", "General/Emulation Menu/Range"].default == "100.0"
+    assert keys["Hotkeys", "General/Emulation Menu/Range"].label is None  # the app shows no row for it
+    assert keys["Hotkeys", "Device"] == Key("Hotkeys.ini", ("Hotkeys", "Device"), "string", "")
+    assert scan.where[key_item("Hotkeys.ini", ("Hotkeys", "General/Emulation Menu"))] == f"{dolphin.HOTKEYS}:4"
+    assert scan.facts.places["Hotkeys.ini"] == Place("file", format="ini", keys_from="own", keeps_foreign=True, at=(Alternative("data", "Config/Hotkeys.ini"),))
+
+
+@pytest.mark.parametrize("path, old, new, message", [
+    # a label, or a group, that would be another hotkey's
+    (dolphin.HOTKEYS, '    _trans("Open"),\n', "", r"HotkeyManager\.cpp: 5 labels for 6 hotkeys"),
+    (dolphin.HOTKEYS, '_trans("Save State Slot 1")', "SLOT_1", r"HotkeyManager\.cpp:\d+: can't read this hotkey's label"),
+    (dolphin.HOTKEYS, "HK_OPEN, HK_MENU}", "HK_OPEN, HK_OPEN}", r"HotkeyManager\.cpp: the hotkey groups don't hold each hotkey once, in order"),
+    (dolphin.HOTKEYS, '     {_trans("Emulation Speed"), HK_TOGGLE_THROTTLE, HK_TOGGLE_THROTTLE},\n', "     SPEED,\n", r"HotkeyManager\.cpp: the hotkey groups don't hold each hotkey once, in order"),
+    # how a key is named, and what an absent one means
+    (dolphin.HOTKEYS, 's_config("Hotkeys"', 's_config("Keys"', r"HotkeyManager\.cpp: the hotkeys no longer has"),
+    (dolphin.HOTKEYS, "Buttons(s_groups_info[group].name)", "Buttons(GroupName(group))", r"HotkeyManager\.cpp: the hotkeys no longer has"),
+    (dolphin.HOTKEYS, "#ifndef ANDROID\n", "#ifdef ANDROID\n", r"HotkeyManager\.cpp:\d+: a hotkey now has a default bind on Android"),
+    (dolphin.INPUT_CONFIG, 'std::string ini_filename = File::GetUserPath(D_CONFIG_IDX) + m_ini_name', 'std::string ini_filename = Path() + m_ini_name', r"InputConfig\.cpp: the hotkeys' file no longer has"),
+    # which of them act
+    (dolphin.HOTKEY_SCHEDULER, "        HK_TOGGLE_THROTTLE,\n", "", r"HotkeyScheduler\.cpp: the hotkeys listed and those acted on aren't the same: HK_TOGGLE_THROTTLE"),
+    (dolphin.HOTKEY_SCHEDULER, "        HK_TOGGLE_THROTTLE,\n", "        GetSpeedHotkey(),\n", r"HotkeyScheduler\.cpp:\d+: can't read this hotkey"),
+    (dolphin.HOTKEY_SCHEDULER, "  if (IsHotkey(HK_MENU))\n", "", r"HotkeyScheduler\.cpp: the hotkeys listed and those acted on aren't the same: HK_MENU"),
+    (dolphin.HOTKEY_SCHEDULER, "        HK_MENU,\n", "        HK_MENU + 1,\n", r"HotkeyScheduler\.cpp:\d+: can't read this hotkey"),
+    (dolphin.HOTKEY_SCHEDULER, "i < State::NUM_STATES; ++i)\n      h", "i < count; ++i)\n      h", r"HotkeyScheduler\.cpp:\d+: can't read the list of hotkeys"),
+    (dolphin.HOTKEY_SCHEDULER, "        HK_MENU,\n", "        HK_NEW,\n", r"HotkeyScheduler\.cpp:\d+: HK_NEW isn't a hotkey of .*HotkeyManager\.h"),
+    (dolphin.HOTKEY_SCHEDULER, "    return hotkeys;\n", "    std::erase(hotkeys, HK_MENU);\n    return hotkeys;\n", r"HotkeyScheduler\.cpp:\d+: can't read the list of hotkeys"),
+    (dolphin.STATE_H, "NUM_STATES = 2", "NUM_STATES = COUNT", r"State\.h: no number of save states"),
+])
+def test_hotkeys_the_scanner_cant_follow_are_a_scanner_problem(path, old, new, message):
+    problem(edit(path, old, new), message)
 
 
 # --- places, build, version
@@ -828,7 +989,7 @@ def test_default_binds_or_hotkeys_on_android_are_scanner_problems():
 def test_places():
     places = dolphin.scan(tree()).facts.places
     assert {name for name, place in places.items() if place.kind == "file"} == {
-        "Dolphin.ini", "GFX.ini", "Logger.ini", "DSUClient.ini", "FreeLook.ini", "RetroAchievements.ini", "WiimoteNew.ini", "GCPadNew.ini",
+        "Dolphin.ini", "GFX.ini", "Logger.ini", "DSUClient.ini", "FreeLook.ini", "RetroAchievements.ini", "WiimoteNew.ini", "GCPadNew.ini", "Hotkeys.ini",
     }  # GCKeyNew.ini has no key the scanner reads
     assert places["GCPadNew.ini"] == Place("file", format="ini", keys_from="own", keeps_foreign=True, at=(Alternative("data", "Config/GCPadNew.ini"),))
     assert places["data"] == Place("folder", purpose="data", at=(Alternative("shared", "dolphin-emu", when="path_access"), Alternative("app_external")))
@@ -872,7 +1033,7 @@ def test_a_path_set_twice_is_a_scanner_problem():
 
 
 def test_a_rule_in_a_comment_doesnt_count():
-    save = "Path();\n  inifile.Load("  # the load before a save, not LoadConfig's own
+    save = '".ini";\n  inifile.Load('  # the load before a save, not LoadConfig's own
     problem(edit(dolphin.INPUT_CONFIG, save, save.replace("inifile", "// inifile")), r"InputConfig\.cpp: the save no longer has")
 
 

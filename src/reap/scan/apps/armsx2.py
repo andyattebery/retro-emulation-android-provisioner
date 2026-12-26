@@ -169,6 +169,7 @@ SPEC = Spec(
         ("bugreport/ReportHistory.kt", "the bug reports sent, in armsx2_bugreport"),
         ("config/AutoTuneStore.kt", "what auto-tune changed for each game"),
         ("config/ConfigStore.kt", "read for how config.global is saved, and copied to armsx2-settings.json; also holds config.game.<serial>, a game's own settings, and what is left of older versions' keys"),
+        ("config/Settings.kt", "read for the settings; also reads whether each game has a memory card of its own"),
         ("data/library/GameLibraryRepository.kt", "the game library's cache and recent games"),
         ("data/library/RecentGamesAccess.kt", "which apps may read the recent games"),
         ("data/library/RecentGamesAccessActivity.kt", "asks whether an app may read the recent games"),
@@ -183,6 +184,7 @@ SPEC = Spec(
         ("memcard/MemcardCovers.kt", "memory card icons as covers"),
         ("memcard/OnlineIcons.kt", "the online icons' cache tags"),
         ("remoteplay/RemotePlayTouchPad.kt", "remote play's options, in the remoteplay preferences file"),
+        ("runtime/AutoClockLevel.kt", "the clock level found for each game, for the Auto of AynClocks.kt"),
         ("runtime/AynClocks.kt", "underclocking on AYN and Retroid handhelds"),
         ("runtime/MainActivityRuntime.kt", "read for the file's name and the folder keys; also holds the setup state, which ROM folders are scanned without their subfolders, per-game memory cards, and switches for autosave, fast-forward speed, performance, Back, exit and messages"),
         ("runtime/TvMode.kt", "TV mode"),
@@ -192,6 +194,7 @@ SPEC = Spec(
         ("ui/UiScale.kt", "the interface's scale"),
         ("ui/achievements/AchievementsViewModel.kt", "the achievement sound"),
         ("ui/bios/BiosManagerViewModel.kt", "writes bios, a key the scanner lists"),
+        ("ui/emulation/EmulationMenuScreen.kt", "reads the switch that saves the game on exit"),
         ("ui/emulation/SessionOrder.kt", "the in-game menu's order"),
         ("ui/home/HomeViewModel.kt", "the library's layout"),
         ("ui/home/LibraryBackground.kt", "the library's background and which screensaver it shows"),
@@ -427,7 +430,8 @@ def _settings_copy(lines: list[str]) -> tuple[str, int, Place]:
     if len(under) != 1:
         raise ScanError(f"{STORE}:{start}: {what} are put in it in a way this scanner doesn't read")
     written = "when the settings copy is written"
-    _within(lines, "fun saveGlobal(", ("writeBackupMirror()",), STORE, written)
+    _within(lines, "fun saveGlobal(", ("written()",), STORE, written)
+    _within(lines, "private fun written() {", ("writeBackupMirror()",), STORE, written)
     _within(lines, "private fun writeBackupMirror() {",
             ("val file = backupFile()", "mirrorSnapshot(MainActivityRuntime.prefs.all)", "replaceMirror(file)"), STORE, written)
     return name, folder, Place("file", format="json", keys_from="carried", at=(Alternative("data", name),),
@@ -441,7 +445,8 @@ def _pins(lines: dict[str, list[str]]) -> None:
     context = "the push of the settings into the INI at a game start"
     _within(lines[RUNTIME], "fun start() {", ("applyRendererPrefs()",), RUNTIME, context)
     _within(lines[RUNTIME], "private fun applyRendererPrefs() {", (".applyTo()",), RUNTIME, context)
-    _within(lines[CONFIG], "fun applyTo() {", ('put("EmuCore/Speedhacks", "EECycleRate",',), CONFIG, context)
+    find(lines[CONFIG], "fun applyTo() = withOwnCard().pushFields()", CONFIG, context)
+    _within(lines[CONFIG], "private fun pushFields() {", ('put("EmuCore/Speedhacks", "EECycleRate",',), CONFIG, context)
     _within(lines[CONFIG], "private fun put(section: String, key: String, type: String, value: String) {",
             ("NativeApp.setSetting(section, key, type, value)",), CONFIG, context)
     _within(lines[NATIVE], "Java_kr_co_iefriends_pcsx2_NativeApp_setSetting(",

@@ -197,6 +197,11 @@ def _is_action(name: str) -> bool:
     return name.startswith("hotkeys.") and name != "hotkeys.modifier"
 
 
+def _held(chord: str | None, value: Any, shown: str) -> str:
+    """A by-hand value as it's shown, a hotkey with the modifier it's held with; one set to none names no chord."""
+    return shown if chord is None or text(value) == "none" else f"{chord} + {shown}"
+
+
 def _route(
     app: str, setting: Setting, route: Route, value: Any, mapping: Mapping, stored: StoredScan | None,
     arrangement: Arrangement | None, chord: str | None,
@@ -221,15 +226,13 @@ def _route(
         theirs = dict(route.values or ()).get(text(value), text(value))
         if key.values is not None and theirs not in dict(key.values):
             return Note(f"{app} {name}: it has no {text(value)}")
-        shown = dict(key.values or ()).get(theirs) or theirs
+        shown = _held(chord, value, dict(key.values or ()).get(theirs) or theirs)
         where = " > ".join(key.menu_path) if key.menu_path is not None else route.where
         return Instruction(name, f"{name}: {where}: {key.label} = {shown}", is_default=theirs == key.default,
                            ref=(route.file, route.key), value=theirs)
     if route.route == "by_hand":
         shown = encode("text", value, values=route.values, unbound=None, arrangement=None)
-        if chord is not None and text(value) != "none":  # a hotkey set to none names no chord
-            return Instruction(name, f"{name}: {route.where} = {chord} + {shown}")
-        return Instruction(name, f"{name}: {route.where} = {shown}")
+        return Instruction(name, f"{name}: {route.where} = {_held(chord, value, shown)}")
     return Note(f"{app} {name}: the {route.route} route isn't built")
 
 

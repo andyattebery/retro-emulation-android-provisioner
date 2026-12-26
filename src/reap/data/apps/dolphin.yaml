@@ -1,6 +1,7 @@
 # dolphin's mapping (docs/topics/scanning.md#the-two-files-for-each-app).
-reviewed: {"release": "2609b", "commit": "3a5b3743b18da3e8f04cbc44f20dc50fbd3a9ef3", "version": "2609b"}
-first_run: {asks: nothing, checked_on: "2609b"}
+reviewed: {"release": "2612", "commit": "66e461847b41a53e2d8804d6672d61c356ea96af", "version": "2612"}
+first_run: {asks: nothing, checked_on: "2612"}
+chords: {takes: true, checked_on: "2612"}
 # Port 1 is the handheld's own pad. A trigger has two keys: the full press and the light one.
 binds:
   file: GCPadNew.ini
@@ -32,6 +33,11 @@ system_files:  # none needed: an IPL.bin is for the boot animation, which SkipIP
   bios_eur: {systems: {nintendo_gamecube: {from: EUR}}}
   bios_jap: {systems: {nintendo_gamecube: {from: JAP}}}
 settings:
+  # By hand: reap writes a pad's name into one file, GCPadNew.ini, and a hotkey needs it in Hotkeys.ini too.
+  hotkeys.menu:         {route: by_hand, file: Hotkeys.ini, key: [Hotkeys, General/Emulation Menu], where: "Settings > Hotkeys, with your pad picked under Device"}
+  hotkeys.save_state:   {route: by_hand, file: Hotkeys.ini, key: [Hotkeys, Save State/Save to Selected Slot], where: "Settings > Hotkeys, with your pad picked under Device"}
+  hotkeys.load_state:   {route: by_hand, file: Hotkeys.ini, key: [Hotkeys, Load State/Load from Selected Slot], where: "Settings > Hotkeys, with your pad picked under Device"}
+  hotkeys.fast_forward: {route: by_hand, file: Hotkeys.ini, key: [Hotkeys, Emulation Speed/Disable Emulation Speed Limit], where: "Settings > Hotkeys, with your pad picked under Device"}
   controls.on_screen: {route: file, file: Dolphin.ini, key: [Android, ShowInputOverlay], encoder: text, values: {shown: "True", hidden: "False"}}
   display.aspect:           {route: file, file: GFX.ini, key: [Settings, AspectRatio], encoder: text, values: {original: "0", "4:3": "2", "16:9": "1", stretch: "3"}}
   display.backend:          {route: file, file: Dolphin.ini, key: [Core, GFXBackend], encoder: text, values: {opengl: OGL, vulkan: Vulkan}}

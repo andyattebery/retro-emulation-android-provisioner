@@ -1,27 +1,27 @@
 # armsx2's mapping (docs/topics/scanning.md#the-two-files-for-each-app).
-reviewed: {"release": "3.0.5", "commit": "c1bd6b2a6f3f5d1f204aa04a06629ce9177d1fe1", "version": "3.0.5"}
-first_run: {asks: pick, checked_on: "3.0.5"}
-chords: {takes: true, checked_on: "3.0.5"}
+reviewed: {"release": "3.0.6", "commit": "70413bf911e59142b5f8c7eeac3f0373c078f3fd", "version": "3.0.6"}
+first_run: {asks: pick, checked_on: "3.0.6"}
+chords: {takes: true, checked_on: "3.0.6"}
 system_files:
   bios:  # its setup can't be finished without a BIOS, and copies in every one at the top of the folder you pick
     ask: on the BIOS page of ARMSX2's setup
     systems:
       sony_playstation_2:
         needs: [[{range: [4194304, 8388608]}]]  # any name: it knows a BIOS by its contents
-        source: "platforms/android/app/src/main/java/com/armsx2/ui/onboarding/OnboardingViewModel.kt:236-282, :381-386, pcsx2/ps2/BiosTools.cpp:18-19, :450-477 at c1bd6b2"
+        source: "platforms/android/app/src/main/java/com/armsx2/ui/onboarding/OnboardingViewModel.kt:82-91, :259-277, ui/bios/BiosImporter.kt:68-69, :137-160 beside it, pcsx2/ps2/BiosTools.cpp:18-19, :450-480 at 70413bf"
 binds:
   route: by_hand
   file: ARMSX2.xml
   encoder: keycode
-  where: "Settings > Controls > Button Mapping: Cross, Circle, Square, Triangle"
+  where: "All Settings > Controls > Button Mapping: Cross, Circle, Square, Triangle"
   slots: {south: [pad.map.cross], east: [pad.map.circle], west: [pad.map.square], north: [pad.map.triangle]}
 settings:
-  hotkeys.menu:         {route: by_hand, where: "Settings > Hotkeys: Menu / Pause"}
-  hotkeys.save_state:   {route: by_hand, where: "Settings > Hotkeys: Quick Save State"}
-  hotkeys.load_state:   {route: by_hand, where: "Settings > Hotkeys: Quick Load State"}
-  hotkeys.fast_forward: {route: by_hand, where: "Settings > Hotkeys: Fast Forward (toggle)"}
-  hotkeys.exit:         {route: by_hand, where: "Settings > Hotkeys: Close Game & Quit"}
-  hotkeys.show_fps:     {route: by_hand, where: "Settings > Hotkeys: Cycle Perf Stats (OSD)"}
+  hotkeys.menu:         {route: by_hand, where: "All Settings > Hotkeys: Menu / Pause"}
+  hotkeys.save_state:   {route: by_hand, where: "All Settings > Hotkeys: Quick Save State"}
+  hotkeys.load_state:   {route: by_hand, where: "All Settings > Hotkeys: Quick Load State"}
+  hotkeys.fast_forward: {route: by_hand, where: "All Settings > Hotkeys: Fast Forward (toggle)"}
+  hotkeys.exit:         {route: by_hand, where: "All Settings > Hotkeys: Close Game & Quit"}
+  hotkeys.show_fps:     {route: by_hand, where: "All Settings > Hotkeys: Cycle Perf Stats (OSD)"}
   display.aspect:           {route: by_hand, file: ARMSX2.xml, key: [config.global, aspectRatio], values: {original: "1", "4:3": "2", "16:9": "3", stretch: "0"}}
   display.filter:           {route: by_hand, file: ARMSX2.xml, key: [config.global, displayBilinear], values: {nearest: "0", bilinear: "1"}}
   display.backend:          {route: by_hand, file: ARMSX2.xml, key: [config.global, renderer], values: {opengl: opengl, vulkan: vulkan}}

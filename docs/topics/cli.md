@@ -23,8 +23,8 @@
 `apply` options:
 
 - `--yes`: don't ask before applying.
-- `--reimport`: send the pack to Obtainium even when nothing reap records has changed, for example
-  after you dismissed the import dialog or cleared Obtainium's data
+- `--reimport`: send the whole pack to Obtainium whatever its app list holds, for example to get back apps you
+  removed there. After a missed tap you don't need it: `plan` still lists the import
   ([obtainium.md](obtainium.md#when-it-is-sent)).
 - `--reinstall-cores`: sideload every needed core again, for example after clearing RetroArch's data
   ([retroarch.md](retroarch.md#the-record)).
@@ -53,7 +53,7 @@
 |---|---|
 | 0 | nothing to do, or everything done |
 | 1 | at least one failure, including any app that is **blocked**, and a command line reap can't parse |
-| 2 | nothing failed, but something is pending: `plan` found changes, you answered no to `apply`, or `apply` sent an Obtainium import that needs a tap on the device or listed a setting for you to make in an app ([writing.md](writing.md#routes)). `reap by-hand` never exits 2: it lists, and 0 says nothing failed on the way |
+| 2 | nothing failed, but something is pending: `plan` found changes, you answered no to `apply`, or `apply` sent an Obtainium import that you haven't tapped yet, or that it can't check, or listed a setting for you to make in an app ([writing.md](writing.md#routes)). `reap by-hand` never exits 2: it lists, and 0 says nothing failed on the way |
 
 ## Workspace
 

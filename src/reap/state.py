@@ -63,13 +63,19 @@ class DeviceState:
     def record_core(self, core: str, build: str, crc: str) -> None:
         self.data["cores"][core] = {"build": build, "crc": crc, "installed_at": now()}
 
-    def record_obtainium_import(self, tag: str, first_install_time: str | None) -> None:
-        """`first_install_time` is Obtainium's, from dumpsys; None when dumpsys didn't find Obtainium."""
+    def record_obtainium_import(self, tag: str, first_install_time: str | None, arrived: dict[str, str], sent: list[dict]) -> None:
+        """`first_install_time` is Obtainium's, from dumpsys; None when dumpsys didn't find Obtainium. `arrived` and `sent` are
+        in docs/topics/install.md#state-and-cache."""
         self.data["obtainium_import"] = {
             "tag": tag,
             "obtainium_first_install_time": first_install_time,
             "sent_at": now(),
+            "arrived": arrived,
+            "sent": sent,
         }
+
+    def record_obtainium_arrived(self, arrived: dict[str, str]) -> None:
+        self.data["obtainium_import"]["arrived"].update(arrived)
 
     def listed(self, app: str) -> dict[str, str]:
         """The instructions reap listed for the app, by setting: the text it printed

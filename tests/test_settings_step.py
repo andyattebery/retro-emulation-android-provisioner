@@ -2277,7 +2277,7 @@ def test_on_screen_controls_are_left_alone_until_set_and_one_system_can_keep_its
 
 PS2 = "systems: {sony_playstation_2: {enabled: true}}\n"
 ARMSX2_DATA = f"{STORAGE}/Android/data/org.example.armsx2/files"
-ASPECT = "display.aspect: Settings > Renderer > Display & Resolution: Display Mode = "
+ASPECT = "display.aspect: All Settings > Renderer > Display & Resolution: Display Mode = "
 
 
 def copy_bench(tmp_path, display="aspect: '4:3'", extra="", copy=None, grants=()):
@@ -2432,7 +2432,7 @@ def test_a_number_in_the_settings_copy_is_compared_as_the_app_holds_it(tmp_path)
     b = copy_bench(tmp_path, display="resolution_scale: 2", copy={"global": {"upscaleFloat": 2.0}})
     assert display_run(b) == ([], [])
     copied(b, {"global": {"upscaleFloat": 1.0}})
-    assert display_run(b)[0] == ["display.resolution_scale: Settings > Renderer > Display & Resolution: Upscale = 2x (it has Native)"]
+    assert display_run(b)[0] == ["display.resolution_scale: All Settings > Renderer > Display & Resolution: Upscale = 2x (it has Native)"]
 
 
 def test_the_settings_copy_is_read_from_the_data_folder_the_app_holds(tmp_path):

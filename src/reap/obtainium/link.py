@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import json
 import tempfile
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Any, Iterable
 from urllib.parse import quote
 
 from reap.device.adb import DeviceLike
@@ -24,13 +26,20 @@ class LinkTooLong(ReapError):
     """One entry alone makes a link Android won't take."""
 
 
+@dataclass(frozen=True)
+class PackLink:
+    link: str
+    entries: tuple[Any, ...]  # the pack's entries in it, as published
+
+
 def _link(entries: list[str]) -> str:
     return f"{PREFIX}[{','.join(entries)}]"
 
 
-def pack_links(apps) -> list[str]:
+def pack_links(apps: Iterable[Any]) -> list[PackLink]:
     """Every entry as published, as compact JSON, in as few links as hold them in order, none longer than LIMIT."""
     parts: list[list[str]] = [[]]
+    held: list[list[Any]] = [[]]
     for app in apps:
         entry = quote(json.dumps(app, separators=(",", ":")), safe=UNESCAPED)
         if len(_link([*parts[-1], entry])) > LIMIT:
@@ -39,8 +48,10 @@ def pack_links(apps) -> list[str]:
                 name = app.get("name") or app.get("id") if isinstance(app, dict) else None
                 raise LinkTooLong(f"its entry {name or '(no name)'} makes a link of {alone:,} bytes, and Android takes {LIMIT:,}")
             parts.append([])
+            held.append([])
         parts[-1].append(entry)
-    return [_link(part) for part in parts]
+        held[-1].append(app)
+    return [PackLink(_link(part), tuple(entries)) for part, entries in zip(parts, held)]
 
 
 def send(device: DeviceLike, link: str) -> str | None:

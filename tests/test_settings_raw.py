@@ -95,7 +95,7 @@ def test_a_private_key_is_yours_to_do_and_the_setting_it_beats_is_not_asked_for_
     b = rom_bench(tmp_path, "armsx2", config + raw("armsx2", "ARMSX2.xml", keys))
     plan = b.step.plan(b.run, b.earlier)
     asked = [line[34:] for line in plan.lines if "Display Filter" in line or "aspectRatio" in line]
-    assert asked == ["raw ARMSX2.xml config.global/displayBilinear: Settings > Renderer > Display Effects: Display Filter = Nearest"]
+    assert asked == ["raw ARMSX2.xml config.global/displayBilinear: All Settings > Renderer > Display Effects: Display Filter = Nearest"]
     b.step.apply(b.run, plan, b.earlier)
     assert not b.dev.pushed and b.run.state.listed("armsx2")["display.filter"] == asked[0]
 
@@ -304,8 +304,8 @@ def test_going_from_a_folder_to_a_raw_preference_and_back_is_a_step_each_time(tm
     assert folder not in asked and folder in melonds_run(tmp_path, dev)[1]
 
 
-SCAN = "raw ARMSX2.xml config.global/autoProgressiveScan: Settings > Renderer > Display & Resolution: Auto Progressive Scan = on"
-MODE = "raw ARMSX2.xml config.global/aspectRatio: Settings > Renderer > Display & Resolution: Display Mode = 4:3"
+SCAN = "raw ARMSX2.xml config.global/autoProgressiveScan: All Settings > Renderer > Display & Resolution: Auto Progressive Scan = on"
+MODE = "raw ARMSX2.xml config.global/aspectRatio: All Settings > Renderer > Display & Resolution: Display Mode = 4:3"
 
 
 def raw_lines(b):

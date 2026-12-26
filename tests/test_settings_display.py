@@ -88,18 +88,18 @@ def test_armsx2_and_hakux_are_asked_for_what_they_dont_start_with(tmp_path):
             n.text for n in got if isinstance(n, Note) and "display." in n.text]
 
     assert asked("armsx2", "SM8250") == asked("hakux", "SM8250") == ([], [])  # 1x, as each starts
-    scale = "display.resolution_scale: Settings > %s = 2x"
-    assert asked("armsx2", "SM8550") == ([scale % "Renderer > Display & Resolution: Upscale"], [])
-    assert asked("hakux", "SM8550") == ([scale % "Graphics: Resolution scale"], [])
+    scale = "display.resolution_scale: %s = 2x"
+    assert asked("armsx2", "SM8550") == ([scale % "All Settings > Renderer > Display & Resolution: Upscale"], [])
+    assert asked("hakux", "SM8550") == ([scale % "Settings > Graphics: Resolution scale"], [])
     yours = asked("hakux", "", resolution_scale=5, filter="nearest", backend="vulkan", aspect="4:3")
     assert yours == (["display.aspect: Settings > Display: Aspect ratio = 4:3"], [
         "hakux display.filter: it has no nearest", "hakux display.resolution_scale: it has no 5", "hakux display.backend: no key for it"])
     past = {"resolution_scale": "auto", "resolution_target": 2}  # 5x would reach it, and hakuX stops at 4x
-    assert asked("hakux", "", **past) == ([scale.replace("2x", "4x") % "Graphics: Resolution scale"], [])
-    assert asked("armsx2", "", **past) == ([scale.replace("2x", "5x") % "Renderer > Display & Resolution: Upscale"], [])
+    assert asked("hakux", "", **past) == ([scale.replace("2x", "4x") % "Settings > Graphics: Resolution scale"], [])
+    assert asked("armsx2", "", **past) == ([scale.replace("2x", "5x") % "All Settings > Renderer > Display & Resolution: Upscale"], [])
     assert asked("armsx2", "", filter="nearest", aspect="stretch")[0] == [
-        "display.aspect: Settings > Renderer > Display & Resolution: Display Mode = Stretch",
-        "display.filter: Settings > Renderer > Display Effects: Display Filter = Nearest"]
+        "display.aspect: All Settings > Renderer > Display & Resolution: Display Mode = Stretch",
+        "display.filter: All Settings > Renderer > Display Effects: Display Filter = Nearest"]
 
 
 SYSTEMS = ("nintendo_game_boy", "nintendo_snes", "nintendo_pokemon_mini", "sega_saturn")

@@ -7,6 +7,9 @@ the item, and where the detail is.
 
 ## Waits on the user
 
+- 2026-12-25 gc-ps2-rp5 → the user, in the desktop app: start the copy-library build (its five approved changes), in
+  `~/Projects/retro-emulation-library-copy`. Over Remote Control no session can start a thread in another folder. Core
+  options piece 1 is running. (tasks/2026-12-25-builds-to-start.md, brief 2)
 - 2026-12-24 gc-ps2-rp5 → the user's yes: deleting the 31 merged branches left after their worktrees were removed on
   2026-12-24 (every one is in `main`; the review thread's branch and worktree stay while it works).
   (tasks/2026-12-22-gc-ps2-rp5.md, "Where it stands")
@@ -48,9 +51,9 @@ the item, and where the detail is.
   written, and no config key names a game; reap reads a game's override in a core's folder only to note a managed
   key it sets. (plans/2026-11-08-impl-09-design.md, "Not in this plan"; docs/topics/writing.md "RetroArch's per-core
   and per-system files")
-- 2026-11-09 impl-09 → invoking copy-library from reap to copy a library (the user, 2026-10-14: reap may call it later);
-  not designed. The folder table's import is the only use of copy-library's data. (plans/2026-11-08-impl-09-design.md,
-  "Not in this plan")
+- 2026-12-25 library-copy-design → the user, when reap is released: copy-library isn't published, so reap's docs would
+  describe a `library.command` nobody else can get. Publish it, or describe the report so another tool could give it.
+  (plans/2026-12-25-library-copy-design.md, "What it leaves open")
 - 2026-10-20 impl-06: Task 5 of `plans/2026-10-19-impl-06-model-probe.md`, the device probe for an app with no public
   source (`reap-scan apps probe`, `Source`'s device form, format 6, `accept --reviewed`), was not run: the user wanted
   "configure these manually" without a probe, which the `by_hand` mapping block now gives DuckStation and NetherSX2.
@@ -182,9 +185,24 @@ From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-w
 - 2026-12-25 private-apps-route → the user, on one handheld of their choosing: DuckStation's beta (check 16), which they chose over waiting ("Try the
   beta now"). It replaces DuckStation there. Steps (a) to (g) are in the design; the beta goes in through `extra-apks/`.
   (plans/2026-12-25-private-apps-route-design.md, check 16)
+- 2026-12-25 core-options design → the user, when a device is at hand: the Jaguar core at `2x`, which the resolution
+  rule gives on both chipsets and nobody has tried; a ceiling for one core is one line in a profile.
+  (plans/2026-12-25-core-options-design.md, section 5)
 
 ## Waits on a named plan
 
+- 2026-12-25 library-copy-design → the orchestration session: copying a library from reap is designed, decided and approved
+  for building (the user: "Approved"), and not started. Six pieces, the first in copy-library (a JSON report, several
+  systems in one run, free space and artwork storage as options, macOS files on a device, a clean stop on Ctrl-C), each
+  of which the user said yes to. (plans/2026-12-25-library-copy-design.md, "The pieces in build order")
+- 2026-12-25 library-copy-design → piece 2 of the library copy: measure how long one report takes for the 41 systems against
+  the real library, with the user's yes to reach it. If it is minutes, go back to the user on decision 2 (asking on every
+  run) before anything rests on it. (plans/2026-12-25-library-copy-design.md, "What it leaves open")
+- 2026-12-25 library-copy-design → the first real copy through reap (piece 4): whether a handheld that goes to sleep stalls
+  an hours-long copy. If it does, reap keeps the device awake while plugged in for the copy and puts the setting back.
+  (plans/2026-12-25-library-copy-design.md, "What it leaves open")
+- 2026-12-25 library-copy-design → piece 5 of the library copy: an old set left on a device counts against the room and
+  nothing in reap lists it; `copy-library leftovers` does. Whether `plan` should name it. (plans/2026-12-25-library-copy-design.md)
 - 2026-12-24 shader plan S3 → whoever first gives the N64 or the Saturn a look: whether a Slang look shows for their cores, which
   draw with OpenGL ES themselves. Neither has one by default. (docs/topics/writing.md, "RetroArch's shader presets")
 - 2026-12-24 shader plan S3 → the other half of display plan 4's Task 10 (the 8 Gen 2): thirteen systems have a built-in
@@ -364,18 +382,12 @@ From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-w
   (`v2.7-124-g…`) passes as `v2.7`. (src/reap/settings/step.py, `_build_notes`; plans/2026-12-22-flycast-scanner.md)
 - 2026-12-23 display plan 3 → the next change to the melonDS family's scanner: melonDS's and WatermelonDS's readers don't give `menu_path`, so their display
   lines keep a typed path. The change that gives a key one takes its line's `where` out too, or the mapping won't load. (plans/2026-12-23-display-3-armsx2-hakux-design.md)
-- 2026-12-24 display plan 3 → ARMSX2's next release, before it is accepted: the scan will stop. Its `master` (`6ce63fa`) has the
-  settings redesigned: three things to teach the scanner, then nine stops, `renderer`'s row among them, one of the four settings
-  display plan 4 uses. (tasks/2026-12-23-display-3-armsx2-hakux-run.md, "ARMSX2's next release")
-- 2026-12-25 private apps, piece 2 → that same release, now out: `3.0.6` (`70413bf`) has two scanner problems seen so far. Its English
-  texts aren't `BASE_EN + LSFG_EN` any more (`i18n/I18n.kt`), and `saveGlobal` writes the settings copy through a new function,
-  `written()`, which calls `writeBackupMirror()`: the copy is still written at every save. (tasks/2026-12-25-private-apps-pieces-1-2.md)
 - 2026-12-24 display plan 3 → whoever needs the label or the place of a setting on another of ARMSX2's tabs: the app's settings
   search has a list of its own, 269 entries over ten tabs, each with its label, tab and sections, and whether only a game's
   own settings show it. It's less to read than the tabs, and could check `menu_path` too.
   (`ui/settingshub/SettingsSearchIndex.kt` in ARMSX2's source; tasks/2026-12-23-display-3-armsx2-hakux-run.md)
-- 2026-12-24 display plan 3 → the next change to hakuX's or ARMSX2's scanner: six small points the last re-review left, each with
-  its fix, none about a fact stored today. Two could store a wrong label or place without a stop, both only after a maintainer
+- 2026-12-24 display plan 3 → the next change to hakuX's or ARMSX2's scanner: five of the six small points the last re-review left (not
+  point 5), each with its fix, none about a fact stored today. Two could store a wrong label or place without a stop, both only after a maintainer
   has listed something. (tasks/2026-12-23-display-3-armsx2-hakux-run.md, "What the last re-review left")
 - 2026-12-24 display plan 3 → the next change to PPSSPP's, Dolphin's or Flycast's scanner: each reads a 1x size and doesn't check
   that it was read at the app's defaults, as hakuX's and ARMSX2's do (`at_defaults`, `FRAME_AT`). Flycast's shape rests on
@@ -479,6 +491,27 @@ From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-w
 - 2026-12-25 private apps, pieces 1 and 2 → the next change to the `json` format handler: a `null` or a list where a settings copy should
   have an object (`{"global": null}`) reads as an object with nothing in it, so each key in it reads as its stored default; a number or
   text there reads as no copy. A `Document` can't tell the three apart. (tasks/2026-12-25-private-apps-pieces-1-2.md)
+- 2026-12-25 core-options design → the core options plans (the design was approved on 2026-12-25): seven pieces in order (the
+  reader for 21 cores; the check against the built core; the config; writing; frame sizes that know their options; the
+  mapping per core; the readers for fbneo, mame2003_plus and neocd), each its own plan. The user's three decisions
+  are in it. (plans/2026-12-25-core-options-design.md, "The pieces, in build order")
+- 2026-12-25 core-options design → piece 6's plan: the resolution mapping acts only where the model's screen is read,
+  which is the RP5; the Nova's, the Thor's and the Pocket DMG's models files hold `"screen": null`.
+  (plans/2026-12-25-core-options-design.md, section 5)
+- 2026-12-25 core-options design → piece 1's plan: 16 of the 24 cores' stored commits have moved since the read, so
+  its counts and line numbers are a starting point only; whether `virtualjaguar_internal_resolution` is still there
+  is one thing its first scan says. (plans/2026-12-25-core-options-design.md, the case set)
+- 2026-12-25 core-options design → a later plan: RetroArch's one file for every core (`global_core_options: true`) as
+  a place to write; the first pieces write no options on such a device and say so.
+  (plans/2026-12-25-core-options-design.md, "Not in these pieces")
+- 2026-12-25 core-options design → a later plan: options for one game (a file per game; fbneo's DIP switches, cheats,
+  patches, RomData and PGM2 cards; mame2003_plus's clock scales), all refused until then.
+  (plans/2026-12-25-core-options-design.md, "Not in these pieces")
+- 2026-12-25 core-options design → a later plan: any setting but resolution reaching a core's option, and the N64
+  core's second size and other renderers' scales. (plans/2026-12-25-core-options-design.md, section 4)
+- 2026-12-25 core-options design → the adopt-from-device follow-up: options are left when changed on the device (the
+  user, decision 1), and every other key in a file is still put back; that follow-up is where the two meet.
+  (plans/2026-12-25-core-options-design.md, section 3)
 
 ## Anyone, when passing
 
@@ -721,9 +754,6 @@ From the Dolphin design, 2026-12-22 (R2 of the GC/PS2 goal):
 - 2026-12-22 dolphin design: Dolphin's per-game files take the main files' keys under other section names
   (`[Video_Settings]`), which `takes` can't say; for a plan that writes game files.
   (tasks/2026-12-22-dolphin-research.md, section G)
-- 2026-12-22 dolphin plan → Dolphin's next release: its development branch has hotkeys on Android and a `u8` setting. Both
-  stop the scanner, on purpose. The hotkeys then change `BEYOND`, the mapping and scanning.md's Dolphin row.
-  (plans/2026-12-22-dolphin-scanner.md)
 - 2026-12-22 dolphin plan: the git cache starts two `git` processes for each file read, so Dolphin's sweep of 1,907 files
   takes 46 seconds; one `cat-file --batch` for a sweep would cut most of it. (src/reap/scan/gitcache.py, `read`)
 - 2026-12-22 dolphin plan: `strip_comment` takes a C++ character `'"'` for the start of text, so a comment after it on the
@@ -876,8 +906,6 @@ From the RP5 run, 2026-12-24 (`tasks/2026-12-23-rp5-run.md`):
   dumping`, a `NullPointerException` in `UriPermission.dump`), seen on the RP5 after the picker showed Dolphin's own folder: a temporary grant from
   Dolphin to `com.android.documentsui` with no owner stays after the picker closes. The grants after that point are missing, so `plan` would list
   picks already made. reap should say it can't read the list. (src/reap/device/facts.py)
-- 2026-12-24 rp5-run → copy-library: `clean` takes only a local folder, so macOS's `._` files on a card inside a device stay there; PPSSPP listed them as
-  broken games. An `--adb` form, or a check in `copy --adb` that names them. (tasks/2026-12-23-rp5-run.md)
 - 2026-12-24 rp5-run → whoever next copies or compares many files on a device's card: on the RP5 (Android 13, exFAT card, 0 KB free), after tens of thousands
   of lookups a path returned the size and contents of the file of the same name in a neighbouring folder, until the card was remounted. Whether it needs a full
   card isn't known. A check by content can fail, or pass, for that reason alone. (tasks/2026-12-23-rp5-run.md)
@@ -886,8 +914,6 @@ From the RP5 run, 2026-12-24 (`tasks/2026-12-23-rp5-run.md`):
   called `Save To Selected Slot` and `Load From Selected Slot`. (src/reap/data/apps/duckstation.yaml)
 - 2026-12-24 rp5-run → the apps step: every `plan` downloads DuckStation's APK again (70 MB), since its address gives no way to tell the version; on a slow
   connection that is most of a run. (src/reap/apk, the cache; tasks/2026-12-23-rp5-run.md)
-- 2026-12-24 rp5-run → the pre-flight for a run on a card, or copy-library: filling a card to its last GB broke ES-DE's scraper, which keeps artwork beside its
-  settings. Leave room, or put `MediaDirectory` on internal storage first. (tasks/2026-12-23-rp5-run.md)
 - 2026-12-24 rp5-run → the next accepts: names the RP5's apps wrote that no scan holds, none of them written by reap: ES-DE's `DisplayIndex`; Dolphin's
   `Hotkeys.ini` and most of `WiimoteNew.ini`; Flycast's `input/maple_<descriptor>`. `Hotkeys.ini` has `Hotkeys/General/Stop` and the like, while Dolphin's
   mapping routes no hotkey. (tasks/2026-12-23-rp5-run.md)
@@ -921,16 +947,18 @@ From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-w
   the review's B4)
 
 From the Obtainium link's length, 2026-12-25 (`tasks/2026-12-25-obtainium-link-length.md`):
-- 2026-12-25 obtainium-link-length → whoever next has a handheld with Obtainium: the link's present form has never been seen imported. One
-  `reap apply --reimport` and one Continue tap settle it. (docs/topics/devices.md, check 62)
-- 2026-12-25 obtainium-link-length → the same handheld, before the pack grows by about 21 entries: whether two links give two dialogs, cold and
+- 2026-12-25 obtainium-link-length → whoever next has a handheld with Obtainium, before the pack grows by about 21 entries: whether two links give two dialogs, cold and
   warm. Until then nobody gets two. (docs/topics/devices.md, check 63)
 - 2026-12-25 obtainium-link-length → the next change to the Obtainium import: with `apps.obtainium.install: false` or a hold, a device can have
   an Obtainium older than 1.6.0, which can't read the link, or than 1.7.0, which can lose the second one. reap reads its version from `dumpsys` already
   and could say so in `plan`. (src/reap/obtainium/step.py)
-- 2026-12-25 obtainium-link-length, from reading the Nova → a design of its own, once checks 62 and 63 are in: reap can see whether the import took,
-  because adb can read Obtainium's app list. `plan` could list the import until the entries are there, where today a missed tap is recorded as
-  sent and never comes back without `--reimport`. (docs/topics/obtainium.md, "What reap can't verify"; src/reap/obtainium/step.py)
+
+From reading Obtainium's list back, 2026-12-25 (`tasks/2026-12-25-obtainium-import-read-back.md`):
+- 2026-12-25 obtainium-import-read-back → the next `reap apply` that imports the pack: that Obtainium takes the link's present form, and that reap sees
+  it, are from source alone. The run says so itself. (docs/topics/devices.md, check 62)
+- 2026-12-25 obtainium-import-read-back → the next change to the Obtainium import: when a release changes an entry with a placeholder id (six of
+  `v9.0.0`'s, RetroArch among them) that you have installed in Obtainium, the import adds it a second time, as every release did before.
+  reap could send it under the id it has there. (src/reap/obtainium/step.py, `_due`)
 
 From the scanner fixes, 2026-12-25 (`tasks/2026-12-25-scanner-review-fixes.md`):
 - 2026-12-25 scanner fixes → the next change to `cpp`'s `#if` reader: `#elifdef` and `#elifndef` (C23) pass as plain text, so a branch would be
@@ -978,3 +1006,14 @@ From the design for the apps reap can't write, 2026-12-25 (`tasks/2026-12-25-pri
 - 2026-12-25 private-apps-route → anyone, with DuckStation on a device: its core scans `<data folder>/games` with no folder picked, by the public
   source (`src/core/game_list.cpp:1009-1011` at `611bb8fb`); not seen on a device. (tasks/2026-12-25-private-apps-route-research.md,
   "DuckStation 0.1-8969")
+
+From the app releases sweep, 2026-12-25 (`tasks/2026-12-25-app-releases-sweep.md`):
+- 2026-12-25 app-releases-sweep → a plan of its own: write Dolphin's hotkeys. Since 2612 they are four by-hand lines, though `Hotkeys.ini` is a file adb can
+  write. It takes a chord in `dolphin_expression` (``@(`Button L1`+`Button A`)``, `MappingCommon.cpp:107` at `66e4618`), a second device key in the
+  mapping, since `binds.device` is `GCPadNew.ini`'s alone, and a way to make the file, which Dolphin writes only when you leave a screen that maps a
+  control. Until then a raw key in it waits 30 s on a fresh install. Then a check on a device. (src/reap/settings/wanted.py, `_binds`;
+  src/reap/settings/encoders.py)
+- 2026-12-25 app-releases-sweep → the next change to ARMSX2's scanner: a text in frame generation's own file, `I18nLsfg.kt`, could replace one in the
+  maps it reads, and the scan wouldn't notice. None does at 3.0.6. (src/reap/scan/apps/armsx2settings.py, `_ENGLISH`)
+- 2026-12-25 app-releases-sweep → whoever changes the "newer than its mapping" note: a handheld still on ARMSX2 3.0.5 or Dolphin 2609b is now told so, though it
+  is older. The same as the 2026-12-22 armsx2 run's line. (src/reap/settings/step.py, `_build_notes`)

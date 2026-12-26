@@ -236,7 +236,7 @@ by-hand line's or one of `apps.<app>.raw`, goes by what the copy shows:
 | no copy there, or one reap can't read or parse | lists the instruction [as any by-hand one](#the-other-routes): not where the app starts with the value, else once for each text |
 
 ```
-  by hand          armsx2         display.aspect: Settings > Renderer > Display & Resolution: Display Mode = 4:3 (it has Auto)
+  by hand          armsx2         display.aspect: All Settings > Renderer > Display & Resolution: Display Mode = 4:3 (it has Auto)
 ```
 
 - **Only a value of yours makes a line repeat:** one your config sets, at any tier or for the app alone, or any key of
@@ -264,7 +264,7 @@ A key under `apps.<app>.raw` ([settings.md](settings.md#an-apps-own-keys)) goes 
 ```
   set              retroarch      retroarch.cfg            quit_press_twice               'true' -> 'false'   (apps.retroarch.raw)
   set              retroarch      retroarch.cfg            video_smooth                   'false' -> 'true'   (apps.retroarch.raw, over display.filter)
-  by hand          armsx2         raw ARMSX2.xml config.global/displayBilinear: Settings > Renderer > Display Effects: Display Filter = Nearest
+  by hand          armsx2         raw ARMSX2.xml config.global/displayBilinear: All Settings > Renderer > Display Effects: Display Filter = Nearest
 ```
 
 - **A file adb can write:** a managed key like any other, by [the file route](#the-file-route).
@@ -294,6 +294,7 @@ instruction, whenever you ask:
 
 ```
 RP5A0001 (Retroid Retroid Pocket 5): 4 things for you to do
+`reap apply` still has changes of its own to make
 
 watermelonds
   to do  pick /storage/emulated/0/ROMs/nds as watermelonds's roms folder
@@ -301,7 +302,7 @@ watermelonds
   check  hotkeys.exit: Settings > Input > Key mapping: Exit game = select + start
 
 obtainium
-  check  tap Continue in its Import apps dialog, if you haven't (pack v9.0.0, sent 2026-12-24); reap apply --reimport opens it again
+  to do  tap Continue in its Import apps dialog (pack v9.0.0, sent 2026-12-24); if it isn't open, reap apply opens it again
 
 to do: reap can see it isn't done yet
 check: reap can't see whether it's done
@@ -310,8 +311,8 @@ north, east, south and west are the four face buttons, by where they sit
 
 - **It is for whoever holds the device,** who may not be the one who ran `apply`. It's plain text, to print or send.
 - **`to do`** is what reap can see isn't done: a pick it can read back, a setting of yours a settings copy shows undone (with
-  the value the app has, `(it has Auto)`), a BIOS the app lacks, an app to open once. It comes first in each app, and goes when
-  it's done.
+  the value the app has, `(it has Auto)`), a BIOS the app lacks, an app to open once, an import missing from Obtainium's
+  list. It comes first in each app, and goes when it's done.
 - **`check`** is what reap can't see. It stays, whether or not you have done it: the line says what the app should show.
   reap keeps no record that you did it.
 - **What it leaves out** is what `plan` leaves out for good: a value the app starts with, one a settings copy shows the app
@@ -321,7 +322,7 @@ north, east, south and west are the four face buttons, by where they sit
   Where part of the plan failed, it says that an app may be missing, and exits 1.
 - **The reminders:** while there are instructions you were told before and reap can't check, `plan` notes how many, and that `reap
   by-hand` lists them; an `apply` that leaves anything pending ends by naming the command. `plan` doesn't count the Obtainium
-  tap, or every device would have the reminder for good.
+  tap where reap can't read Obtainium's list, or that device would have the reminder for good.
 
 ### Files that don't exist yet
 
@@ -572,12 +573,14 @@ scan says whether it has a hotkey modifier, and its mapping whether it takes two
   menu and exit. An app without a modifier key gets no such note for `hotkeys.modifier`: a chord holds the
   modifier, or the note above says it can't be held.
 - An app whose mapping routes no hotkey at all, such as ES-DE, gets one note for all those you set,
-  `<app>: no hotkey keys`. In the earlier project the apps with no hotkey keys were Dolphin, Eden,
+  `<app>: no hotkey keys`. In the earlier project the apps with no hotkey keys were Eden,
   Vita3K, aPS3e, Xendroid, melonDS, Xemu and Pico8. melonDS's and WatermelonDS's hotkey actions live in a private
   binds file reap can't write, so the ones that match a setting are by hand: melonDS's Pause, Quick Save, Quick
   Load and Fast Forward (Toggle), and WatermelonDS's those and Exit game. Neither has a modifier; WatermelonDS's
   binds take two-button chords, so its instructions name the modifier and the button together. ARMSX2's hotkeys are private
-  preferences, by hand too, each taking one button or two. hakuX has no hotkey keys: its menu opens on Back or Guide, and
+  preferences, by hand too, each taking one button or two. Dolphin's are in a file reap can
+  write, but by hand for now: a hotkey there also needs the pad's name in that file, and reap writes a pad's name into one
+  file. hakuX has no hotkey keys: its menu opens on Back or Guide, and
   saving, loading and leaving are in that menu.
 
 ## Controller binds

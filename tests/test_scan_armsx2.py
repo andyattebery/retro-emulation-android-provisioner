@@ -1,4 +1,4 @@
-"""ARMSX2's scanner on a made-up tree in the shape of its source at 3.0.5."""
+"""ARMSX2's scanner on a made-up tree in the shape of its source at 3.0.6."""
 
 import json
 
@@ -152,7 +152,7 @@ static inline constexpr GSVector4i VideoModeOffsetsOverscan[6] = {
 PUSH = "the push of the settings into the INI at a game start no longer has"
 
 
-def scanned(release="3.0.5", **changed):
+def scanned(release="3.0.6", **changed):
     return armsx2.scan(DictTree({**FILES, **changed.get("files", {})}, release))
 
 
@@ -191,7 +191,7 @@ def test_the_places_build_version_and_input():
         "saves": Place("folder", purpose="saves", at=(Alternative("data", "memcards"),)),
         "states": Place("folder", purpose="states", at=(Alternative("data", "sstates"),)),
     }
-    assert (facts.build, facts.version, facts.input, facts.systems) == (Build("com.armsx2", "github", 37), "3.0.5", Input("by_keycode", None), None)
+    assert (facts.build, facts.version, facts.input, facts.systems) == (Build("com.armsx2", "github", 37), "3.0.6", Input("by_keycode", None), None)
 
 
 def test_the_settings_copys_name_and_the_path_it_carries_the_settings_under_are_the_sources():
@@ -259,6 +259,8 @@ def test_an_empty_list_and_one_that_never_ends_are_scanner_problems():
         (RUNTIME, "            resolved.applyTo()\n        }\n", "        }\n        fun onExport() {\n            resolved.applyTo()\n        }\n", PUSH),
         (SETUP, "val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree", "val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument", "the ROM folders' picker no longer has"),
         (SETUP, "val customFolderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree", "val customFolderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument", "the data folder's picker no longer has"),
+        (CONFIG, "withOwnCard().pushFields()", "withOwnCard().exportFields()", PUSH),
+        (CONFIG, "private fun pushFields() {", "private fun pushAll() {", PUSH),
         (SETUP, "val folderPicker =", "val romPicker =", "the ROM folders' picker no longer has"),
         (SETUP_MODEL, 'putString("systemDir", selected)', 'putString("dataDir", selected)', "the data folder's pick no longer has"),
         (SETUP_MODEL, "        MainActivityRuntime.setRomsDirs(updated)\n    }\n", "        MainActivityRuntime.setRomsDirs(updated)\n", "a ROM folder's pick never ends"),
@@ -268,7 +270,8 @@ def test_an_empty_list_and_one_that_never_ends_are_scanner_problems():
         (STORE, 'KEY_GLOBAL = "config.global"', 'KEY_GLOBAL = "config.v2"', "the settings copy carries config.v2, not config.global, which the scanner reads the settings from"),
         (STORE, "if (key == KEY_GLOBAL) root", "if (key == KEY_SHARED) root", "the keys the settings copy carries are put in it in a way this scanner doesn't read"),
         (STORE, 'root.put("global", forEdit(raw as String, SettingsScope.Global))', 'root.put("global", raw.hashCode())', "the keys the settings copy carries are put in it in a way this scanner doesn't read"),
-        (STORE, "toGlobalJson().toString()) }\n        writeBackupMirror()\n", "toGlobalJson().toString()) }\n", "when the settings copy is written no longer has"),
+        (STORE, "toGlobalJson().toString()) }\n        written()\n", "toGlobalJson().toString()) }\n", "when the settings copy is written no longer has"),
+        (STORE, "writes.intValue++\n        writeBackupMirror()\n", "writes.intValue++\n", "when the settings copy is written no longer has"),
         (STORE, "mirrorSnapshot(MainActivityRuntime.prefs.all)", "mirrorSnapshot(gamePrefs.all)", "when the settings copy is written no longer has"),
         (STORE, "replaceMirror(file) {", "replaceMirror(old) {", "when the settings copy is written no longer has"),
         (STORE, "val file = backupFile() ?: return", "val file = oldFile() ?: return", "when the settings copy is written no longer has"),
@@ -365,7 +368,9 @@ PINNED = [
     (STORE, "internal fun mirrorSnapshot("),
     (STORE, 'if (key == KEY_GLOBAL) root.put("global", '),
     (STORE, "fun saveGlobal(s: Settings) {"),
-    (STORE, "        writeBackupMirror()\n    }\n\n    fun clearOverrides("),
+    (STORE, "        written()\n    }\n\n    fun clearOverrides("),
+    (STORE, "private fun written() {"),
+    (STORE, "        writeBackupMirror()\n    }\n\n    private fun writeBackupMirror() {"),
     (STORE, "private fun writeBackupMirror() {"),
     (STORE, "val file = backupFile() ?: return"),
     (STORE, "val root = mirrorSnapshot(MainActivityRuntime.prefs.all)"),
@@ -416,9 +421,9 @@ def test_a_release_that_only_tidies_its_code_still_scans(path, old, new):
 
 
 def test_a_settings_copy_code_in_a_block_comment_has_gone():
-    call = "        writeBackupMirror()\n    }\n\n    fun clearOverrides("
+    call = "        written()\n    }\n\n    fun clearOverrides("
     with pytest.raises(ScanError, match="when the settings copy is written no longer has"):
-        scanned(**edited(STORE, call, call.replace("writeBackupMirror()", "/*\n        writeBackupMirror()\n        */")))
+        scanned(**edited(STORE, call, call.replace("written()", "/*\n        written()\n        */")))
 
 
 def test_a_new_file_that_uses_the_apps_accessor_is_a_scanner_problem():

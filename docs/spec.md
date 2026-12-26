@@ -189,12 +189,12 @@ checked, and on which device.
 - **How:** reap installs Obtainium and grants it permission to install apps. It then sends the whole
   pack, every entry exactly as published, as an `obtainium://apps/…` link. You tap Continue in
   Obtainium's Import apps dialog on the device. A pack too long for one link goes as several, with a dialog to
-  confirm for each, and `plan` says how many. reap can't see the tap, and says so. It records the
-  pack tag it sent, and when Obtainium was installed. It sends the pack again when either changes: a
-  new pack release, or a reset device or reinstalled Obtainium, whose app list starts empty. Each means
-  confirming the import on the device again.
+  confirm for each, and `plan` says how many. `apply` waits up to a minute for the tap and reads Obtainium's own app list to
+  see that it took. A missed tap stays in `plan` until the list has the apps. A new pack release sends only the entries it adds
+  or changes, so an app you removed from Obtainium stays removed. A reset device or a reinstalled Obtainium gets the whole pack again. Where
+  reap can't read the list, it says so and goes by its record of what it sent.
 - **Why:** the device can then keep itself updated without a computer, as the pack intends. A new pack
-  release can only be taken up by importing the whole pack again, so reap sends it as published rather
+  release can only be taken up by importing its entries again, so reap sends them as published rather
   than building a list of its own.
 - **Details:** [obtainium.md](topics/obtainium.md)
 
