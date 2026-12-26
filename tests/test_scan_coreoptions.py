@@ -131,15 +131,16 @@ def test_the_options_the_build_leaves_out_are_named_with_their_lines():
     ('#ifdef PSP\nROW\n#endif\n', ["core_whole"]),  # one name for a whole row
     ('#ifdef PSP\n' + row().replace('"core_a"', 'PREFIX "x"') + '#endif\n', ["core_x"]),
     ('#ifdef PSP\n' + row("core_x", label="NOT_FOR_THIS_BUILD") + row("core_y", label='"\\xC2 \ufffd"') + '#endif\n', ["core_x", "core_y"]),  # only the key has to be read
+    ('#ifdef PSP\n' + row().replace('"core_a", "A"', "KEY_AND_LABEL") + '#endif\n', ["core_x"]),  # only the key, in one name with the rest too
     ('#ifdef HAVE_NET\n#ifdef PSP\n' + row("core_x") + '#endif\n#else\n' + row("core_y") + '#endif\n', ["core_x", "core_y"]),  # an #else after another #if has closed
     (row("core_x").replace('"core_x"', '"core_x"\n#ifdef PSP\n"_psp"\n#endif\n'), ["core_x_psp"]),  # a key that goes on past a condition
     (row("core_x").replace('"core_x"', '\n#ifdef PSP\n"core_p"\n#elif defined(HAVE_NET)\n"core_n"\n#else\n"core_o"\n#endif\n"_x"\n'), ["core_p_x", "core_o_x"]),
     (row("core_x").replace('"core_x",', '\n#if defined(PSP)\n"core_p",\n#elif defined(HAVE_NET)\n"core_n",\n#endif\n'), ["core_p"]),  # with no #else, the text after it is no key
     ('#ifdef PSP\n{ "core_p", "A",\n#else\n{ "core_o", "A",\n#endif\n' + row("core_x").split('"A", ')[1], ["core_p"]),  # a row each branch opens
     ('#ifdef PSP\n{ NULL, "A" },\n{ "", "A" },\n#endif\n', []),
-], ids=["macro-row", "macro-key", "label", "nested", "tail", "branches", "no-else", "opened", "no-key"])
+], ids=["macro-row", "macro-key", "label", "macro-both", "nested", "tail", "branches", "no-else", "opened", "no-key"])
 def test_a_left_out_key_is_read_in_the_forms_a_row_takes(left_out, found):
-    above = f'#define PREFIX "core_" // {{\n#define ROW {row("core_whole").strip()}'
+    above = f'#define PREFIX "core_" // {{\n#define KEY_AND_LABEL "core_x", "\\xC2"\n#define ROW {row("core_whole").strip()}'
     reading = read(file(left_out + row(), above=above), JNI, flags=NET)
     assert sorted(reading.left_out) == sorted(found) and reading.unread == ()
 
@@ -156,6 +157,11 @@ def test_a_left_out_key_that_cant_be_read_is_given_by_its_line_and_stops_nothing
     found = read(file("#ifdef PSP\n" + left_out + row("core_low") + "#endif\n" + row()), JNI, flags=NET)
     assert list(found.options) == ["core_a"] and list(found.left_out) == ["core_low"]
     assert found.unread == tuple(f"options.h:{line}" for line in lines)
+
+
+def test_a_whole_row_in_one_name_is_found_again_with_an_escape_in_its_key():
+    whole = row('core\\"x').strip()
+    assert list(read(file("ROW\n", above=f"#define ROW {whole}")).options) == ['core"x']
 
 
 def test_a_row_lost_among_the_branches_is_a_scanner_problem():

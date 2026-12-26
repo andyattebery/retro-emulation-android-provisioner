@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable, Iterator
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 
 from reap.appdata import CoreOption
 from reap.errors import ScanError
@@ -455,17 +455,18 @@ def _keys(build: _Build, start: int, column: int, end: int) -> Iterator[tuple[st
             continue
         for raw in build.tokens([(number, line[column:] if number == start else line)]):
             try:
-                tokens = [
-                    replace(token, text=_unescaped(token.text, "")) if keys and token.kind == "text" else token
-                    for token in (build.spelled_out([raw]) if depth == 0 or keys else (raw,))  # a name may stand for a key, or for a whole row
-                ]
+                tokens = list(build.spelled_out([raw])) if depth == 0 or keys else [raw]  # a name may stand for a key, or for a whole row
             except ScanError:
                 yield None, number
                 keys = ()
                 continue
             for token in tokens:
                 if keys and token.kind == "text":
-                    keys = tuple(key + token.text for key in keys)
+                    try:
+                        keys = tuple(key + _unescaped(token.text, "") for key in keys)
+                    except ScanError:
+                        yield None, number
+                        keys = ()
                     continue
                 if any(keys):
                     yield from ((key, number) for key in keys if key)
