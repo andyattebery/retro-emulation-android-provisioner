@@ -1,8 +1,9 @@
 # Copying a game library as part of a reap run: the design
 
-## Status: In progress
-Started: 2026-12-25 18:15 CST · Updated: 2026-12-25 18:32 CST
-The design view is written, reviewed and revised. The user's decisions are being asked.
+## Status: Done
+Started: 2026-12-25 18:15 CST · Updated: 2026-12-25 18:48 CST
+The design view is written, reviewed, revised, and its five decisions are made by the user. Nothing is built: building waits
+for the user's word.
 
 ## Goal
 A design view, `plans/2026-12-25-library-copy-design.md`, for the user's approval: how `reap apply` would call the user's
@@ -148,6 +149,13 @@ Not applied: nothing. One thing it could not check and neither could I: how long
 
 ## Decisions
 (the design's own are in the plan; this section holds how the work was done)
+- **The user's, 2026-12-25, on selection cards** (the words are the option picked; the plan has the table): the systems reap
+  sets up decide whose games are copied; copy-library is asked on every run whether anything is left; when the artwork
+  doesn't fit, `plan` says so and the user chooses; BIOS first, games last; "Yes, both" to the JSON report and several
+  systems in one run in copy-library; and of the optional changes there, all three: "Free space and artwork storage as
+  options, macOS files on a handheld, A clean stop on Ctrl-C".
+- Decided without asking, as small and changeable in a config: 10 GB kept free on each storage; `library.command` as a
+  command line; `--no-library` to leave the copy out of one run.
 - copy-library was read, not run: its commands reach the user's library or a device, and both need their yes.
 - Hostnames, paths on the library's machine, card ids and game titles are left out: this file is committed.
 
@@ -159,5 +167,9 @@ Not applied: nothing. One thing it could not check and neither could I: how long
 - 2026-12-25 18:22 CST — design view written and committed (`5f88bd1`); a fresh Opus subagent set to review it.
 - 2026-12-25 18:32 CST — the review's findings checked against the code and applied; the design revised throughout.
 
+- 2026-12-25 18:48 CST — the user answered both cards; the answers are in the plan and above. Leftovers are in
+  `tasks/backlog.md`.
+
 ## Open / blocked
-- The user's decisions, asked on cards.
+- Building waits for the user's word to start. The pieces and their order are in the plan.
+- What the design leaves open is in the plan's last section and, as lines, in `tasks/backlog.md`.

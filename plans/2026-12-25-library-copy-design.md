@@ -1,6 +1,8 @@
 # Copying your library as part of a reap run: design view
 
-**Status:** a design for the user's approval. Nothing is built, in reap or in copy-library.
+**Status:** the user made its five decisions on 2026-12-25 ([The user's answers](#the-users-answers-2026-12-25)); each took the
+recommended answer, and every change asked of copy-library got a yes. Nothing is built, in reap or in copy-library, and
+nothing is until the user says to start.
 **Facts behind it:** `tasks/2026-12-25-library-copy-design.md` (copy-library's command line, with file and line, and the
 review this went through), `tasks/2026-12-22-copy-library-facts.md` (what it puts where), `tasks/2026-12-23-rp5-run.md`
 (what went wrong by hand).
@@ -350,7 +352,27 @@ settings step's plan where ES-DE's artwork folder is, so the two steps sit on ei
 
 After piece 4 the copy is part of the run. Pieces 5 and 6 make what doesn't fit, and one config for several handhelds, easy.
 
+## The user's answers (2026-12-25)
+
+Given on selection cards; the words are the option each picked.
+
+| # | asked | answered |
+|---|---|---|
+| 1 | which systems' games reap copies | "The systems reap sets up (Recommended)" |
+| 2 | how a later run knows nothing is left to copy | "Ask copy-library every run (Recommended)" |
+| 3 | what happens when the artwork doesn't fit where ES-DE keeps it | "plan says so; I choose (Recommended)" |
+| 4 | where the long copy goes in a run | "BIOS first, games last (Recommended)" |
+| 5 | the report as JSON, and several systems in one run, in copy-library | "Yes, both (Recommended)" |
+| 5 | the three optional changes to copy-library | "Free space and artwork storage as options, macOS files on a handheld, A clean stop on Ctrl-C" |
+
+So all five changes in [What it asks of copy-library](#what-it-asks-of-copy-library) are to be made when this is built, and
+every "as recommended" above is the design. `library.preset` and `--check-library`, which belong to the answers not taken,
+are not built.
+
 ## Decisions that are yours
+
+The options as they were put, kept for the reasons and the costs.
+
 
 1. **Which systems' games are copied.**
    - **Recommended: the systems enabled for the device.** One list decides what a handheld runs and what it holds; sets

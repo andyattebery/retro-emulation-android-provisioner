@@ -48,9 +48,13 @@ the item, and where the detail is.
   written, and no config key names a game; reap reads a game's override in a core's folder only to note a managed
   key it sets. (plans/2026-11-08-impl-09-design.md, "Not in this plan"; docs/topics/writing.md "RetroArch's per-core
   and per-system files")
-- 2026-11-09 impl-09 → invoking copy-library from reap to copy a library (the user, 2026-10-14: reap may call it later);
-  not designed. The folder table's import is the only use of copy-library's data. (plans/2026-11-08-impl-09-design.md,
-  "Not in this plan")
+- 2026-12-25 library-copy-design → the user's word to start building: copying a library from reap is designed and its five
+  decisions are made; six pieces, the first in copy-library (a JSON report, several systems in one run, free space and
+  artwork storage as options, macOS files on a device, a clean stop on Ctrl-C), each of which the user said yes to.
+  (plans/2026-12-25-library-copy-design.md, "The pieces in build order")
+- 2026-12-25 library-copy-design → the user, when reap is released: copy-library isn't published, so reap's docs would
+  describe a `library.command` nobody else can get. Publish it, or describe the report so another tool could give it.
+  (plans/2026-12-25-library-copy-design.md, "What it leaves open")
 - 2026-10-20 impl-06: Task 5 of `plans/2026-10-19-impl-06-model-probe.md`, the device probe for an app with no public
   source (`reap-scan apps probe`, `Source`'s device form, format 6, `accept --reviewed`), was not run: the user wanted
   "configure these manually" without a probe, which the `by_hand` mapping block now gives DuckStation and NetherSX2.
@@ -185,6 +189,14 @@ From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-w
 
 ## Waits on a named plan
 
+- 2026-12-25 library-copy-design → piece 2 of the library copy: measure how long one report takes for the 41 systems against
+  the real library, with the user's yes to reach it. If it is minutes, go back to the user on decision 2 (asking on every
+  run) before anything rests on it. (plans/2026-12-25-library-copy-design.md, "What it leaves open")
+- 2026-12-25 library-copy-design → the first real copy through reap (piece 4): whether a handheld that goes to sleep stalls
+  an hours-long copy. If it does, reap keeps the device awake while plugged in for the copy and puts the setting back.
+  (plans/2026-12-25-library-copy-design.md, "What it leaves open")
+- 2026-12-25 library-copy-design → piece 5 of the library copy: an old set left on a device counts against the room and
+  nothing in reap lists it; `copy-library leftovers` does. Whether `plan` should name it. (plans/2026-12-25-library-copy-design.md)
 - 2026-12-24 shader plan S3 → whoever first gives the N64 or the Saturn a look: whether a Slang look shows for their cores, which
   draw with OpenGL ES themselves. Neither has one by default. (docs/topics/writing.md, "RetroArch's shader presets")
 - 2026-12-24 shader plan S3 → the other half of display plan 4's Task 10 (the 8 Gen 2): thirteen systems have a built-in
@@ -870,8 +882,6 @@ From the RP5 run, 2026-12-24 (`tasks/2026-12-23-rp5-run.md`):
   dumping`, a `NullPointerException` in `UriPermission.dump`), seen on the RP5 after the picker showed Dolphin's own folder: a temporary grant from
   Dolphin to `com.android.documentsui` with no owner stays after the picker closes. The grants after that point are missing, so `plan` would list
   picks already made. reap should say it can't read the list. (src/reap/device/facts.py)
-- 2026-12-24 rp5-run → copy-library: `clean` takes only a local folder, so macOS's `._` files on a card inside a device stay there; PPSSPP listed them as
-  broken games. An `--adb` form, or a check in `copy --adb` that names them. (tasks/2026-12-23-rp5-run.md)
 - 2026-12-24 rp5-run → whoever next copies or compares many files on a device's card: on the RP5 (Android 13, exFAT card, 0 KB free), after tens of thousands
   of lookups a path returned the size and contents of the file of the same name in a neighbouring folder, until the card was remounted. Whether it needs a full
   card isn't known. A check by content can fail, or pass, for that reason alone. (tasks/2026-12-23-rp5-run.md)
@@ -880,8 +890,6 @@ From the RP5 run, 2026-12-24 (`tasks/2026-12-23-rp5-run.md`):
   called `Save To Selected Slot` and `Load From Selected Slot`. (src/reap/data/apps/duckstation.yaml)
 - 2026-12-24 rp5-run → the apps step: every `plan` downloads DuckStation's APK again (70 MB), since its address gives no way to tell the version; on a slow
   connection that is most of a run. (src/reap/apk, the cache; tasks/2026-12-23-rp5-run.md)
-- 2026-12-24 rp5-run → the pre-flight for a run on a card, or copy-library: filling a card to its last GB broke ES-DE's scraper, which keeps artwork beside its
-  settings. Leave room, or put `MediaDirectory` on internal storage first. (tasks/2026-12-23-rp5-run.md)
 - 2026-12-24 rp5-run → the next accepts: names the RP5's apps wrote that no scan holds, none of them written by reap: ES-DE's `DisplayIndex`; Dolphin's
   `Hotkeys.ini` and most of `WiimoteNew.ini`; Flycast's `input/maple_<descriptor>`. `Hotkeys.ini` has `Hotkeys/General/Stop` and the like, while Dolphin's
   mapping routes no hotkey. (tasks/2026-12-23-rp5-run.md)
