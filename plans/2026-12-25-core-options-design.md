@@ -6,7 +6,8 @@ research (`tasks/2026-12-22-core-options-read.md`, "the read", and section 3 of
 `tasks/2026-12-22-display-shaders-core-options-research.md`, "the research"), reviewed by a subagent that saw none of
 the conversation behind it (`tasks/2026-12-25-core-options-design-review.md`, "the review"), and revised here to its 43
 findings. The user answered its three decisions on 2026-12-25 18:45 CST ("The decisions that are yours"), each as
-recommended. Nothing is built, and nothing is until the design as a whole is approved.
+recommended. **The user approved the design as a whole on 2026-12-25 18:51 CST** ("Yes", to "Approve the core options design
+so its seven pieces can be planned?"). Nothing is built; each piece gets a plan of its own.
 
 What is settled and not reopened, from the user's answers to the research (2026-12-22):
 

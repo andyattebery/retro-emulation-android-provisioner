@@ -1,8 +1,8 @@
 # Core options: the design view
 
 ## Status: Done
-Started: 2026-12-25 18:15 CST · Updated: 2026-12-25 18:45 CST
-The design view is written, reviewed, revised and committed, with the user's three decisions in it. It waits for the user's approval of the design as a whole; nothing is built.
+Started: 2026-12-25 18:15 CST · Updated: 2026-12-25 18:51 CST
+The design is approved by the user, with their three decisions in it. Nothing is built; the seven pieces are to be planned, piece 1 first.
 
 ## Goal
 
@@ -90,8 +90,11 @@ only under `plans/` and `tasks/`, commits there, and never merges, pushes or reb
   `tasks/backlog.md`. Read back for names left over from the first draft: `some_games`, `reviewed` and "decision 4"
   are only in the table of the review's findings; "three ways" was wrong for a list of four and is fixed.
 
+- 2026-12-25 18:51 CST: the user approved the design as a whole: "Yes", to "Approve the core options design so its seven pieces
+  can be planned?". Recorded in the design's opening; the approval line taken out of the backlog.
+
 ## Open / blocked
 
-- The user's approval of the design as a whole. After it, each of the seven pieces gets a plan of its own; piece 1
-  (the reader) comes first, and piece 7 can run beside pieces 3 to 6.
+- Nothing waits on the user. Each of the seven pieces gets a plan of its own: piece 1 (the reader) first; piece 7
+  can run beside pieces 3 to 6. This thread was for the design only; the orchestration session starts the plans.
 - Piece 6 acts only on a model whose screen is read: the Nova's, the Thor's and the Pocket DMG's aren't.
