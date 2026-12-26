@@ -268,7 +268,7 @@ yours beats a built-in one ([settings.md](settings.md#overrides-for-one-app-core
 
 A core's option is a row with the core's own word for its value: `cores.gambatte.options.gambatte_gb_colorization  disabled
 config.yaml top level`. A system's that does nothing shows `(unused)`, with
-the value as YAML read it ([settings.md](settings.md#a-cores-options)).
+the value as YAML read it ([settings.md](settings.md#a-cores-options)), and so does a built-in one for a system where you set that option for its core.
 
 A raw key that the app's stored scan marks `secret` shows `(secret)` instead of its value
 ([settings.md](settings.md#an-apps-own-keys)).

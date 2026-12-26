@@ -248,9 +248,10 @@ files. Such a place has:
   it only in a file with no scope (below). The settings step writes a scoped place only where it's a layered (`stack`) place of scope `core`
   or `content_folder` that takes its keys from a file the mapping writes, or a frontend's `emulator` file
   ([writing.md](writing.md#es-de-and-retroarchs-cores)), so RetroArch's remaps (`first`, with keys of their
-  own), its core options and every `game` place aren't written, whatever their paths hold. Its shader presets, also
-  `first`, are the exception: the step writes the content folder's, the core's and the global one from your looks
-  ([writing.md](writing.md#retroarchs-shader-presets));
+  own) and every `game` place aren't written, whatever their paths hold. Two kinds that are also `first` are the exception: the
+  content folder's, the core's and the global shader preset, from your looks
+  ([writing.md](writing.md#retroarchs-shader-presets)), and the core's and the content folder's options file, from the options you name
+  ([writing.md](writing.md#retroarchs-core-options-files));
 - `keys_from`, which says where its keys are listed: `own` (they're listed with `file` set to this place),
   `cores` (the options in the cores' stored facts, for RetroArch's core options files,
   [A core's options](#a-cores-options)), `shaders` (the parameters of the shaders a preset loads, for RetroArch's shader presets, in the

@@ -1,0 +1,28 @@
+# Core options, piece 4: writing options to the device
+
+## Status: In progress
+Started: 2026-12-26 10:49 CST · Updated: 2026-12-26 11:02 CST
+Docs done, code drafted in a scratch copy. Branch `claude/hungry-sanderson-6774c4`; the orchestration session checks and merges it.
+
+## Goal
+Piece 4 of `plans/2026-12-25-core-options-design.md` and only that: section 3 (how an option is written, with decision 1 as the user
+answered it) and section 6. Pieces 5 (frame sizes) and 6 (the resolution mapping) stay unbuilt. No handheld.
+
+## Decisions
+- **An existing core's file that lacks an option compares as the core's default,** not as RetroArch's one file for every core: RetroArch reads
+  that one only to start a core's first file. The design's table gives one cell for both cases; its case set says which is which.
+- **Whether reap made a system's file is on record** (`made`), because the design treats a core's option of yours in it two ways: as typed in a
+  file reap made, as nobody's in one that was there before.
+- **"Records it" is a line in `plan`** (`record`), as a shader preset's is: `plan` changes nothing, and `apply` runs only where there is something
+  to do. Without the record, reap would write over the next value chosen on the device.
+- **An option left in the core's file is left in a new system's file too,** and goes on record there, so the next run doesn't write over it.
+- **A file that isn't there is made again** though its options are on record, as a shader preset is: it holds no choice of yours.
+- **A built-in value for a system never makes a file over a value chosen in its core's.** None exists today; piece 6 will give such values.
+- **`(new)` follows the file's name, and what it starts as follows the value,** on a new file's first line only: the name's column stays short.
+- **`retroarch_cfg` reads a key with a hyphen.** Four cores' options have one (177 of 775), and reap would have added a second line for each.
+
+## Progress
+- 2026-12-26 10:49 CST: read the design, its review, the earlier pieces' records, `spec.md`, `architecture.md`, `writing.md`, the settings step and the backlog.
+- 2026-12-26 11:02 CST: docs written. The whole change drafted in a scratch copy, where the suite passes but for two of the new tests, which were wrong and are fixed since.
+
+## Open / blocked

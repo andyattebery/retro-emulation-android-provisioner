@@ -306,8 +306,9 @@ var/
 - the Obtainium import: the pack tag it sent, Obtainium's `firstInstallTime` then, and when it was
   sent; `arrived`, a hash of each entry in the form it arrived in; and `sent`, for each link, its entries' hashes and
   what Obtainium's list lacked of them ([obtainium.md](obtainium.md#reading-the-list-back));
-- the settings step's two sections, `settings` (the instructions it listed) and `places` (where it found
-  each place); their fields are in [writing.md](writing.md#what-reap-records).
+- the settings step's four sections: `settings` (the instructions it listed), `places` (where it found
+  each place), `presets` (the shader presets it wrote) and `options` (the cores' options it wrote or found right); their fields are in
+  [writing.md](writing.md#what-reap-records).
 
 For apps, the device is the source of truth; `state.json` records what reap did. Files are written
 atomically (write a temporary file, then rename it). `var/` belongs to one computer and is never

@@ -6,7 +6,7 @@ change it here first and then in its topic doc. Every fact lives in exactly one 
 only summarises. How the code is organised is in [architecture.md](architecture.md).
 
 **Status:** revision 1 covers installation (features 1–11). Revision 2, app settings (features 12–14), is specified and
-partly built. Updated 2026-12-25.
+partly built. Updated 2026-12-26.
 
 - **Declaring settings (12) is built:** `settings.json`, the default scheme, validation of settings, overrides, an app's own
   keys, a core's options and `data_folder`, `reap config show` and `reap config options`.
@@ -23,6 +23,8 @@ partly built. Updated 2026-12-25.
   - the controller mode, and the controller binds and hotkeys, with the key or the file that ties an app's buttons to the pad;
   - the folders: one to pick, such as a ROM folder for each enabled system, stays listed until the app holds it;
   - RetroArch's per-core and per-system files, and ES-DE's emulator for each enabled system;
+  - a core's own options, for the core or for one system on it, in RetroArch's options files; one you changed on the device since
+    is left;
   - a shader for a system, a core or all of RetroArch, from RetroArch's own shader pack: a look is one pack preset or
     several;
   - system files: copied for RetroArch, Dolphin and Flycast, a pick for WatermelonDS, melonDS and ARMSX2, and named for
@@ -30,7 +32,7 @@ partly built. Updated 2026-12-25.
   - an app's first run, where it needs no taps, and `plan`'s warning about files left in an old folder, with `reap apply
     --move-files`.
 - **Not built yet:**
-  - writing core options: a config names them and reap checks them (feature 13), but `apply` writes none, and `plan` says so;
+  - core options where RetroArch keeps every core's in one file (`global_core_options`): `plan` says which it leaves out;
   - the import and automation routes;
   - writing a folder into a key that holds a list of them;
   - the device probe for apps with no public source;
@@ -248,7 +250,7 @@ checked, and on which device.
     on it. `reap config options <core>` lists a core's options, their choices and their defaults. An option or a value the
     core hasn't got is refused before anything reaches a device: a core's when the config loads, a system's once the tiers have
     merged. One a system can't use, because it runs on another core or in another
-    app, is only unused, and `reap config show` marks it. None is written to a device yet.
+    app, is only unused, and `reap config show` marks it.
   - `device.controller_mode` picks the handheld's controller arrangement, `xbox` unless you say
     otherwise.
   - Folders are relative to `device.storage`, which is `/storage/emulated/0` unless you say otherwise.
@@ -363,11 +365,15 @@ checked, and on which device.
     and reap refuses a list RetroArch wouldn't load whole. reap records each preset it wrote. One you changed on the device
     since is left, and `plan` says what differs. A built-in look isn't
     written for a system that a shader you set up in RetroArch covers, and `plan` names that shader and the systems.
+  - A core's options go into RetroArch's options file for the core, and a system's into one for the system's folder, which starts as the
+    core's. reap writes an option you named the first time and whenever you change it in the config, and records it. One you changed in
+    RetroArch's menu since is left, and `plan` says what differs. A value nobody typed never replaces one chosen on the device.
   - reap keeps a copy of every file before it first changes it.
 - **Why:** it's the same promise as installing:
   - you see every change first;
   - a second `plan` lists nothing but what is left for you to do;
   - the person who holds the device may not be the one who ran reap, so what is theirs can be asked for again;
+  - a core's options are what you try out in RetroArch's menu while a game runs, so what you settled on there stays;
   - a changed file can be put back.
 - **Details:** [writing.md](topics/writing.md)
 
