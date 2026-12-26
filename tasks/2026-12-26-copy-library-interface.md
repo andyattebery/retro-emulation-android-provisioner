@@ -1,9 +1,9 @@
 # copy-library's interface for reap: the input to the library copy's piece 2
 
 ## Status: Done
-Started: 2026-12-26 00:37 CST · Updated: 2026-12-26 00:37 CST
-The interface is written down as copy-library's build thread reported it. copy-library's branch is not merged or pushed
-there; reap's piece 2 is not started.
+Started: 2026-12-26 00:37 CST · Updated: 2026-12-26 10:43 CST
+The interface is written down as copy-library's build thread reported it. The five changes are in copy-library's
+`main` at `0de4295` (not pushed); reap's piece 2 is not started.
 
 ## Goal
 Keep, in reap, the exact command, report, refusals and exit codes that copy-library's branch gives, so the thread that
@@ -17,11 +17,14 @@ session. The authority is the other repository: `docs/report.md` on its branch.
 
 ## Progress
 - 2026-12-26 00:37 CST: written from the report of copy-library's build thread (`local_24c67c9a-…`).
+- 2026-12-26 10:43 CST: its thread reported the branch merged into copy-library's `main` on the user's word; the lines above that
+  said "not merged" are corrected.
 
 ## Open / blocked
-- copy-library's branch `claude/reap-copy-interface-c1eb6f` (final commit `0de4295`, five commits on `6dd7008`) is in
-  `~/Projects/retro-emulation-library-copy`, not pushed and not merged: until it is merged there, that repository's
-  `main` has none of this. Merging it is the user's call.
+- Nothing blocks piece 2: the five changes are in copy-library's `main` at `0de4295`, a fast-forward from `6dd7008`
+  on the user's "Merge them". Not pushed. `copy-library` is not on the PATH of a plain shell; main's version runs
+  from any folder as `uv run --project ~/Projects/retro-emulation-library-copy copy-library`, which is what
+  `library.command` would hold on this machine.
 - One decision is the user's, in that repository, and does not block piece 2: whether a copy, or a report, should be
   refused outright when every source folder is missing.
 - Not verified by anyone: anything on a real handheld or the real library. So not the device's own tools and shell for
@@ -30,8 +33,7 @@ session. The authority is the other repository: `docs/report.md` on its branch.
 
 ## Where the commits are
 819656a Ctrl-C · e21896b several systems · 5ee8d73 the two options · 4c65fc9 `clean --adb` · 0de4295 the report.
-The fields are kept with the code:
-`git -C ~/Projects/retro-emulation-library-copy show claude/reap-copy-interface-c1eb6f:docs/report.md`.
+The fields are kept with the code: `~/Projects/retro-emulation-library-copy/docs/report.md`.
 
 ## The command
 
