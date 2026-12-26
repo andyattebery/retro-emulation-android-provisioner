@@ -309,6 +309,30 @@ def test_a_raw_string_with_a_line_break_is_refused_on_a_line_format():
     assert "apps.ppsspp.raw.ppsspp.ini.Achievements.AchievementsHost: a value on a line format can't hold a line break" in message
 
 
+@pytest.mark.parametrize("app, file, keys, why", [
+    ("retroarch", "retroarch.cfg", {"savefile_directory": "/x"},
+     "savefile_directory: this key moves the app's saves folder; set apps.retroarch.settings.folders.saves"),
+    ("flycast", "emu.cfg", {"config": {"Dreamcast.VMUPath": "/x"}},
+     "config.Dreamcast.VMUPath: this key moves the app's saves folder; set apps.flycast.settings.folders.saves"),
+    ("retroarch", "retroarch.cfg", {"video_shader_enable": True},
+     "video_shader_enable: reap turns shaders on and off with a look; set apps.retroarch.settings.display.shader"),
+    ("dolphin", "Dolphin.ini", {"General": {"ISOPath0": "content://x"}},
+     "General.ISOPath0: only a pick in the app grants what this key names, so writing it does nothing"),
+    ("ppsspp", "ppsspp.ini", {"SystemParam": {"NickName": " x"}},
+     "SystemParam.NickName: a value in an INI file can't start or end with a space"),
+    ("retroarch", "retroarch.cfg", {"netplay_nickname": 'a"b'},
+     "netplay_nickname: a value in this file can't hold a double quote"),
+    ("retroarch", "retroarch.cfg", {"input_player1_l2_axis": 6}, "input_player1_l2_axis: expected an axis and its way as text"),
+    ("retroarch", "retroarch.cfg", {"cheevos_password": 1234}, "cheevos_password: expected text; YAML changes"),
+    ("retroarch", "retroarch.cfg", {"netplay_nickname": True}, "netplay_nickname: expected text; YAML changes"),
+    ("flycast", "pad_map", {"btn_z": "109,109"}, "btn_z: expected an input, such as 109 or 18+, or different ones joined by commas"),
+    ("flycast", "pad_map", {"btn_z": "start"}, "btn_z: expected an input, such as 109 or 18+, or different ones joined by commas"),
+])
+def test_a_raw_key_or_value_that_would_do_harm_or_nothing_is_refused(app, file, keys, why):  # the shipped facts
+    message = problems({"apps": {app: {"raw": {file: keys}}}})
+    assert f"apps.{app}.raw.{file}.{why}" in message
+
+
 def test_a_scoped_file_takes_no_raw_keys(apps):
     # FACTS' gamelist.xml has its own keys but scope: system, so only the scope rule can refuse it
     message = problems({"apps": {"retroarch": {"raw": {"gamelist.xml": {"alternativeEmulator": {"label": "x"}}}}}}, apps=apps)

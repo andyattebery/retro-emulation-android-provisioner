@@ -75,7 +75,8 @@ class Instruction:
     """Something to do in the app by hand, listed once for each text. `folder` is a folder reap creates before listing
     it (a picker move). `repeats` is for one reap can see isn't done: it is listed on every run until it is. `has` names
     the folders the app holds instead: `plan` prints them after the text, and the text alone is recorded and compared.
-    `is_default` is for a value the app starts with, by its stored scan: it is listed only to undo one listed before."""
+    `is_default` is for a value the app starts with, by its stored scan: it is listed only to undo one listed before.
+    `ref` is the key it sets, by file and key path, where the mapping or the config names one."""
 
     label: str
     text: str
@@ -83,6 +84,7 @@ class Instruction:
     repeats: bool = False
     has: str | None = None
     is_default: bool = False
+    ref: tuple[str, tuple[str, ...]] | None = None
 
 
 @dataclass(frozen=True)
@@ -217,7 +219,8 @@ def _route(
             return Note(f"{app} {name}: it has no {text(value)}")
         shown = dict(key.values or ()).get(theirs) or theirs
         where = " > ".join(key.menu_path) if key.menu_path is not None else route.where
-        return Instruction(name, f"{name}: {where}: {key.label} = {shown}", is_default=theirs == key.default)
+        return Instruction(name, f"{name}: {where}: {key.label} = {shown}", is_default=theirs == key.default,
+                           ref=(route.file, route.key))
     if route.route == "by_hand":
         shown = encode("text", value, values=route.values, unbound=None, arrangement=None)
         if chord is not None and text(value) != "none":  # a hotkey set to none names no chord
@@ -338,6 +341,59 @@ def _one_action_each(
     return got
 
 
+def _ref(item: KeyChange | Instruction | Note) -> tuple[str, tuple[str, ...]] | None:
+    """The key an item sets, by file and key path; None for one that names none."""
+    if isinstance(item, KeyChange):
+        return item.file, item.key
+    return item.ref if isinstance(item, Instruction) else None
+
+
+def _setting_behind(label: str) -> str:
+    """The setting a change is for, by its label: `controls.layout` for a face slot's bind."""
+    slot = label.removeprefix("bind ")
+    return "controls.layout" if slot != label and slot in SWAP else label
+
+
+def _with_raw(
+    app: str, mapping: Mapping, items: list[KeyChange | Instruction | Note], raw: list[KeyChange | Instruction | Note],
+    effective: _Effective, level: bool,
+) -> list[KeyChange | Instruction | Note]:
+    """`items` with the app's own keys from the config over the settings that write the same ones
+    (docs/topics/writing.md#an-apps-own-keys), the raw ones first, so one has its input before a bind does. A value of
+    yours for one core or system is the more specific, so it stands there. A setting of yours that a raw key beats is a
+    note. At a core's or a system's `level` only the raw keys that beat a setting come along: the others are in the app's
+    own file alone. A key asked of you that a setting's line names goes on record as that setting, whether or not the setting
+    has a value: one key has one record, so going from either to the other is a step again."""
+    names = {(route.file, route.key): name for name, route in mapping.settings.items() if route.key is not None}
+    raws = {ref: item for item in raw if (ref := _ref(item)) is not None}
+    beaten: dict[tuple[str, tuple[str, ...]], KeyChange | Instruction] = {}
+    kept: list[KeyChange | Instruction | Note] = []
+    for item in items:
+        ref = _ref(item)
+        if ref not in raws:
+            kept.append(item)
+            continue
+        setting = _setting_behind(item.label)
+        here = effective.get(setting)
+        yours = here is not None and here.yours
+        if yours and here.where.startswith(("cores.", "systems.")):
+            kept.append(item)
+            continue
+        beaten[ref] = item
+        if yours:
+            kept.append(Note(f"{app} {setting}: apps.{app}.raw sets {'/'.join(ref[1])} instead"))
+    got: list[KeyChange | Instruction | Note] = []
+    for item in raw:
+        loser = beaten.get(_ref(item))
+        if isinstance(item, Instruction):
+            got.append(replace(item, label=names.get(item.ref, item.label)))
+        elif loser is None:
+            got += [] if level else [item]
+        else:
+            got.append(replace(item, why=f"{item.why}, over {loser.label}"))
+    return got + kept
+
+
 def app_wanted(
     app: str,
     mapping: Mapping,
@@ -349,12 +405,15 @@ def app_wanted(
     roms: list[str] | None = None,
     system_files: list[str] | None = None,
     fit: Fit = Fit(),
+    raw: list[KeyChange | Instruction | Note] | None = None,
+    level: bool = False,
 ) -> list[KeyChange | Instruction | Note]:
     """What `app` should hold for the values in `effective`, in this order: each route in the mapping's order, a note
     for each setting of yours it has no route for (one for all its hotkeys when it routes none), then its binds. A setting
     with no value is left alone. A mapping's `by_hand` block gives one instruction per setting instead, its folders on
     `storage`, and its ROM and system-files folders the ones in `roms` and `system_files`, where there are any. A derived
-    value goes through its rule first, by `fit`: one the rule can't work out leaves its setting alone."""
+    value goes through its rule first, by `fit`: one the rule can't work out leaves its setting alone. `raw` is what the app's own keys in the
+    config ask for (reap.settings.raw), which go over the settings; `level` is for a core's or a system's values."""
     if mapping.by_hand is not None:
         return _by_hand(app, mapping.by_hand, settings, effective, storage, roms or [], system_files or [], fit)
     shape = _shape(mapping, stored)
@@ -395,6 +454,7 @@ def app_wanted(
         got.append(replace(change, why=why) if isinstance(change, KeyChange) else change)
     got += _no_key_notes(app, mapping, settings, effective, shape)
     got += _binds(app, mapping, effective, arrangement)
+    got = _with_raw(app, mapping, got, raw or [], effective, level)
     return _one_action_each(app, mapping, stored, got, mod)
 
 

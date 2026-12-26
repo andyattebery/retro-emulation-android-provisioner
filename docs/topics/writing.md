@@ -158,7 +158,8 @@ A route that waits on you makes `apply` exit 2 ([cli.md](cli.md#exit-codes)).
    which drops an unbound name from `controls.ini` when it saves, and RetroArch's unset binds both settle.
    In a file of a core, a folder or a system, it compares first as what applies without the file: the
    wanted value of the file below it, or, in ES-DE's gamelist, the label of the system's default command.
-   Such a file that isn't there is compared the same way, key by key. `plan` lists every key that differs.
+   Such a file that isn't there is compared the same way, key by key. `plan` lists every key that differs. A number is
+   compared as one, since an app saves it in a form of its own: RetroArch's `0.75` is `0.750000`, and `60.0988` is `60.098801`.
    A secret key's values print as `(secret)`.
 5. **Write it,** in `apply`:
    1. check that what the plan predicted still holds: the app is installed and the file is still
@@ -213,7 +214,70 @@ lasts only until the app next saves: reap writes it like any other key, and `pla
 
 reap can't read a setting from private storage, so for these routes it records the instruction it listed,
 and lists it again only when that text changes ([What reap records](#what-reap-records)). That keeps those lines out
-of a second `plan`.
+of a second `plan`; `reap by-hand` lists them all ([What is yours to do](#what-is-yours-to-do)).
+
+### An app's own keys
+
+A key under `apps.<app>.raw` ([settings.md](settings.md#an-apps-own-keys)) goes with the app's settings, by the file it's in:
+
+```
+  set              retroarch      retroarch.cfg            quit_press_twice               'true' -> 'false'   (apps.retroarch.raw)
+  set              retroarch      retroarch.cfg            video_smooth                   'false' -> 'true'   (apps.retroarch.raw, over display.filter)
+  by hand          armsx2         raw ARMSX2.xml config.global/displayBilinear: Settings > Renderer > Display Effects: Display Filter = Nearest
+```
+
+- **A file adb can write:** a managed key like any other, by [the file route](#the-file-route).
+- **A file in the app's own storage:** an instruction, with the app's name for the key, its name for the value and the screen it's on, from the
+  stored scan. Where the scan has no screen, it ends `in <app>'s settings`. A key the scan has no name for gets a note on every
+  run, `<app>: reap can't write <file> <key>, which is in the app's own storage, and doesn't know where the app shows it`. Either
+  is left out for a value the app starts with, as for a setting, unless you were asked for another one before.
+- **One record for one key:** where a setting's line names the same key, or a folder's preference is that key, a raw key is recorded as that setting, so going from
+  either to the other lists what to do again. A secret one is listed and recorded as `(secret)`, so a changed password isn't
+  listed again; `reap by-hand` has it.
+- **A private key that a folder of yours would be set by,** such as melonDS's `save_state_location`, stands over that folder's
+  instruction.
+- **Over a setting for the same key:** the setting's change, or its instruction, is dropped, and the line names it. A setting of
+  yours that is dropped gets a note, `<app> <setting>: apps.<app>.raw sets <key> instead`.
+- **In a core's or a system's file:** a raw key beats a built-in setting there too, or that setting would put its own value
+  back core by core. Your own value for that core or system is written. A raw key no setting writes goes in the app's own file
+  alone, since `raw` has none for a core: where a core's or a system's file already holds another value for it, `plan` notes
+  `retroarch: Snes9x/Snes9x.cfg sets <key> for the games it covers; reap leaves it`.
+- **Spelling:** the app's own ([scanning.md](scanning.md#the-two-files-for-each-app)). True or false in a key the scan has no default for is
+  spelled as most of its file's other keys are.
+
+### What is yours to do
+
+`plan` lists an instruction reap can't check once, so that a second `plan` shows only what is new. `reap by-hand` lists every
+instruction, whenever you ask:
+
+```
+RP5A0001 (Retroid Retroid Pocket 5): 4 things for you to do
+
+watermelonds
+  to do  pick /storage/emulated/0/ROMs/nds as watermelonds's roms folder
+  check  hotkeys.menu: Settings > Input > Key mapping: Pause = select + west
+  check  hotkeys.exit: Settings > Input > Key mapping: Exit game = select + start
+
+obtainium
+  check  tap Continue in its Import apps dialog, if you haven't (pack v9.0.0, sent 2026-12-24); reap apply --reimport opens it again
+
+to do: reap can see it isn't done yet
+check: reap can't see whether it's done
+north, east, south and west are the four face buttons, by where they sit
+```
+
+- **It is for whoever holds the device,** who may not be the one who ran `apply`. It's plain text, to print or send.
+- **`to do`** is what reap can see isn't done: a pick it can read back, a BIOS the app lacks, an app to open once. It comes
+  first in each app, and goes when it's done.
+- **`check`** is what reap can't see. It stays, whether or not you have done it: the line says what the app should show.
+  reap keeps no record that you did it.
+- **What it leaves out** is what `plan` leaves out for good: a value the app starts with, a folder set to `none`. A system file
+  you have yet to supply is a warning in `plan`, and a private key reap has no name for is a note there.
+- **It works out the whole plan,** apps still to be installed included, and says when `apply` still has changes of its own.
+  Where part of the plan failed, it says that an app may be missing, and exits 1.
+- **The reminders:** while there are instructions you were told before and reap can't check, `plan` notes how many, and that `reap
+  by-hand` lists them; an `apply` that leaves anything pending ends by naming the command. `plan` doesn't count the Obtainium
+  tap, or every device would have the reminder for good.
 
 ### Files that don't exist yet
 
@@ -1090,7 +1154,7 @@ per-system files](#retroarchs-per-core-and-per-system-files)), and `none` there 
 - **`settings` in `state.json`** ([install.md](install.md#state-and-cache)), by app key, for each
   instruction `apply` listed (a by-hand setting, a folder to pick, a preference to set):
   - `first_install_time`: the app's `firstInstallTime` when the records were made;
-  - `listed.<setting>`: `text`, the instruction as `plan` printed it, less any wrong ROM folder it names, and `at`, when it
+  - `listed.<setting>`, or `listed.raw[<file>/<key path>]` for a key of the app's own that no setting's line names: `text`, the instruction as `plan` printed it, less any wrong ROM folder it names, and `at`, when it
     was listed. A folder move is recorded under its purpose's setting (`folders.saves`, or `folders.<purpose>.<place>`
     where the app has more than one place of that purpose), or `data_folder`. A ROM folder asked for a system adds
     the system: `folders.roms.nintendo_gamecube`. A pick of your system files adds the system and the place:

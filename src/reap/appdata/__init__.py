@@ -54,6 +54,7 @@ from reap.appdata.mapping import (
     SystemFiles,
     check_mapping,
     load_mapping,
+    raw_refusal,
     save_reviewed,
 )
 from reap.appdata.model import MODEL_FORMAT, StoredModel, dump_model, load_model, model_from, save_model
@@ -106,6 +107,8 @@ from reap.appdata.scan import (
     place_item,
     place_json,
     raw_files,
+    raw_text,
+    same_value,
     save_stored,
     spelled,
     system_item,

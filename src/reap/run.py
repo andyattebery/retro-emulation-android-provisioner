@@ -30,9 +30,22 @@ class DeviceRun:
         return self.resolved.values
 
 
+@dataclass(frozen=True)
+class Asked:
+    """One thing reap asks you to do on the device, for `reap by-hand`. `unseen` is for one reap can't check: it can't say
+    whether you have done it. `told` is for one an earlier `apply` listed, which `plan` no longer lists."""
+
+    app: str
+    text: str
+    unseen: bool
+    told: bool = False
+
+
 @dataclass
 class StepPlan:
-    """One step's part of `reap plan`: its own data, what to print, and whether it changes or fails anything."""
+    """One step's part of `reap plan`: its own data, what to print, and whether it changes or fails anything. `asked` is
+    everything the step has for you to do, what `lines` leaves out because you were told before included. `waiting` is for
+    changes that are all yours to make: `apply` would change nothing on the device."""
 
     name: str
     data: Any = None
@@ -41,6 +54,8 @@ class StepPlan:
     failed: bool = False
     problems: list[str] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
+    asked: list[Asked] = field(default_factory=list)
+    waiting: bool = False
 
 
 @dataclass(frozen=True)

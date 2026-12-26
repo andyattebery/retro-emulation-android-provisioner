@@ -555,7 +555,7 @@ def _copied(
     if files:
         waits, first = folder.own and not folder.has(dev, place), work.mapping.first_run
         to_make = waits and folder.default and first is not None and first.asks == "nothing"
-        work.copies.append(Copies(system, source, place if into is None else f"{place}/{into}", tuple(files), to_make))
+        work.copies.append(Copies(system, source, place if into is None else f"{place}/{into}", tuple(files), to_make, waits and not to_make))
         if to_make:
             work.first_run = "launch"
         elif waits:

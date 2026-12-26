@@ -149,10 +149,6 @@ the item, and where the detail is.
 - 2026-12-22 system-files design → the next change to DuckStation's mapping: it imports a BIOS file you pick, and takes no folder
   (check 51), while its instruction names the folder alone. Where in the app that is wasn't written down.
   (src/reap/data/apps/duckstation.yaml; docs/topics/devices.md, "Results")
-- 2026-12-22 hakux-plan: `apps.<app>.raw` is validated and shown by `config show`, and never written, for any app: nothing
-  in `src/reap/settings/` reads it, and `plan` doesn't say that a key you set is skipped (RetroArch's `quit_press_twice: false`, for
-  one). The docs say so since 2026-12-23. impl-07 left the writing to
-  impl-08, whose plan has no task for it. (plans/2026-12-22-hakux-scanner.md)
 - 2026-12-23 folder-check → whether `apps.<app>.data_folder` should take `none` too, to leave one device's or one app's data where it is
   when a lower tier sets a folder: the waterfall has no "unset". Until then `none` is refused there. (src/reap/config/validate.py,
   `_check_data_folder`)
@@ -283,9 +279,6 @@ From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-w
   line, and `where[bios_dsi]` names only the verifier row; no test for `BiosPick.__post_init__`'s ValueError or for
   the code shape with the profile getter missing; the rc3 sweep test repeats the base one. All zero incidence at rc3.
   (tasks/2026-10-17-watermelonds-rc3-run.md)
-- 2026-10-18 watermelonds-rc3 → the plan that writes raw keys: how a `string_set` value is written stays open:
-  `apps.<app>.raw` validates it as a list of text, and no file reap writes holds one yet.
-  (tasks/2026-10-17-watermelonds-rc3-run.md)
 - 2026-10-18 watermelonds-rc3 → docs, anyone: the hotkey count is stated in two topic docs (scanning.md's WatermelonDS
   row and writing.md's hotkeys bullet), against "every fact lives in one topic doc". (tasks/2026-10-17-watermelonds-rc3-run.md)
 - 2026-10-18 watermelonds-rc3 → anyone, the run's records: the plan copy's Task 1 and Task 2 counts (plan:243, :403)
@@ -349,10 +342,6 @@ From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-w
   stores itself (`ra_loss_alerts`, the first real case of the 2026-10-16 parked rule) has its key, type and default in
   the scan but not its screen's label. In a file with `receivers`, an `.edit` on something unrouted is a scanner problem
   now, so the 2026-10-16 line's `.edit` lookback gap is closed. (src/reap/scan/apps/android.py, `screen_keys`)
-- 2026-12-22 flycast design → the plan that writes raw keys: `apps.<app>.raw` is validated, but nothing in
-  `src/reap/settings/` writes it. When it's built, a raw `true`
-  needs each app's own word, which `appdata.spelled` gives: Flycast writes `yes` and PPSSPP `True`. Written as `true`, a second
-  `plan` would list it again once the app saves. (tasks/2026-12-22-flycast-research.md, section D)
 - 2026-12-22 flycast design → whoever next works on Flycast's binds: reap doesn't look at Flycast's per-game, `_arcade`
   and descriptor pad files, which win over the one it writes.
   (plans/2026-12-22-flycast-pad-file.md, "Known limits")
@@ -530,8 +519,6 @@ From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-w
 
 Parked by impl-08's reviewers (2026-10-20/21), none load-bearing:
 
-- INI values are trimmed by the key regex, so a raw string with leading or trailing spaces never reads back equal.
-  (src/reap/settings/formats.py)
 - A local `OSError` writing an original or the temp file escapes `apply_device` as a non-ReapError and stops the run;
   the cores step has the same exposure. (src/reap/settings/files.py, `rewrite`)
 - `uses-permission-sdk-23` isn't read by the APK reader. (src/reap/apk/)
@@ -697,8 +684,6 @@ Recovered from the earlier runs' task files on 2026-10-17 (`tasks/2026-10-17-bac
   the old folder, with no note (ARMSX2: Custom folder, then Internal). A ROM folder taken out of the app's library
   keeps its grant too, so it still reads as picked. When the marker is in both the granted folder and
   the `at` folder, say so for both, as for a place moved privately. (tasks/2026-12-22-armsx2-scanner-run.md)
-- 2026-12-22 armsx2 run: `apps.<app>.raw` is validated and then never written or mentioned by `plan`, for every app; a
-  private key's by-hand line (settings.md, "An app's own keys") isn't built either. (tasks/2026-12-22-armsx2-scanner-run.md)
 - 2026-12-22 armsx2 run: two texts for every app: an installed version older than the mapping's is called "newer than its
   mapping", and a hotkey set to `none` reads `= none` where the app says "Not set".
   (tasks/2026-12-22-armsx2-scanner-run.md)
@@ -869,10 +854,6 @@ From shader plan S3, 2026-12-24 (`tasks/2026-12-24-shader-plan-s3.md`):
   wrote. reap leaves a preset with such a path, as one it can't follow. (src/reap/appdata/presets.py, `_in_pack`)
 
 From the RP5 run, 2026-12-24 (`tasks/2026-12-23-rp5-run.md`):
-- 2026-12-24 rp5-run → the next change to the settings step: a by-hand line reap can't check is listed once, then recorded as told. When someone else
-  runs reap, such as an agent, the person who has to do it never sees it, and `plan` won't show it again. The RP5's first `apply` listed 24 this
-  way. A way to ask for all of them again (a flag, or a command that prints what is by hand) is for the user to decide.
-  (docs/topics/writing.md, "What reap records")
 - 2026-12-24 rp5-run → the next change to `uri_grants`: `dumpsys activity permissions` can stop part way with a Java exception (`Exception occurred while
   dumping`, a `NullPointerException` in `UriPermission.dump`), seen on the RP5 after the picker showed Dolphin's own folder: a temporary grant from
   Dolphin to `com.android.documentsui` with no owner stays after the picker closes. The grants after that point are missing, so `plan` would list
@@ -950,3 +931,20 @@ From the review's settings fixes, 2026-12-25 (`tasks/2026-12-25-review-fixes-set
   on a device. (src/reap/data/profiles.yaml, the 865's backend; src/reap/data/apps/retroarch.scan.json, `global_preset`)
 - 2026-12-25 review fixes, settings → whoever next changes the shader chain's checks: an off-by-one at the 64-pass limit fails no test.
   (src/reap/appdata/presets.py:342; the review's E)
+
+From the by-hand list and raw keys, 2026-12-25 (`tasks/2026-12-25-by-hand-list-and-raw-keys.md`):
+- 2026-12-25 raw-keys → the next change to raw keys: a run that writes a raw key moving a folder reap has no setting for
+  (`rgui_config_directory`, `system_directory`), or `auto_overrides_enable`, goes by the old value for the rest of that run, so what belongs in the
+  new place follows on the next one. settings.md says so; `plan` doesn't. (src/reap/settings/places.py, `read_key`)
+- 2026-12-25 raw-keys → the next change to the looks: the note for a look that can't load advises `apps.retroarch.settings.display.backend`, which
+  does nothing where a raw `video_driver` set the value. (src/reap/settings/shaders.py)
+- 2026-12-25 raw-keys → the next change to raw keys: `plan` doesn't notice that a raw value for a private key contradicts a line that names no key:
+  melonDS's `use_rom_dir: true` against its saves pick's "first set use_rom_dir = false", and `soft_input_behaviour` against
+  `controls.on_screen`. (src/reap/settings/wanted.py, `_with_raw`)
+- 2026-12-25 raw-keys → whoever meets it: a raw key in a file the app never makes (Dolphin's `WiimoteNew.ini`, say, if a first launch leaves it out)
+  opens the app and waits 30 s on every apply. Simulated only. (src/reap/settings/step.py, `_to_make`)
+- 2026-12-25 raw-keys → a device: how each app reads what a raw key writes has been seen for none of them, nor that it stays after the app saves.
+- 2026-12-25 raw-keys' review → whoever next touches the config's loading: a YAML syntax error on a line that holds a password prints that line, value
+  included. Older than raw keys being written. (src/reap/config/user.py)
+- 2026-12-25 raw-keys' review → the tests, if gaps are closed: no test notices the note on a core's own file being skipped where that file's name differs
+  in case, nor how a list of text is joined for a person. (tests/test_settings_raw.py)

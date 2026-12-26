@@ -16,6 +16,7 @@
 | `reap config show [-d DEVICE]` | Prints the device's merged config, with the tier and entry, or the system set, behind every value ([configuration.md](configuration.md#reap-config-show)). |
 | `reap plan [-d DEVICE \| --all]` | Prints what `apply` would do and changes nothing. That covers each app's outcome and source URL, grants, cores, the apps' settings ([writing.md](writing.md#the-settings-step)), and the Obtainium import ([install.md](install.md#outcomes)). |
 | `reap apply [-d DEVICE \| --all] [--yes] [--reimport] [--reinstall-cores] [--move-files]` | Prints the plan, asks for confirmation, then carries it out ([install.md](install.md#order-of-an-apply)). |
+| `reap by-hand [-d DEVICE \| --all]` | Lists everything there is for you to do on the device, by app, and changes and records nothing ([writing.md](writing.md#what-is-yours-to-do)). It works out the same plan as `reap plan`, so it takes as long. |
 | `reap pack [-d DEVICE] [--resolve]` | Shows the pack release for the device and its number of entries. With `--resolve`, it resolves every app the device needs to its APK URL and version, without installing anything ([pack.md](pack.md)). |
 | `reap doctor` | Checks `adb` (present, version), connected and authorized devices, access to the GitHub API and the libretro buildbot, the GitHub rate limit remaining, and the workspace (`config.yaml` parses, `extra-apks/` exists). |
 
@@ -39,7 +40,7 @@
   devices, so `-d` refuses its name and asks for a serial.
 - **Without `-d`:** when exactly one device is connected, that one is used. Otherwise reap lists the
   connected devices and asks for `-d` or `--all`.
-- **`--all`** (`plan` and `apply`) works through every connected device in turn. Downloads and
+- **`--all`** (`plan`, `apply` and `by-hand`) works through every connected device in turn. Downloads and
   resolution are shared between them.
 - **A connected device reap can't use** still counts as connected: one that is unauthorized, offline,
   without USB permissions, or whose properties can't be read. reap never skips it or picks around it.
@@ -52,7 +53,7 @@
 |---|---|
 | 0 | nothing to do, or everything done |
 | 1 | at least one failure, including any app that is **blocked**, and a command line reap can't parse |
-| 2 | nothing failed, but something is pending: `plan` found changes, you answered no to `apply`, or `apply` sent an Obtainium import that needs a tap on the device or listed a setting for you to make in an app ([writing.md](writing.md#routes)) |
+| 2 | nothing failed, but something is pending: `plan` found changes, you answered no to `apply`, or `apply` sent an Obtainium import that needs a tap on the device or listed a setting for you to make in an app ([writing.md](writing.md#routes)). `reap by-hand` never exits 2: it lists, and 0 says nothing failed on the way |
 
 ## Workspace
 

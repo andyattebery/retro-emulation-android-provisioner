@@ -12,9 +12,10 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from reap.appdata import Facts, Key, Mapping, find_key
+from reap.appdata import Facts, Key, Mapping, find_key, same_value
 from reap.device.adb import DeviceLike, MissingFile
 from reap.errors import DeviceError
+from reap.run import Asked
 from reap.settings.formats import Document, FormatError, parse
 from reap.settings.places import AppContext, FolderMove, Given, Located, locate
 from reap.settings.wanted import Instruction, KeyChange, Scoped
@@ -64,13 +65,14 @@ class Copies:
     """One system's files to copy into one of an app's folders (writing.md#system-files): `files` holds each file's path
     under `source`, your folder for the system, its path under `target`, and its size. `target` is the app's folder, or the
     one in it that the system's core looks in. `to_make`: it isn't there yet, and the app makes it in its first run, which
-    needs no taps."""
+    needs no taps. `waits`: it isn't there either, and you have to open the app for it."""
 
     system: str
     source: str
     target: str
     files: tuple[tuple[str, str, int], ...]
     to_make: bool = False
+    waits: bool = False
 
 
 @dataclass
@@ -79,7 +81,7 @@ class AppWork:
     (recorded in apply); `first_run` is `launch` (a missing file, or a missing folder that copies go to, which the app's
     first run makes with no taps), `pending` (a missing file whose first run needs you), or None. `waits` is what to do
     in an app installed this run whose first run needs you before reap can place its files: a note in `plan`, a pending
-    outcome in `apply`. `moves` are the folders a place leaves that hold anything
+    outcome in `apply`; `setup` is what its first run asks of you. `moves` are the folders a place leaves that hold anything
     (writing.md#moving-files-when-a-folder-changes): `plan` warns about them, and `apply --move-files` moves them.
     `located` maps each place reap located to its folder or file, and `moving` each place a key or a pick moves to the
     folder it moves to: what tells a folder that holds only the moving place from one another place shares, with `picked`,
@@ -90,7 +92,8 @@ class AppWork:
     isn't on record as written: `plan` lists it and `apply` records it. `unpack` is the key that holds the build whose
     bundle the app last unpacked, with the value it has once it has unpacked this build's, set where a preset waits for
     that. `build` is the app's versionCode once the apps step has run. `later` says the app's own files weren't there, so
-    its per-core and per-system files follow on a later run."""
+    its per-core and per-system files follow on a later run. `raw` holds your keys of the app's own (`apps.<app>.raw`) that
+    adb can write, and `asked` everything there is for you to do in the app, what you were told before included."""
 
     key: str
     package: str
@@ -104,6 +107,7 @@ class AppWork:
     first_run: str | None
     first_install_time: str | None
     waits: str | None = None
+    setup: str | None = None
     moves: list[FolderMove] = field(default_factory=list)
     located: dict[str, str] = field(default_factory=dict)
     moving: dict[str, str] = field(default_factory=dict)
@@ -115,6 +119,8 @@ class AppWork:
     unpack: tuple[str, tuple[str, ...], str] | None = None
     build: int | None = None
     later: bool = False
+    raw: list[KeyChange] = field(default_factory=list)
+    asked: list[Asked] = field(default_factory=list)
 
 
 def _lost(dev: DeviceLike) -> bool:
@@ -194,7 +200,7 @@ class Reads:
 def same(current: str | None, wanted: str, stored: Key | None, unbound: str | None, below: str | None = None) -> bool:
     """Whether a key holds the wanted value already (design decision 6): an absent key reads as `below` (the file
     below's wanted value, in a scoped file that layers on another), else as the stored key's default, else, for a
-    button or binding key, as the mapping's unbound; else it never matches."""
+    button or binding key, as the mapping's unbound; else it never matches. A number is compared as one (same_value)."""
     if current is None and below is not None:
         current = below
     elif current is None and stored is not None:
@@ -202,7 +208,7 @@ def same(current: str | None, wanted: str, stored: Key | None, unbound: str | No
             current = stored.default
         elif stored.type in ("button", "binding"):
             current = unbound
-    return current is not None and current == wanted
+    return current is not None and same_value(stored, current, wanted)
 
 
 def rewrite(

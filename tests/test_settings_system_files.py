@@ -1154,6 +1154,7 @@ def test_a_first_run_that_needs_you_is_not_opened(tmp_path):
     b = sega_bench(tmp_path, first_run="tap")
     plan = b.step.plan(b.run, b.earlier)
     assert to_open("flycast", DATA) in plan.notes and closes(plan) == []
+    assert [each.text for each in plan.asked if not each.unseen][0] == "open flycast once and leave it, then run reap apply"
     assert b.step.apply(b.run, plan, b.earlier)[0].pending and b.opens == []
 
 

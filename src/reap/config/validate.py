@@ -21,6 +21,7 @@ from reap.appdata import (
     load_settings,
     no_folder,
     raw_files,
+    raw_refusal,
     resolve_preset,
     screen_from,
     shader_name,
@@ -318,6 +319,10 @@ def _check_raw(value, here, app, problems, apps) -> None:
     if stored is None:
         problems.add(f"{path}: `{app}` has no stored scan, so it takes no raw keys")
         return
+    try:
+        mapping = apps.mapping(app)
+    except ConfigError:  # one that doesn't load is that app's problem in `plan`
+        mapping = None
     files = raw_files(stored.facts)
     for file, keys in value.items():
         if file not in files:
@@ -326,13 +331,15 @@ def _check_raw(value, here, app, problems, apps) -> None:
             problems.add(f"{path}.{file}: expected a map")
         else:
             paths = [key.key for key in stored.facts.keys if key.file == file]
-            _check_raw_level(keys, f"{path}.{file}", (), stored.facts, file, paths, problems, files[file].format)
+            _check_raw_level(keys, f"{path}.{file}", (), stored.facts, file, paths, problems, files[file].format,
+                             lambda key: raw_refusal(app, mapping, stored.facts, key))
 
 
-def _check_raw_level(level, path, prefix, facts, file, paths, problems, format) -> None:
+def _check_raw_level(level, path, prefix, facts, file, paths, problems, format, refusal) -> None:
     """The names at key path `prefix` of a raw file: each a key, whose value is checked by its type and the file's
     `format`, or a section that some key path goes on into, checked a level down. `paths` are the file's key paths;
-    an unknown name is hinted among their next parts after `prefix`, a list key's as stored (`FileName{n}`)."""
+    an unknown name is hinted among their next parts after `prefix`, a list key's as stored (`FileName{n}`). `refusal`
+    says why reap won't set a key it knows."""
     for part, value in level.items():
         full = prefix + (part,)
         key = find_key(facts, file, full)
@@ -342,11 +349,11 @@ def _check_raw_level(level, path, prefix, facts, file, paths, problems, format) 
         elif key is not None:
             if isinstance(value, dict):
                 problems.add(f"{path}: `{part}` is a key, not a section")
-            elif (message := check_raw_value(key, value, format)) is not None:
+            elif (message := refusal(key) or check_raw_value(key, value, format)) is not None:
                 problems.add(f"{path}.{part}: {message}")
         elif any(len(other) > len(full) and other[: len(full)] == full for other in paths):
             if isinstance(value, dict):
-                _check_raw_level(value, f"{path}.{part}", full, facts, file, paths, problems, format)
+                _check_raw_level(value, f"{path}.{part}", full, facts, file, paths, problems, format, refusal)
             else:
                 problems.add(f"{path}: `{part}` is a section, not a key")
         else:

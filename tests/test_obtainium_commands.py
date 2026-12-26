@@ -214,6 +214,8 @@ def test_a_pack_too_long_for_one_link_is_sent_in_parts_and_says_so(tmp_path):
     assert "sent pack v7.19.0 to Obtainium in 2 parts. Tap Continue in its Import apps dialog 2 times" in text
     code, text = run(tmp_path, ["plan"], dev, web(apps=apps))
     assert code == 0, text
+    code, text = run(tmp_path, ["by-hand"], dev, web(apps=apps))  # the taps, for whoever holds the device
+    assert code == 0 and "check  tap Continue in its Import apps dialog 2 times" in text, text
 
 
 def test_when_a_later_part_fails_nothing_is_recorded_so_every_part_is_sent_again(tmp_path):
@@ -232,6 +234,8 @@ def test_a_pack_that_fits_no_link_is_a_problem_that_says_what_to_do_and_stops_no
     assert code == 1
     (problem,) = [line for line in text.splitlines() if line.startswith("  problem")]
     assert "App 0" in problem and "Obtainium import" in problem and "obtainium.import: false" in problem
+    code, text = run(tmp_path, ["by-hand"], dev, web(apps=apps), config=NO_OBTAINIUM)
+    assert code == 1 and "  check  pack v7.19.0 can't be sent" in text  # the pack's own way in is yours to do
     code, text = run(tmp_path, ["apply", "--yes"], dev, web(apps=apps), config=NO_OBTAINIUM)
     assert (code, sent(dev), recorded(tmp_path)) == (1, None, None), text
     assert "org.ppsspp.ppsspp" in dev.packages
