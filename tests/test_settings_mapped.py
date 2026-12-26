@@ -274,6 +274,13 @@ def test_with_one_file_for_every_core_only_a_value_that_would_be_written_is_said
     assert note.startswith("retroarch: global_core_options is true, so the options for virtualjaguar aren't written")
 
 
+def test_with_one_file_for_every_core_a_system_is_named_only_for_a_value_that_would_be_written(tmp_path):
+    aspect = "mupen64plus_next: {options: {mupen64plus-aspect: '16:9'}}"
+    text = config({"resolution_target": 0.95, "resolution_scale_max": 2}, {N64: scale("auto")}, aspect, (N64,))
+    (note,) = said(plan_of(handheld(tmp_path, text, cfg=b'global_core_options = "true"\n')))
+    assert "so the options for mupen64plus_next aren't written" in note
+
+
 def test_a_games_own_file_is_no_news_where_reap_wants_nothing_but_the_default(tmp_path):
     files = {f"{CONFIG}/Mupen64Plus-Next/Mario.opt": b"", f"{CONFIG}/Virtual Jaguar/Tempest.opt": b""}
     plan = plan_of(handheld(tmp_path, config(RP5), files))

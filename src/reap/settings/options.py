@@ -36,9 +36,9 @@ class _Level:
     effects: dict[str, Wanted]
     notes: tuple[str, ...] = ()
 
-    def wants(self, options: dict[str, CoreOption]) -> bool:
-        """Whether it wants any option at a value you typed, or at another than its default."""
-        return any(each.typed or each.value != options[name].default for name, each in self.effects.items())
+    def wants(self, options: dict[str, CoreOption]) -> list[Wanted]:
+        """What it wants of any option at a value you typed, or at another than its default."""
+        return [each for name, each in self.effects.items() if each.typed or each.value != options[name].default]
 
 
 @dataclass(frozen=True)
@@ -488,14 +488,14 @@ def core_options(
     for scope in ("core", "content_folder"):
         if scope in options.places and (switch := switched_off(reads.ctx, options.places[scope], options.given)) is not None:
             options.off[scope] = switch
-    unwritten = [(stored.core, level) for stored, levels in wanted for level in levels if level.wants(stored.options)]
+    unwritten = [(stored.core, each) for stored, levels in wanted for level in levels for each in level.wants(stored.options)]
     if "core" in options.off and wanted:
         if not unwritten:
             return options
         condition, value = options.off["core"]
         names = dict.fromkeys(
             each.where.split(".")[1] if each.where.startswith(("cores.", "systems.")) else core
-            for core, level in unwritten for each in level.effects.values()
+            for core, each in unwritten
         )
         work.notes.append(f"{work.key}: {'/'.join(condition.key)} is {value}, so the options for {join_and(list(names))} aren't written:"
                           " reap doesn't write the one file that then holds every core's")
