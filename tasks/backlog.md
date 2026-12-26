@@ -186,8 +186,6 @@ From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-w
 - 2026-12-25 private-apps-route → the user, on one handheld of their choosing: DuckStation's beta (check 16), which they chose over waiting ("Try the
   beta now"). It replaces DuckStation there. Steps (a) to (g) are in the design; the beta goes in through `extra-apks/`.
   (plans/2026-12-25-private-apps-route-design.md, check 16)
-- 2026-12-25 core-options design → the user: approve `plans/2026-12-25-core-options-design.md` as a whole (its three
-  decisions are answered); nothing is built until then.
 - 2026-12-25 core-options design → the user, when a device is at hand: the Jaguar core at `2x`, which the resolution
   rule gives on both chipsets and nobody has tried; a ceiling for one core is one line in a profile.
   (plans/2026-12-25-core-options-design.md, section 5)
@@ -484,7 +482,7 @@ From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-w
 - 2026-12-25 private-apps-route → the plan for piece 3a: decision 2 ("Hold it back") means an app that released since its last accept gets by-hand
   lines on a fresh handheld too, so the docs say to run `reap-scan` for apps with an import before a handheld is set up.
   (plans/2026-12-25-private-apps-route-design.md, "The decisions")
-- 2026-12-25 core-options design → the core options plans, once the design is approved: seven pieces in order (the
+- 2026-12-25 core-options design → the core options plans (the design was approved on 2026-12-25): seven pieces in order (the
   reader for 21 cores; the check against the built core; the config; writing; frame sizes that know their options; the
   mapping per core; the readers for fbneo, mame2003_plus and neocd), each its own plan. The user's three decisions
   are in it. (plans/2026-12-25-core-options-design.md, "The pieces, in build order")
