@@ -5,9 +5,14 @@ import pytest
 from reap.appdata import (
     Alternative, Apps, Build, Facts, Key, ListRule, Mover, Place, Source, StoredScan, load_settings, save_stored,
 )
+from reap.config.builtin import load_builtin
+from reap.config.library import library_of
+from reap.config.resolve import resolve
 from reap.config.user import load_user
 from reap.config.validate import check_chipsets, check_system_sets, is_package_name, validate_layer, validate_resolved
+from reap.device.facts import read_facts
 from reap.errors import ConfigError
+from tests.fakes import FakeDevice
 from tests.test_appdata import FACTS, NOVA_CONTROLLER, NOVA_SCREEN
 
 IDS = {"nintendo_snes", "nintendo_ds"}
@@ -435,3 +440,45 @@ def test_a_built_in_set_that_is_wrong_is_refused(name, systems, message):
     with pytest.raises(ConfigError) as info:
         check_system_sets({name: {"description": "d", "systems": systems}}, "built-in system_sets.yaml", IDS)
     assert message in str(info.value)
+
+
+@pytest.mark.parametrize("block, message", [
+    ("copy-library", "library: expected a map"),
+    ({"comand": "x"}, "library: unknown key `comand` (did you mean `command`?)"),
+    ({"command": ["copy-library"]}, "library.command: expected a command line, such as copy-library"),
+    ({"command": "  "}, "library.command: expected a command line, such as copy-library"),
+    ({"command": "'' x"}, "library.command: expected a command line, such as copy-library"),
+    ({"command": "uv run 'x"}, "library.command: not a command line (no closing quotation)"),
+    ({"copy": "games"}, "library.copy: expected a list of kinds, such as [games, system_files, artwork]"),
+    ({"copy": ["game"]}, "library.copy: `game` isn't a kind (did you mean `games`?)"),
+    ({"copy": ["bios"]}, "library.copy: `bios` isn't a kind (they are: games, system_files, artwork)"),
+    ({"copy": ["games", "games"]}, "library.copy: `games` is listed twice"),
+    ({"keep_free": 10}, "library.keep_free: expected a map of a storage to a number of GB"),
+    ({"keep_free": {"sd": 10}}, "library.keep_free: unknown key `sd`"),
+    ({"keep_free": {"card": -1}}, "library.keep_free.card: expected a number of GB, 0 or more, not -1"),
+    ({"keep_free": {"card": True}}, "library.keep_free.card: expected a number of GB"),
+    ({"keep_free": {"card": float("nan")}}, "library.keep_free.card: expected a number of GB"),
+])
+def test_a_library_block_that_is_wrong_names_the_key(block, message):
+    assert message in problems({"library": block})
+    assert f"profiles[0].{message}" in problems({"profiles": [{"name": "a", "match": {"model": "X"}, "library": block}]})
+
+
+def test_a_library_block_in_a_profile_adds_to_the_top_levels(tmp_path):
+    builtin = load_builtin()
+    user = {"library": {"command": "copy-library", "keep_free": {"card": 20}},
+            "profiles": [{"name": "small", "match": {"serial": "THOR0001"}, "library": {"copy": [], "keep_free": {"internal": 0}}}]}
+    validate_layer(user, "config.yaml", user=True, system_ids=IDS)
+    got = library_of(resolve(builtin, user, read_facts(FakeDevice())).values)
+    assert (got.command, got.copy, got.keep_free) == (("copy-library",), (), {"card": 20, "internal": 0})
+
+
+def test_games_to_copy_need_a_rom_folder():
+    def resolved(library):
+        user = {"library": library, "settings": {"folders": {"roms": "none"}}}
+        return resolve(load_builtin(), user, read_facts(FakeDevice()))
+
+    with pytest.raises(ConfigError, match="library.copy has games, and settings.folders.roms is none"):
+        resolved({"command": "copy-library"})
+    resolved({"command": "copy-library", "copy": ["system_files"]})
+    resolved({"copy": ["games"]})  # with no command nothing is copied
