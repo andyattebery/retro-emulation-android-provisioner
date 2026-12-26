@@ -12,7 +12,7 @@ from tests.test_settings_step import NOVA, STORAGE, TREE, bench, install, nova_d
 
 DOLPHIN = "org.dolphinemu.dolphinemu"
 CONFIG = f"{STORAGE}/Android/data/{DOLPHIN}/files/Config"
-PADS, INI, GFX = f"{CONFIG}/GCPadNew.ini", f"{CONFIG}/Dolphin.ini", f"{CONFIG}/GFX.ini"
+PADS, INI, GFX, HOTKEYS = f"{CONFIG}/GCPadNew.ini", f"{CONFIG}/Dolphin.ini", f"{CONFIG}/GFX.ini", f"{CONFIG}/Hotkeys.ini"
 GAMECUBE = "systems: {nintendo_gamecube: {enabled: true}}\n"
 RP5 = device_props(**{
     "ro.serialno": "NOVA0001", "ro.product.manufacturer": "Retroid", "ro.product.model": "Retroid Pocket 5",
@@ -44,6 +44,14 @@ C-Stick/Down = `Axis 14+`
 C-Stick/Left = `Axis 11-`
 C-Stick/Right = `Axis 11+`
 """
+KEYS = """\
+[Hotkeys]
+Device = Android/1/Xbox Wireless Controller
+General/Emulation Menu = @(`Select`+`Button X`)
+Save State/Save to Selected Slot = @(`Select`+`Button R1`)
+Load State/Load from Selected Slot = @(`Select`+`Button L1`)
+Emulation Speed/Disable Emulation Speed Limit = @(`Select`+`Axis 18+`)
+"""
 
 
 def on(tmp_path, props=RP5, config=GAMECUBE, **files):
@@ -51,6 +59,8 @@ def on(tmp_path, props=RP5, config=GAMECUBE, **files):
     dev = nova_device()
     dev.props.update(props)
     install(dev, DOLPHIN, 37, "2612")
+    if "hotkeys" in files:  # there only once a setting was changed in Dolphin
+        dev.remote_files[HOTKEYS] = files["hotkeys"]
     dev.remote_files.update({INI: files.get("ini", b"[Analytics]\nID = 1\n"), PADS: files.get("pads", b""), GFX: files.get("gfx", b"")})
     return bench(tmp_path, dev, [planned(tmp_path, "dolphin", DOLPHIN, target_sdk=37)], config=config)
 
@@ -60,28 +70,69 @@ def wanted(plan):
     return {line.split("GCPad1/")[1].split("  ")[0]: line.rpartition(" -> ")[2].strip("'") for line in set_lines(plan) if "GCPad1/" in line}
 
 
-def test_a_fresh_install_gets_the_whole_pad_and_one_pick(tmp_path):
+def fresh(tmp_path, makes=(INI, PADS, GFX), config=GAMECUBE):
+    """Dolphin planned for install, its plan, and what `apply` gave after the apps step; its first launch makes `makes`."""
     dev = nova_device()
     dev.props.update(RP5)
 
     def launch(command):  # the first launch makes the files, GCPadNew.ini and GFX.ini empty
-        dev.remote_files.update({INI: b"[Analytics]\nID = 1\n", PADS: b"", GFX: b""})
+        dev.remote_files.update({path: b"[Analytics]\nID = 1\n" if path == INI else b"" for path in makes})
         return ""
 
     dev.on(f"monkey -p {DOLPHIN} ", launch)
-    b = bench(tmp_path, dev, [planned(tmp_path, "dolphin", DOLPHIN, outcome="install", target_sdk=37)], config=GAMECUBE)
+    b = bench(tmp_path, dev, [planned(tmp_path, "dolphin", DOLPHIN, outcome="install", target_sdk=37)], config=config)
     plan = b.step.plan(b.run, b.earlier)
-    assert len(wanted(plan)) == 23
-    pick = f"  pick             dolphin        pick {STORAGE}/ROMs/gc as dolphin's roms folder"
-    assert pick in plan.lines
-    assert not any("bind" in note or "no hotkey" in note for note in plan.notes)
     install(dev, DOLPHIN, 37, "2612")  # what the apps step did
     b.run.installed = installed_packages(dev)  # and what the pipeline reads again after it
-    outcomes = b.step.apply(b.run, plan, b.earlier)
+    return b, plan, b.step.apply(b.run, plan, b.earlier)
+
+
+def test_a_fresh_install_gets_the_whole_pad_the_hotkeys_and_one_pick(tmp_path):
+    b, plan, outcomes = fresh(tmp_path)
+    dev = b.dev
+    assert len(wanted(plan)) == 23 and len([line for line in set_lines(plan) if " Hotkeys.ini " in line]) == 5
+    pick = f"  pick             dolphin        pick {STORAGE}/ROMs/gc as dolphin's roms folder"
+    assert pick in plan.lines and not any("by hand" in line for line in plan.lines)
+    assert not any("bind" in note or "hotkey" in note for note in plan.notes)
     assert [outcome.message for outcome in outcomes if not outcome.ok] == []
     assert dev.remote_files[PADS] == PAD.encode()
+    assert dev.remote_files[HOTKEYS] == KEYS.encode()
+    assert len([command for command in dev.commands if command.startswith("monkey ")]) == 1
     assert dev.remote_files[INI] == b"[Analytics]\nID = 1\n"  # nothing of reap's goes there
     assert b.step.plan(b.run, b.earlier).lines == [pick]  # it isn't in Dolphin's list yet
+
+
+def test_the_hotkeys_file_waits_for_the_folder_dolphin_makes(tmp_path):
+    # a folder adb made there would be adb's, and Dolphin couldn't save its settings in it
+    b, _plan, outcomes = fresh(tmp_path, makes=())
+    waits = "dolphin: Hotkeys.ini doesn't exist yet; open dolphin once and leave it, then run again"
+    assert waits in [outcome.message for outcome in outcomes if outcome.pending]
+    assert not b.dev.pushed and not any(command.startswith("mkdir") and "/Config" in command for command in b.dev.commands)
+
+
+def test_dolphin_set_up_with_no_hotkeys_file_gets_one_without_being_opened(tmp_path):
+    b = on(tmp_path, pads=PAD.encode())
+    plan = b.step.plan(b.run, b.earlier)
+    assert [note for note in plan.notes if "first run" in note] == []
+    assert any(line.startswith("  warning ") and "closes dolphin" in line for line in plan.lines)
+    b.step.apply(b.run, plan, b.earlier)
+    assert b.dev.remote_files[HOTKEYS] == KEYS.encode()
+    assert not any(command.startswith("monkey ") for command in b.dev.commands)
+
+
+def test_hotkeys_of_yours_in_the_file_stay(tmp_path):
+    own = b"[Hotkeys]\nDevice = Android/1/Other Pad\nGeneral/Take Screenshot = `Button Y`\nGeneral/Emulation Menu = `Back`\n"
+    b = on(tmp_path, hotkeys=own)
+    b.step.apply(b.run, b.step.plan(b.run, b.earlier), b.earlier)
+    assert sorted(b.dev.remote_files[HOTKEYS].decode().splitlines()) == sorted([*KEYS.splitlines(), "General/Take Screenshot = `Button Y`"])
+    assert set_lines(b.step.plan(b.run, b.earlier)) == []
+
+
+def test_no_hotkeys_file_is_made_for_hotkeys_set_to_none(tmp_path):
+    none = "settings: {hotkeys: {menu: none, save_state: none, load_state: none, fast_forward: none}}\n"
+    b = on(tmp_path, config=GAMECUBE + none)
+    b.step.apply(b.run, b.step.plan(b.run, b.earlier), b.earlier)
+    assert HOTKEYS not in b.dev.remote_files
 
 
 @pytest.mark.parametrize("props, mode, name, left, right", [

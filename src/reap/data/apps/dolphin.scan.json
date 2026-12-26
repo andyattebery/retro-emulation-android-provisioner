@@ -10,7 +10,7 @@
     "FreeLook.ini": {"kind": "file", "format": "ini", "keys_from": "own", "keeps_foreign": true, "at": [{"base": "data", "path": "Config/FreeLook.ini", "when": "always"}], "moved_by": []},
     "GCPadNew.ini": {"kind": "file", "format": "ini", "keys_from": "own", "keeps_foreign": true, "at": [{"base": "data", "path": "Config/GCPadNew.ini", "when": "always"}], "moved_by": []},
     "GFX.ini": {"kind": "file", "format": "ini", "keys_from": "own", "keeps_foreign": true, "at": [{"base": "data", "path": "Config/GFX.ini", "when": "always"}], "moved_by": []},
-    "Hotkeys.ini": {"kind": "file", "format": "ini", "keys_from": "own", "keeps_foreign": true, "at": [{"base": "data", "path": "Config/Hotkeys.ini", "when": "always"}], "moved_by": []},
+    "Hotkeys.ini": {"kind": "file", "format": "ini", "keys_from": "own", "keeps_foreign": true, "made": "on_save", "at": [{"base": "data", "path": "Config/Hotkeys.ini", "when": "always"}], "moved_by": []},
     "Logger.ini": {"kind": "file", "format": "ini", "keys_from": "own", "keeps_foreign": true, "at": [{"base": "data", "path": "Config/Logger.ini", "when": "always"}], "moved_by": []},
     "RetroAchievements.ini": {"kind": "file", "format": "ini", "keys_from": "own", "keeps_foreign": true, "at": [{"base": "data", "path": "Config/RetroAchievements.ini", "when": "always"}], "moved_by": []},
     "WiimoteNew.ini": {"kind": "file", "format": "ini", "keys_from": "own", "keeps_foreign": true, "at": [{"base": "data", "path": "Config/WiimoteNew.ini", "when": "always"}], "moved_by": []},

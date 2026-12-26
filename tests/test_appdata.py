@@ -18,7 +18,6 @@ from reap.appdata import (
     Command,
     CoreOption,
     CoreSource,
-    DeviceKey,
     Emulator,
     FirstRun,
     Folders,
@@ -30,6 +29,7 @@ from reap.appdata import (
     Mapping,
     Native,
     NeededFile,
+    PadName,
     Place,
     Refusal,
     Reviewed,
@@ -525,6 +525,19 @@ def test_a_settings_copy_says_what_it_carries_and_when_it_is_written(tmp_path):
     assert load_stored(tmp_path, "app") == stored
 
 
+def test_a_place_says_that_the_app_makes_its_file_only_as_it_saves(tmp_path):
+    late = Place("file", format="ini", keys_from="own", at=(Alternative("app_external", "late.ini"),), made="on_save")
+    stored = StoredScan("app", SOURCE, Facts(FACTS.build, "1", {"late.ini": late}, None, (Key("late.ini", ("k",), "int"),)))
+    (tmp_path / "app.scan.json").write_text(dump_stored(stored), encoding="utf-8")
+    assert '"keys_from": "own", "made": "on_save", "at"' in dump_stored(stored) and load_stored(tmp_path, "app") == stored
+    assert "made" not in place_json(PLACES[CFG])  # one its first run makes
+    with pytest.raises(ValueError, match="made must be one of on_save"):
+        replace(late, made="never")
+    for other in (Place("folder", purpose="data"), Place("file", at=(Alternative("none"),))):
+        with pytest.raises(ValueError, match="only an app's own config file says when the app makes it"):
+            replace(other, made="on_save")
+
+
 def test_a_settings_copys_shape_is_checked():
     carries = "a copy's keys_from is carried, and only a copy says what it carries"
     with pytest.raises(ValueError, match=carries):
@@ -789,8 +802,8 @@ def test_a_mapping_carries_first_run_chords_binds_and_refusals(tmp_path):
         "first_run: {asks: pick, checked_on: '1.22.2'}\n"
         "chords: {takes: true, checked_on: '1.22.2'}\n"
         "unbound: nul\n"
-        "binds: {file: retroarch.cfg, encoder: keycode, slots: {south: [input_player1_b_btn], left_stick_up: [input_player1_l_y_minus_axis]},\n"
-        "        device: {key: [input_device_p1], encoder: device_name}}\n"
+        "binds: {file: retroarch.cfg, encoder: keycode, slots: {south: [input_player1_b_btn], left_stick_up: [input_player1_l_y_minus_axis]}}\n"
+        "pad: {keys: {retroarch.cfg: [input_device_p1]}}\n"
         "data_folder: {refuse: [{named: PSP, why: because}]}\n"
         "settings:\n"
         "  hotkeys.menu: {route: file, file: retroarch.cfg, key: input_menu_toggle_btn, encoder: keycode}\n"
@@ -801,7 +814,7 @@ def test_a_mapping_carries_first_run_chords_binds_and_refusals(tmp_path):
     assert mapping.first_run == FirstRun("pick", "1.22.2") and mapping.chords == Chords(True, "1.22.2")
     assert mapping.unbound == "nul"
     assert mapping.binds.slots == {"south": (("input_player1_b_btn",),), "left_stick_up": (("input_player1_l_y_minus_axis",),)}
-    assert mapping.binds.device == DeviceKey(("input_device_p1",), "device_name")
+    assert mapping.pad == PadName({"retroarch.cfg": ("input_device_p1",)}) and mapping.pad.written_as == "{name}"
     assert mapping.refusals == (Refusal("PSP", "because"),)
     assert mapping.settings["controls.layout"].values == (("xbox", "false"), ("nintendo", "true"))
     assert mapping.settings["hotkeys.show_fps"].start == "tap" and mapping.settings["hotkeys.save_state"].actions == ("input keyevent 82",)
@@ -812,7 +825,7 @@ def test_a_mapping_carries_first_run_chords_binds_and_refusals(tmp_path):
 
 @pytest.mark.parametrize("body, message", [
     ("settings:\n  hotkeys.menu: {route: file, file: retroarch.cfg, key: a}\n", "settings.hotkeys.menu: a file route needs file, key and encoder"),
-    ("settings:\n  hotkeys.menu: {route: file, file: retroarch.cfg, key: a, encoder: magic}\n", "encoder must be one of text, keycode, device_name"),
+    ("settings:\n  hotkeys.menu: {route: file, file: retroarch.cfg, key: a, encoder: magic}\n", "encoder must be one of text, keycode, ppsspp_binding"),
     ("settings:\n  hotkeys.menu: {route: by_hand}\n", "settings.hotkeys.menu: a by_hand route needs where"),
     ("settings:\n  hotkeys.menu: {route: by_hand, where: ''}\n", "settings.hotkeys.menu: where is non-empty text, not ''"),
     ("settings:\n  hotkeys.menu: {route: import, file: f, intent: ''}\n", "settings.hotkeys.menu: intent is non-empty text, not ''"),
@@ -832,16 +845,15 @@ def test_a_mapping_carries_first_run_chords_binds_and_refusals(tmp_path):
     ("binds: {file: retroarch.cfg, encoder: keycode, slots: {l2: []}}\n", "binds: l2: a key is a list of names, not []"),
     ("binds: {file: retroarch.cfg, encoder: keycode, slots: {l2: [[a], b]}}\n", "binds: l2: a slot takes one key path or a list of key paths, each a list of names, not [['a'], 'b']"),
     ("binds: {file: retroarch.cfg, encoder: keycode, slots: {l2: [[a, b], [a, b]]}}\n", "binds: l2: names one key twice, a/b"),
-    ("binds: {file: retroarch.cfg, encoder: keycode, slots: {l2: [a]}, device: {key: [d], encoder: keycode}}\n",
-     "binds: device: encoder must be one of device_name, not 'keycode'"),
-    ("binds: {file: retroarch.cfg, encoder: keycode, slots: {l2: [a]}, device: {key: [d], encoder: device_name, written_as: Android/1}}\n",
-     "binds: device: written_as is text holding {name} once and no other placeholder, not 'Android/1'"),
-    ("binds: {file: retroarch.cfg, encoder: keycode, slots: {l2: [a]}, device: {key: [d], encoder: device_name, written_as: 'Android/{n}/{name}'}}\n",
-     "binds: device: written_as is text holding {name} once and no other placeholder, not 'Android/{n}/{name}'"),
+    ("pad: {keys: {}}\n", "pad: keys maps each file to the key that holds the pad's name, not {}"),
+    ("pad: {keys: [a]}\n", "pad: keys maps each file to the key that holds the pad's name, not ['a']"),
+    ("pad: {keys: {a.ini: []}}\n", "pad: a.ini: a key is a list of names, not []"),
+    ("pad: {keys: {a.ini: [d]}, written_as: Android/1}\n",
+     "pad: written_as is text holding {name} once and no other placeholder, not 'Android/1'"),
+    ("pad: {keys: {a.ini: [d]}, written_as: 'Android/{n}/{name}'}\n",
+     "pad: written_as is text holding {name} once and no other placeholder, not 'Android/{n}/{name}'"),
     ("binds: {route: by_hand, file: retroarch.cfg, encoder: keycode, slots: {l2: [a]}}\n", "binds: by-hand binds need where: where in the app they are set"),
     ("binds: {route: by_hand, where: '', file: retroarch.cfg, encoder: keycode, slots: {l2: [a]}}\n", "binds: where is non-empty text, not ''"),
-    ("binds: {route: by_hand, where: w, file: retroarch.cfg, encoder: keycode, slots: {l2: [a]}, device: {key: [d], encoder: device_name}}\n",
-     "binds: by-hand binds take no device key"),
     ("binds: {where: w, file: retroarch.cfg, encoder: keycode, slots: {l2: [a]}}\n", "binds: only by-hand binds take where"),
     ("binds: {route: import, file: retroarch.cfg, encoder: keycode, slots: {l2: [a]}}\n", "binds: route must be one of file, by_hand, not 'import'"),
     ("data_folder: {refuse: [{named: PSP}]}\n", "data_folder: each refusal has named and why"),
@@ -884,10 +896,10 @@ def test_a_malformed_mapping_block_is_refused_with_its_reason(tmp_path, body, me
 
 def test_a_bind_slot_takes_one_key_path_or_a_list_of_them(tmp_path):
     mapping = write(tmp_path,
-        "binds: {file: retroarch.cfg, encoder: keycode, slots: {south: input_a, east: [Pad, B], l2: [[Pad, L], [Pad, L-Analog]]},\n"
-        "        device: {key: [Pad, Device], encoder: device_name, written_as: 'Android/1/{name}'}}\n")
+        "binds: {file: retroarch.cfg, encoder: keycode, slots: {south: input_a, east: [Pad, B], l2: [[Pad, L], [Pad, L-Analog]]}}\n"
+        "pad: {written_as: 'Android/1/{name}', keys: {retroarch.cfg: [Pad, Device]}}\n")
     assert mapping.binds.slots == {"south": (("input_a",),), "east": (("Pad", "B"),), "l2": (("Pad", "L"), ("Pad", "L-Analog"))}
-    assert mapping.binds.device == DeviceKey(("Pad", "Device"), "device_name", "Android/1/{name}")
+    assert mapping.pad == PadName({"retroarch.cfg": ("Pad", "Device")}, "Android/1/{name}")
     assert replace(mapping.binds) == mapping.binds  # the slots it holds are slots it takes
     assert mapping.uses() == {("retroarch.cfg", key) for key in (("input_a",), ("Pad", "B"), ("Pad", "L"), ("Pad", "L-Analog"), ("Pad", "Device"))}
     stored = StoredScan("retroarch", Source("r", "v1", "abc"), FACTS)
@@ -1069,7 +1081,7 @@ def test_check_mapping_against_the_stored_scan(tmp_path):
     check_mapping(write(tmp_path, "by_hand: {where: in the app}\n"), stored, SETTINGS)
     with pytest.raises(ConfigError, match=re.escape("without one a mapping says by_hand and nothing that names a file or key")):
         check_mapping(write(tmp_path, "by_hand: {where: in the app}\nunbound: nul\n"), None, SETTINGS)
-    with pytest.raises(ConfigError, match=re.escape("by_hand: every setting is set in the app, so the mapping takes no settings, binds or unbound")):
+    with pytest.raises(ConfigError, match=re.escape("by_hand: every setting is set in the app, so the mapping takes no settings, binds, pad or unbound")):
         check_mapping(write(tmp_path, "by_hand: {where: in the app}\nsettings:\n  hotkeys.menu: {route: by_hand, where: w}\n"), stored, SETTINGS)
     with pytest.raises(ConfigError, match=re.escape("by_hand: where is non-empty text, not ''")):
         write(tmp_path, "by_hand: {where: ''}\n")
@@ -1168,16 +1180,34 @@ def test_a_mapping_names_a_list_key_as_stored(tmp_path):
     check_mapping(write(tmp_path, "settings:\n  folders.roms: {route: file, file: retroarch.cfg, key: [Recent, 'FileName{n}'], encoder: text}\n"),
                   stored, SETTINGS)
     bad = write(tmp_path,
-        "binds: {file: retroarch.cfg, encoder: keycode, slots: {south: [Recent, FileName2]}, device: {key: [Recent, FileName0], encoder: device_name}}\n"
+        "binds: {file: retroarch.cfg, encoder: keycode, slots: {south: [Recent, FileName2]}}\n"
+        "pad: {keys: {retroarch.cfg: [Recent, FileName0]}}\n"
         "settings:\n  folders.roms: {route: file, file: retroarch.cfg, key: [Recent, FileName3], encoder: text}\n")
     with pytest.raises(ConfigError) as info:
         check_mapping(bad, stored, SETTINGS)
     assert str(info.value) == (
         "retroarch.yaml:\n"
         "  binds.south: name a list key as stored, Recent/FileName{n}\n"
-        "  binds.device: name a list key as stored, Recent/FileName{n}\n"
+        "  pad.retroarch.cfg: name a list key as stored, Recent/FileName{n}\n"
         "  settings.folders.roms: name a list key as stored, Recent/FileName{n}"
     )
+
+
+def test_a_file_that_needs_the_pads_name_is_one_reap_writes_buttons_in(tmp_path):
+    def problem(pad, *bases):
+        place = Place("file", format="ini", keys_from="own", at=tuple(Alternative(base, CFG) for base in bases or ("data",)))
+        keys = (Key(CFG, ("a",), "button"), Key(CFG, ("device",), "string"), Key("b.ini", ("device",), "string"))
+        facts = Facts(FACTS.build, "1", {"data": Place("folder", purpose="data", at=(Alternative("app_external"),)), CFG: place, "b.ini": replace(place, at=(Alternative("data", "b.ini"),))}, None, keys)
+        body = "unbound: ''\nsettings:\n  hotkeys.menu: {route: file, file: retroarch.cfg, key: a, encoder: keycode}\n"
+        try:
+            check_mapping(write(tmp_path, pad + body), StoredScan("retroarch", Source("r", "v1", "abc"), facts), SETTINGS)
+        except ConfigError as exc:
+            return str(exc).removeprefix("retroarch.yaml:\n  ")
+
+    assert problem("pad: {keys: {retroarch.cfg: device}}\n") is None
+    assert problem("pad: {keys: {retroarch.cfg: devise}}\n") == "pad.retroarch.cfg: retroarch.cfg has no key devise (did you mean `device`?)"
+    assert problem("pad: {keys: {nope.ini: device}}\n") == "pad.nope.ini: not a file place with its own keys"
+    assert problem("pad: {keys: {b.ini: device}}\n").startswith("pad.b.ini: reap writes no button in it")
 
 
 EMULATOR = "emulator: {file: gamelist.xml, key: [alternativeEmulator, label]}\n"

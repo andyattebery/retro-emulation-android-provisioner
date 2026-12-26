@@ -6,7 +6,7 @@ from collections import Counter
 
 from reap.appdata import Apps
 from reap.run import Outcome
-from tests.test_settings_dolphin import GFX, PADS, RP5
+from tests.test_settings_dolphin import GFX, HOTKEYS, PADS, RP5
 from tests.test_settings_flycast import DEFAULT, HOME, pad_file
 from tests.test_settings_step import CFG, CFG_PATH, READ, STORAGE, WRITE, bench, install, nova_device, planned
 
@@ -100,11 +100,11 @@ def test_a_copy_a_pick_and_an_ask_in_one_run(tmp_path):
         *PICKS["armsx2"], PS2, *PICKS["dolphin"], *PICKS["flycast"], *PICKS["watermelonds"], SAVES,
         "watermelonds set watermelonds's save_state_location to ~/Save States in the app", DS]
     wrote = Counter(outcome.message.split(":")[0] for outcome in outcomes if ": wrote " in outcome.message)
-    assert wrote == Counter(["retroarch", "dolphin", "flycast"])
+    assert wrote == Counter(["retroarch", "dolphin", "dolphin", "flycast"])  # Dolphin's pad, and its hotkeys
     assert [outcome for outcome in outcomes if ": copied " in outcome.message] == [
         Outcome(True, f"{app}: copied {n} from {BIOS}/{yours} to {theirs}") for app, each in COPIES.items() for n, yours, theirs in each]
     files = b.dev.remote_files
-    new = {path: len(data) for path, data in files.items() if path not in before}
+    new = {path: len(data) for path, data in files.items() if path not in before and path != HOTKEYS}
     assert new == {
         f"{SYSTEM}/bios_CD_E.bin": 128 * KIB, f"{SYSTEM}/bios_CD_U.bin": 128 * KIB, f"{SYSTEM}/jp/sega_101.bin": 512 * KIB,
         f"{SYSTEM}/fbneo/neogeo.zip": 5, f"{GC}/USA/IPL.bin": 2 * MIB, f"{FLYCAST}/dc_boot.bin": 2 * MIB}

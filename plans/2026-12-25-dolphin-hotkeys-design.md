@@ -1,6 +1,7 @@
 # Dolphin's hotkeys, written by reap: design view
 
-**Status:** waiting for the user's yes. Nothing is built.
+**Status:** approved by the user on cards on 2026-12-25, with A for both decisions, and built the same day. Open check 66 in
+`docs/topics/devices.md` is what a device still has to show.
 
 ## What changes for you
 Today `plan` lists four lines for you to do in Dolphin. After this it writes them, on a fresh install and on one that is set up:
@@ -20,7 +21,9 @@ Today `plan` lists four lines for you to do in Dolphin. After this it writes the
   held, Dolphin keeps the second from the game, so Select+R1 doesn't also press the GameCube's Z.
 - **With no `Hotkeys.ini`** it starts with no hotkeys. It reads one that holds only some keys, and takes its defaults for the rest
   (`InputConfig.cpp`, `LoadConfig`; `ControlGroup.cpp:58`).
-- **It makes the file** when you change a setting or leave its settings, never on a first run alone (`Settings.kt:52`).
+- **It makes the file** when you change a setting or leave its settings (`Settings.kt:52`). The scanner checks that this saves the
+  hotkeys and that `HotkeyManager.cpp` doesn't; it doesn't sweep for another caller. Were there one, the file would be there
+  already, and reap would write into it.
 - **It saves** by writing `Hotkeys.ini.xxx` and renaming that over the old file (`IniFile.cpp`, `Save`). So a file adb made doesn't
   stop it: the file RetroArch couldn't save over (check 13) was one it opens and writes in place.
 
