@@ -1,0 +1,100 @@
+import ast
+import itertools
+from pathlib import Path
+
+import pytest
+
+import reap.library
+from reap.config.library import KINDS, STORAGES, library_of
+from reap.errors import LibraryError
+from reap.library.report import Refusal
+from reap.library.tool import arguments, ask, starts
+from tests.fakelibrary import GB, FakeLibrary, files, games, refusal, report
+
+
+def library(command="copy-library", **block):
+    return library_of({"library": {"command": command, **block}})
+
+
+def test_the_defaults_are_all_three_kinds_and_10_gb():
+    got = library()
+    assert (got.command, got.copy, got.keep_free) == (("copy-library",), KINDS, {"card": 10, "internal": 10})
+    assert library(keep_free={"card": 2.5}).keep_free == {"card": 2.5, "internal": 10}
+    assert library_of({}) is None and library_of({"library": {"copy": ["games"]}}) is None
+
+
+def test_a_command_line_is_split_as_a_shell_does_with_home_filled_in(monkeypatch):
+    monkeypatch.setenv("HOME", "/home/me")
+    monkeypatch.setenv("USERPROFILE", "/home/me")
+    assert library("uv run --project ~/copy-library 'copy library'").command == (
+        "uv", "run", "--project", "/home/me/copy-library", "copy library")
+
+
+def test_the_command_line():
+    got = arguments(library(keep_free={"card": 2.5}), ["games", "artwork"], ["nintendo_snes", "sony_playstation"], "card")
+    assert got == [
+        "copy", "android", "/", "nintendo_snes,sony_playstation", "--adb", "--rsync-dry-run", "--json",
+        "--only", "roms", "--only", "media", "--keep-free-gb", "sd=2.5", "--keep-free-gb", "internal=10", "--esde-dir", "sd",
+    ]
+
+
+def test_every_command_line_only_asks():
+    """docs/topics/library.md#what-reap-never-does: always the dry run, never --force, never `clean`."""
+    for count in range(1, len(KINDS) + 1):
+        for kinds, storage in itertools.product(itertools.combinations(KINDS, count), (None, *STORAGES)):
+            words = arguments(library(), kinds, ["nintendo_snes"], storage)
+            assert words[0] == "copy" and {"--adb", "--rsync-dry-run", "--json"} <= set(words)
+            assert not {"--force", "--yes", "--delete", "clean"} & set(words)
+
+
+def test_the_library_fetches_nothing():
+    for path in Path(reap.library.__file__).parent.glob("*.py"):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            names = [alias.name for alias in node.names] if isinstance(node, (ast.Import, ast.ImportFrom)) else []
+            names += [node.module or ""] if isinstance(node, ast.ImportFrom) else []
+            assert not [name for name in names if name in ("reap.net", "net") or name.startswith(("urllib", "http", "socket"))], path
+
+
+def test_ask_names_the_device_and_reads_the_report(tmp_path):
+    tool = FakeLibrary(tmp_path)
+    tool.answers(report(games("nintendo_snes", "snes", GB), files("nintendo_snes", 8)))
+    got = ask(library(tool.command), "FAKE1", ["games"], ["nintendo_snes"])
+    assert [each.kind for each in got.transfers] == ["games"]
+    [call] = tool.calls
+    assert call["serial"] == "FAKE1" and call["argv"][:4] == ["copy", "android", "/", "nintendo_snes"]
+
+
+def test_a_refusal_is_an_answer_though_it_exits_1(tmp_path):
+    tool = FakeLibrary(tmp_path)
+    tool.answers(refusal("nas is away", "unreachable"), exit=1)
+    assert ask(library(tool.command), "FAKE1", ["games"], ["nintendo_snes"]) == Refusal(True, "nas is away")
+
+
+@pytest.mark.parametrize("answer, says", [
+    ({"stdout": "", "exit": 2, "stderr": "usage: …\ncopy: error: unrecognized arguments: --json\n"},
+     r"gave no report \(exit 2: copy: error: unrecognized arguments: --json\)"),
+    ({"stdout": "", "exit": 0}, r"gave no report \(exit 0\)"),
+    ({"stdout": "12 systems, 40 transfers"}, "something other than its report"),
+    ({"stdout": report(serial="OTHER")}, "reported on the device OTHER, and reap asked about FAKE1"),
+    ({"stdout": report(games("sony_psp", "psp", GB))}, "has games of sony_psp, which reap didn't ask about"),
+])
+def test_an_answer_that_is_no_report_on_what_was_asked(tmp_path, answer, says):
+    tool = FakeLibrary(tmp_path)
+    tool.answers(**answer)
+    with pytest.raises(LibraryError, match=says):
+        ask(library(tool.command), "FAKE1", ["games"], ["nintendo_snes"])
+
+
+def test_a_command_that_isnt_there(tmp_path):
+    missing = str(tmp_path / "no-such-tool")
+    with pytest.raises(LibraryError, match="can't be started"):
+        ask(library(f"'{missing}'"), "FAKE1", ["games"], ["nintendo_snes"])
+    assert "can't be started" in starts([missing])
+
+
+def test_starts_says_why_a_command_fails(tmp_path):
+    tool = FakeLibrary(tmp_path)
+    assert starts(library(tool.command).command) is None
+    assert tool.calls == [{"argv": ["--help"], "serial": None}]
+    tool.answers("", exit=1, stderr="error: no such project\n")
+    assert starts(library(tool.command).command) == "your copy tool doesn't start (exit 1: error: no such project)"

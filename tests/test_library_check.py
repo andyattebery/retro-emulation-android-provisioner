@@ -1,0 +1,47 @@
+import json
+
+from reap.library.check import disagreement, room, size
+from reap.library.report import read_report
+from tests.fakelibrary import CARD, GB, INTERNAL, files, games, report
+
+FOLDERS = {"nintendo_snes": "snes", "sony_playstation": "psx"}
+
+
+def read(*transfers, **kwargs):
+    return read_report(json.dumps(report(*transfers, **kwargs)))
+
+
+def test_folders_agree_by_any_of_their_names():
+    got = read(games("nintendo_snes", "snes", GB, root=f"{INTERNAL}/ROMs"))
+    assert disagreement(got, "games", "/sdcard/roms", FOLDERS) is None
+
+
+def test_another_root_is_given_as_the_two_roots():
+    got = read(games("nintendo_snes", "snes", GB), games("sony_playstation", "psx", GB))
+    assert disagreement(got, "games", f"{INTERNAL}/ROMs", FOLDERS) == (f"{CARD}/ROMs", f"{INTERNAL}/ROMs")
+
+
+def test_another_folder_for_one_system_is_given_whole():
+    got = read(games("nintendo_snes", "snes", GB), games("sony_playstation", "ps1", GB))
+    assert disagreement(got, "games", f"{CARD}/ROMs", FOLDERS) == (f"{CARD}/ROMs/ps1", f"{CARD}/ROMs/psx")
+
+
+def test_a_kind_is_checked_on_its_own():
+    got = read(games("nintendo_snes", "snes", GB), files("nintendo_snes", 8))
+    assert disagreement(got, "system_files", f"{CARD}/BIOS", {"nintendo_snes": "nintendo_snes"}) is None
+
+
+def test_room_counts_what_is_still_to_send_and_what_the_kinds_before_take():
+    got = read(games("nintendo_snes", "snes", 300 * GB, 200 * GB), games("sony_playstation", "psx", 100 * GB))
+    here = room(got, "games", {"card": 2 * GB, "internal": 50 * GB})
+    assert (here.storage, here.need, here.free, here.spare) == ("card", 300 * GB, 400 * GB, 90 * GB)
+
+
+def test_what_fits_to_the_byte_has_nothing_spare_and_one_more_is_short():
+    fits = room(read(games("nintendo_snes", "snes", 392 * GB)), "games", {})
+    assert fits.spare == 0
+    assert room(read(games("nintendo_snes", "snes", 392 * GB + 1)), "games", {}).spare == -1
+
+
+def test_size():
+    assert [size(n) for n in (0, 999, 8_500_000, 402 * GB)] == ["0 B", "999 B", "8.5 MB", "402.0 GB"]

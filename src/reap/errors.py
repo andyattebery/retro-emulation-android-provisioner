@@ -26,6 +26,10 @@ class CoreError(ReapError):
     """A RetroArch core could not be downloaded, checked or sideloaded."""
 
 
+class LibraryError(ReapError):
+    """Your copy tool couldn't be started, or its answer isn't a report reap can go by."""
+
+
 class CacheError(ReapError):
     """A file in reap's download cache can't be read or written."""
 
