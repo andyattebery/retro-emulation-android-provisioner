@@ -6,13 +6,13 @@ system files ([System files](#system-files)).
 
 ## The settings step
 
-The settings step runs after the cores step and before the Obtainium import
+The settings step runs after the cores step and your library's system files, and before the Obtainium import
 ([install.md](install.md#order-of-an-apply)):
 
 - **After the cores step:** a core sideload starts RetroArch, and RetroArch rewrites `retroarch.cfg`
   when it exits normally ([retroarch.md](retroarch.md#note-for-the-settings-revisions)). Settings
   written before then could be lost.
-- **Before the Obtainium import:** the import stays last, so that nothing reap starts afterwards covers
+- **Before the Obtainium import:** nothing reap opens on the device comes after the import, so nothing covers
   its dialog.
 
 Like every step, it plans from the device as it is, and checks again at apply time
