@@ -1,7 +1,7 @@
 # Private apps, pieces 1 and 2: the run
 
 ## Status: In progress
-Started: 2026-12-25 18:14 CST · Updated: 2026-12-25 18:43 CST
+Started: 2026-12-25 18:14 CST · Updated: 2026-12-25 18:50 CST
 The plan is pre-flighted and corrected; the build is starting.
 
 ## Goal
@@ -67,6 +67,15 @@ merging the design into `main` (`e258660`). The plan is `plans/2026-12-25-privat
   ARMSX2's block in place of its `controls.layout` line. On the RP5's facts under `xbox` ARMSX2 has no layout line, on the
   Thor's it has the old text; the old text on record lists nothing. 2674 passed, 1 skipped on 3.13 and 3.11. The docs already
   describe hakuX's and the DS apps' binds files, which Tasks 1.4 and 1.5 build.
+
+- 2026-12-25 18:50 CST: Task 1.4 done: hakuX's scanner reads `controllers.json`: a place, a key for each of the 20 inputs with the
+  controller screen's label, and nine defaults. v1.3.0 is still the newest release, so `accept` made the stored scan: 35
+  keys in 4 places before, 55 in 5 now, and `scan hakux --reviewed` reproduces it. Its block replaces the `controls.layout`
+  line: nothing listed on the Nova's facts under `xbox` or the Thor's under `nintendo`, the old text on each otherwise.
+  Beyond the plan's scanner problems, it also stops when `defaults` returns anything but the one map (a second `return`,
+  something added to it), and when a line saying a pad with no saved map gets that map has changed. One docs sentence
+  corrected: the left stick has no stored default because it is an axis, not because it depends on the pad. 2700 passed,
+  1 skipped on 3.13 and 3.11.
 
 ## Open / blocked
 - The build.

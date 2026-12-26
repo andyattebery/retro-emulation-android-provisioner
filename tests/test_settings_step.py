@@ -2,6 +2,7 @@
 come from an apps plan and a grants plan, as the pipeline hands them over, and its files live in `remote_files`."""
 
 import io
+import json
 import shlex
 import shutil
 from dataclasses import replace
@@ -916,28 +917,29 @@ HAKUX = "com.rfandango.haku_x"
 XBOX = "systems: {microsoft_xbox: {enabled: true}}\napps: {hakux: {settings: {folders: {roms: ROMs/xbox}, controls: {layout: %s}}}}\n"
 
 
-@pytest.mark.parametrize("layout, faces", [
-    ("xbox", "A on the south button, B east, X west, Y north"), ("nintendo", "A on the east button, B south, X north, Y west"),
+@pytest.mark.parametrize("model, layout, faces", [
+    ("rp-nova", "xbox", None), ("rp-nova", "nintendo", "A on the east button, B south, X north, Y west"),  # its south sends A's keycode
+    ("thor", "xbox", "A on the south button, B east, X west, Y north"), ("thor", "nintendo", None),  # and the Thor's sends B's
 ])
-def test_hakux_is_one_line_by_hand_and_one_pick(tmp_path, layout, faces):
+def test_hakux_is_one_pick_and_its_layout_by_hand_only_where_it_doesnt_start_with_it(tmp_path, model, layout, faces):
     dev = nova_device()
     dev.switch = "1"
     install(dev, HAKUX, 36, "1.3.0", uid=10140)
     b = bench(tmp_path, dev, [planned(tmp_path, "hakux", HAKUX, target_sdk=36, permissions=())], config=XBOX % layout)
+    b.run.values["controller"] = json.loads((data_dir() / "models" / f"{model}.json").read_text(encoding="utf-8"))["controller"]
     plan = b.step.plan(b.run, b.earlier)
     where = "Settings > Physical controllers > your controller (check with Test, change with Swap A/B and X/Y)"
-    assert plan.lines == [
-        f"  {'by hand':<16} {'hakux':<14} controls.layout: {where} = {faces}",
-        f"  {'pick':<16} {'hakux':<14} pick /storage/emulated/0/ROMs/xbox as hakux's roms folder",
-    ]
+    by_hand = [f"  {'by hand':<16} {'hakux':<14} controls.layout: {where} = {faces}"] if faces else []
+    assert plan.lines == [*by_hand, f"  {'pick':<16} {'hakux':<14} pick /storage/emulated/0/ROMs/xbox as hakux's roms folder"]
+    assert [each.text for each in plan.asked if "controls.layout" in each.text] == [line[34:] for line in by_hand]
     assert plan.notes == [
         "hakux keeps its saves in a folder reap can't see", "hakux keeps its states in a folder reap can't see",
     ]
     outcomes = b.step.apply(b.run, plan, b.earlier)
-    assert len(outcomes) == 2 and all(o.ok and o.pending for o in outcomes)
+    assert len(outcomes) == len(plan.lines) and all(o.ok and o.pending for o in outcomes)
     assert "mkdir -p /storage/emulated/0/ROMs/xbox" in dev.commands and dev.reads == []  # nothing of hakuX's is read or written
     assert not [c for c in dev.commands if c.startswith(("am force-stop ", "monkey -p "))]  # and it isn't closed or launched
-    assert b.step.plan(b.run, b.earlier).lines == plan.lines[1:]  # the pick, until it's made
+    assert b.step.plan(b.run, b.earlier).lines == plan.lines[-1:]  # the pick, until it's made
 
 
 def test_hakux_with_its_folder_picked_lists_no_pick(tmp_path):
@@ -950,9 +952,9 @@ def test_hakux_with_its_folder_picked_lists_no_pick(tmp_path):
         f"    UriPermission{{2 {TREE}primary%3AROMs%2Fxbox/document/primary%3AROMs%2Fxbox%2FGame.iso [user 0]}}\n"
     )
     b = bench(tmp_path, dev, [planned(tmp_path, "hakux", HAKUX, target_sdk=36, permissions=())], config=XBOX % "xbox")
-    assert [line.split()[0] for line in b.step.plan(b.run, b.earlier).lines] == ["by"]
+    assert [line.split()[0] for line in b.step.plan(b.run, b.earlier).lines] == []
     dev.grant_table = dev.grant_table.splitlines(True)[0] + dev.grant_table.splitlines(True)[2]  # the game's grant alone
-    assert [line.split()[0] for line in b.step.plan(b.run, b.earlier).lines] == ["by", "pick"]
+    assert [line.split()[0] for line in b.step.plan(b.run, b.earlier).lines] == ["pick"]
     assert Apps().mapping("hakux").first_run.asks == "pick"
 
 

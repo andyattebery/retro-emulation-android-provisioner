@@ -5,8 +5,9 @@ hakuX is a fork of X1 BOX, xemu's Android port, that replaced xemu's core at v1.
 storage, its screens are Compose, not preference XML, and it needs no BIOS, so nothing known of Xemu's storage holds for
 it. At the release's commit this reads the settings class and the core's activity for the keys, the settings screen and
 the app's texts for their labels, values and headings, the setup screen and the storage helper for the picked games
-folder, the hard disk and savestate classes for saves and states, the controllers' default binds, the core for a game's
-1x size, and the Gradle file for the build and the version. The lines below are the facts the places rest on: one that
+folder, the hard disk and savestate classes for saves and states, the controllers' class for the binds file and the binds a
+pad starts with, the controller screen for what it calls each input, the core for a game's 1x size, and the Gradle file for
+the build and the version. The lines below are the facts the places rest on: one that
 has gone or changed is a ScanError (docs/topics/scanning.md#building-or-fixing-a-scanner).
 """
 
@@ -23,6 +24,7 @@ from reap.scan.apps.android import CodeFile, Layout, Resources, Spec, Unread
 from reap.scan.apps.kotlin import Row
 from reap.scan.apps.native import Frame, Read, Stated, at_defaults, read_native
 from reap.scan.gitcache import GitCache
+from reap.scan.models import KEYCODES
 from reap.scan.release import Release, pack_release
 from reap.scan.tree import Tree
 
@@ -41,6 +43,7 @@ HDD_STORE = PKG + "data/hdd/HddStore.kt"
 XBOX_HDD = PKG + "data/hdd/XboxHdd.kt"
 STATES = PKG + "data/SaveStateStore.kt"
 CONTROLLERS = PKG + "data/Controllers.kt"
+MAPPING_SCREEN = PKG + "ui/controllers/ControllerMappingScreen.kt"
 SCREEN = PKG + "ui/settings/SettingsScreen.kt"
 TEXTS = APP + "src/main/res/values/strings.xml"
 DISPLAY = "hw/xbox/hle/pb/pbdraw.c"
@@ -62,7 +65,7 @@ SPEC = Spec(
         Unread(JAVA + "org/libsdl/app/HIDDeviceManager.java", "hidapi: SDL's own counter of device IDs, keyed by device"),
     ),
     beyond=(
-        "controllers.json, the button map of each controller and who plays as whom",
+        "the rest of controllers.json: each controller's saved map, dead zones and press threshold, and who plays as whom",
         "overlay_layout.json, the on-screen controls",
         "mod_choices.json, each game's mods and cheats",
         "per_game_settings, one game's overrides",
@@ -105,6 +108,16 @@ SAVES_LINES = (
 )
 STATES_LINES = ((STATES, 'private val root = File(context.filesDir, "native/states")', "the savestates' folder"),)
 INPUT_LINES = ((CONTROLLERS, "XInput.A to key(KeyEvent.KEYCODE_BUTTON_A),", "the default binds"),)
+BINDS = "controllers.json"
+BINDS_LINES = (
+    (CONTROLLERS, f'private const val FILE = "{BINDS}"', "the binds file's name"),
+    (CONTROLLERS, "val f = File(context.filesDir, FILE)", "the binds file's folder"),
+    (CONTROLLERS, "for ((input, list) in bind) put(input.name, JSONArray(list.map { it.encode() }))", "an input's name in the binds file"),
+    (CONTROLLERS, "if (!f.exists()) return Config()", "what the app has with no binds file"),
+    (CONTROLLERS, "profiles[unitKey(d)] ?: profiles[modelKey(d)] ?: defaults(d)", "the binds of a pad with no saved map"),
+    (CONTROLLERS, "fun key(vararg codes: Int) = codes.map { Binding.Key(it) }", "a bind to a key alone"),
+    (MAPPING_SCREEN, "headlineContent = { Text(stringResource(INPUT_NAMES.getValue(input))) },", "the inputs' names on the screen"),
+)
 
 # A game's picture, which the resolution scale multiplies: 480 lines, 640 wide, in its own shape. With 720p or 1080i on, some
 # games draw those; some draw 720 wide, and a 50 Hz game may draw 576 lines.
@@ -122,6 +135,14 @@ FRAME = Frame(
     )),
 )
 FRAME_AT = {("aspect_ratio",): "auto", ("video_screen_format",): "normal", ("video_720p",): "false", ("video_1080i",): "false"}
+
+# The inputs' enum, an entry of it, the function with a pad's default map, and an entry of that map and of the one of names.
+_INPUTS = re.compile(r"\benum class XInput\b[^{\n]*\{")
+_INPUT = re.compile(r"(\w+)(?:\(\w+\))?")
+_DEFAULTS = re.compile(r"\bfun defaults\([^()]*\): PadProfile \{")
+_FOR_INPUT = re.compile(r"XInput\.(\w+) to (.+)", re.DOTALL)
+_KEYCODE = re.compile(r"KeyEvent\.KEYCODE_(\w+)")
+_TEXT_NAME = re.compile(r"R\.string\.(\w+)")
 
 # A property of AppPrefs whose getter and setter name one key, and give and take what the file holds as it is. All the
 # getter may add is its default again, for a text (`?: LANG_AUTO`), on a line of its own or not.
@@ -183,9 +204,11 @@ def scan(tree: Tree) -> Scan:
     places["roms"] = Place("folder", purpose="roms", at=(Alternative("none"),), moved_by=(Mover("picker", kept="grant"),))
     places["saves"] = Place("folder", purpose="saves", at=(Alternative("private", "files/native/hdd/Partition1/UDATA"),))
     places["states"] = Place("folder", purpose="states", at=(Alternative("private", "files/native/states"),))
-    for name, lines in (("roms", ROMS_LINES), ("saves", SAVES_LINES), ("states", STATES_LINES)):
+    places[BINDS] = Place("file", format="hakux_binds", keys_from="own", at=(Alternative("private", f"files/{BINDS}"),))
+    for name, lines in (("roms", ROMS_LINES), ("saves", SAVES_LINES), ("states", STATES_LINES), (BINDS, BINDS_LINES)):
         where[place_item(name)] = shown(read, lines)
     where["input"] = shown(read, INPUT_LINES)
+    keys += binds(read, where)
     at_defaults(keys, FRAME_AT, where)
     native, where["native"] = read_native(tree, FRAME)
     return Scan(Facts(build_, version, places, Input("by_keycode", None), tuple(keys), native=native), where)
@@ -298,12 +321,7 @@ class _Screen:
         return title[1]
 
     def _text(self, name: str) -> str:
-        text = self.texts.string(f"@string/{name}", SCREEN)
-        written = re.search(rf'<string [^<>]*\bname="{name}"[^<>]*>([^<]*</string>)?', self.xml)
-        if _NOT_PLAIN.search(text) or written is None or written[1] is None:
-            at = f"{TEXTS}:{kotlin.line(self.xml, written.start())}" if written else TEXTS
-            raise ScanError(f"{at}: {name} is a text this scanner doesn't read: {text}")
-        return text
+        return shown_text(self.texts, self.xml, name, SCREEN)
 
     def _title(self, call: kotlin.Call) -> str:
         return self._text(self._name(call.argument("title", 0), call.start))
@@ -383,6 +401,93 @@ class _Screen:
 
 def _inside(index: int, spans: list[tuple[int, int]]) -> bool:
     return any(start <= index < end for start, end in spans)
+
+
+def shown_text(texts: Resources, xml: str, name: str, path: str) -> str:
+    """The app's text `name`, which the file at `path` shows, where the app shows it as it is written."""
+    text = texts.string(f"@string/{name}", path)
+    written = re.search(rf'<string [^<>]*\bname="{name}"[^<>]*>([^<]*</string>)?', xml)
+    if _NOT_PLAIN.search(text) or written is None or written[1] is None:
+        at = f"{TEXTS}:{kotlin.line(xml, written.start())}" if written else TEXTS
+        raise ScanError(f"{at}: {name} is a text this scanner doesn't read: {text}")
+    return text
+
+
+# --- the binds ------------------------------------------------------------------------------------------
+
+
+def binds(read: android.Reader, where: dict[str, str]) -> list[Key]:
+    """A key for each of the Xbox controller's inputs, under the name the controller screen gives it. Its default is the
+    keycode's number where the app's default map gives it one button whatever the pad. One that has more than a button, or
+    that the app works out from the pad's axes and keys, has none."""
+    code, screen = kotlin.code(read(CONTROLLERS), CONTROLLERS), kotlin.code(read(MAPPING_SCREEN), MAPPING_SCREEN)
+    inputs = _inputs(code)
+    defaults = _by_input(*_default_map(code), CONTROLLERS, code, inputs, "the default map")
+    named = kotlin.declared(screen, "INPUT_NAMES", MAPPING_SCREEN)
+    names = _by_input(named, screen.find(named), MAPPING_SCREEN, screen, inputs, "INPUT_NAMES")
+    xml, texts = read(TEXTS), Resources(read, layout=LAYOUT)
+    keys = []
+    for name in inputs:
+        (bound, bound_at), (label, label_at) = defaults[name], names[name]
+        text = _TEXT_NAME.fullmatch(label)
+        if text is None:
+            raise ScanError(f"{label_at}: {name}'s label isn't one of the app's texts: {label}")
+        default, codes = None, kotlin.items(bound, CONTROLLERS, "key")
+        if codes and len(codes) == 1:
+            keycode = _KEYCODE.fullmatch(codes[0])
+            if keycode is None or keycode[1] not in KEYCODES:
+                raise ScanError(f"{bound_at}: {name}'s default is {codes[0]}, whose number this scanner doesn't know")
+            default = str(KEYCODES[keycode[1]])
+        keys.append(Key(BINDS, (name,), "binding", default, label=shown_text(texts, xml, text[1], MAPPING_SCREEN)))
+        where[key_item(BINDS, (name,))] = f"{bound_at}, {label_at}"
+    return keys
+
+
+def _inputs(code: str) -> list[str]:
+    """The entries of `enum class XInput`."""
+    found = [*_INPUTS.finditer(code)]
+    body = code[found[0].end() : kotlin.close(code, found[0].end() - 1, CONTROLLERS) - 1] if len(found) == 1 else ""
+    entries = [_INPUT.fullmatch(entry) for entry in kotlin.split(body, CONTROLLERS)]
+    if not entries or None in entries:
+        raise ScanError(f"{CONTROLLERS}: XInput isn't one list of inputs this scanner reads")
+    return [entry[1] for entry in entries]
+
+
+def _default_map(code: str) -> tuple[str, int]:
+    """The map `defaults` gives a pad with no saved one, and where it starts. The function has to return it as it is, and
+    nothing else: a second `return`, or something added to the map, may give a pad other binds."""
+    found = [*_DEFAULTS.finditer(code)]
+    if len(found) == 1:
+        start = found[0].end()
+        end = kotlin.close(code, start - 1, CONTROLLERS) - 1
+        returns = [*_RETURN.finditer(code, start, end)]
+        given = kotlin.calls(code, "PadProfile", CONTROLLERS, returns[0].end(), end) if len(returns) == 1 else []
+        if given and not code[returns[0].end() : given[0].start].strip() and not code[given[0].end : end].strip():
+            bind = given[0].argument("bind", 0)
+            if kotlin.items(bind, CONTROLLERS, "mapOf") is not None:
+                return bind, code.index(bind, given[0].start)
+    raise ScanError(f"{CONTROLLERS}: defaults doesn't return one map of binds this scanner reads")
+
+
+def _by_input(expression: str, start: int, path: str, code: str, inputs: list[str], what: str) -> dict[str, tuple[str, str]]:
+    """What a `mapOf(XInput.A to …, …)`, which starts at `start`, gives each input, with its `path:line`. It has to give
+    each one thing."""
+    items = kotlin.items(expression, path, "mapOf")
+    if items is None:
+        raise ScanError(f"{path}: {what} isn't a map this scanner reads")
+    given: dict[str, tuple[str, str]] = {}
+    for item in items:
+        start = code.index(item, start)
+        at, entry = f"{path}:{kotlin.line(code, start)}", _FOR_INPUT.fullmatch(item)
+        start += len(item)
+        if entry is None or entry[1] not in inputs:
+            raise ScanError(f"{at}: {what} has an entry this scanner doesn't read: {item}")
+        if entry[1] in given:
+            raise ScanError(f"{at}: {what} has {entry[1]} twice")
+        given[entry[1]] = (entry[2], at)
+    if missing := [name for name in inputs if name not in given]:
+        raise ScanError(f"{path}: {what} has nothing for {', '.join(missing)}")
+    return given
 
 
 # --- places, build and version ---------------------------------------------------------------------------

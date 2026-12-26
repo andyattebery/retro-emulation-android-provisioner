@@ -323,7 +323,8 @@ the app's own launcher passes.
   fixed in private storage (`base: private`), where reap can't see them;
 - melonDS, WatermelonDS and hakuX each keep their binds in a file of their own in private storage: `controller_config.json`
   for the DS apps, `controllers.json` for hakuX. reap can't read or write one, but the keys' stored defaults say what the
-  app's buttons start as. hakuX works out some of its defaults from the pad, and those keys have none;
+  app's buttons start as. A key of hakuX's has one only where the input starts as one button on any pad: the d-pad, the
+  triggers, the right stick and Back depend on the pad, and the left stick is an axis;
 - RetroArch keeps core options in one file per core, unless its key `global_core_options` is on
   (`when: key`);
 - RetroArch's overrides sit in its config folder, in a folder named by the core's `library_name`: first
