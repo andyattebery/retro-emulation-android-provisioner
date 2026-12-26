@@ -124,12 +124,12 @@ merging the design into `main` (`e258660`). The plan is `plans/2026-12-25-privat
   out. The stored scans of armsx2, hakux, melonds and watermelonds are unchanged and reproduced. 2933 passed, 1 skipped on 3.13
   and 3.11.
 
-- 2026-12-25 19:40 CST (~, from the merge commit): `main` merged in at the orchestration session's word (`e415c31`): another
+- ~2026-12-25 19:33 CST (the merge commit's time): `main` merged in at the orchestration session's word (`e415c31`): another
   thread had accepted ARMSX2 at 3.0.6 there. Seven files conflicted. Kept `main`'s scanner and its "All Settings" paths; this
   branch's settings-copy place on top, with the pin on saving taught 3.0.6's shape (`saveGlobal` calls `written()`, which
   calls `writeBackupMirror()`); the stored scan made by `accept` at 3.0.6, 387 keys in 7 places; this branch's backlog line
   on 3.0.6 dropped. Thirty of this branch's tests expected 3.0.5's paths and were given 3.0.6's. 2886 passed on both Pythons.
-- 2026-12-25 20:05 CST (~): the fresh review of the whole branch
+- ~2026-12-25 19:55 CST: the fresh review of the whole branch
   (`/private/tmp/claude-501/s/667160995358/scratchpad/research/branch-review.md`): no critical finding, 5 important, 11
   minor. It tried the layout line in 80 combinations of app, model, mode and layout, each row of the read-back table, and
   26 one-line faults, of which the suite missed three. The entry of 20:13 above is what became of each.
