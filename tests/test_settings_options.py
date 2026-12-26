@@ -121,7 +121,7 @@ def test_a_wanted_default_makes_no_file_and_is_put_on_record_once(tmp_path):
     config = GB + f"cores: {{gambatte: {{options: {{{COLOR}: disabled}}}}}}\n"
     b = handheld(tmp_path, config)
     plan, outcomes = apply(b)
-    assert lines(plan) == ["record retroarch Gambatte/Gambatte.opt isn't needed: 1 option is as your config gives it without it; reap records it"]
+    assert lines(plan) == ["record retroarch Gambatte/Gambatte.opt isn't needed: 1 option is as wanted without it; reap records it"]
     assert [each.message for each in outcomes] == ["retroarch: 1 option of Gambatte/Gambatte.opt on record"]
     assert GAMBATTE not in b.dev.remote_files and quiet(again(b, config))
     b = again(b, config, {GAMBATTE: opt(**{COLOR: "auto"})})  # then chosen in RetroArch's menu
@@ -184,7 +184,7 @@ def test_the_devices_value_written_in_the_config_ends_the_note_and_is_on_record(
     apply(b)
     b = again(b, gambatte("GB - Light"), {GAMBATTE: opt(**{COLOR: "internal", PALETTE: "GB - Light"})})
     plan, _outcomes = apply(b)
-    assert lines(plan) == ["record retroarch Gambatte/Gambatte.opt: 1 option is as your config gives it already; reap records it"]
+    assert lines(plan) == ["record retroarch Gambatte/Gambatte.opt: 1 option is as wanted already; reap records it"]
     assert plan.changes and notes(plan) == [] and quiet(again(b, gambatte("GB - Light")))  # a record alone is a change to apply
     b = again(b, gambatte("GB - Light"), {GAMBATTE: opt(**{COLOR: "internal", PALETTE: "GB - DMG"})})
     assert lines(plan_of(b)) == []  # changed again after: left
@@ -426,7 +426,7 @@ def test_a_systems_own_value_holds_while_its_cores_changes_in_the_same_run(tmp_p
 def test_a_systems_value_on_record_is_left_once_its_cores_file_is_changed_on_the_device(tmp_path):
     b = handheld(tmp_path, genesis(), {GENESIS: opt(**{FILTER: "enabled"})})
     assert lines(apply(b)[0]) == [
-        "record retroarch Genesis Plus GX/gamegear.opt isn't needed: 1 option is as your config gives it without it; reap records it"
+        "record retroarch Genesis Plus GX/gamegear.opt isn't needed: 1 option is as wanted without it; reap records it"
     ]
     b = again(b, genesis(), {GENESIS: opt(**{FILTER: "disabled"})})  # in the menu, in a game on this core
     plan, _outcomes = apply(b)
@@ -435,6 +435,16 @@ def test_a_systems_value_on_record_is_left_once_its_cores_file_is_changed_on_the
                                      " systems.sega_game_gear.options gives 'enabled')")
     b = again(b, genesis(core=f"{FILTER}: disabled"))  # and once your config is what changes the core's, the system's own is written
     assert any("gamegear.opt (new)" in line for line in lines(plan_of(b)))
+
+
+def test_a_systems_value_with_no_file_stays_on_record_through_an_apply_with_other_work(tmp_path):
+    b = handheld(tmp_path, genesis(), {GENESIS: opt(**{FILTER: "enabled"})})
+    apply(b)
+    b.dev.remote_files[CFG_PATH] = CFG  # something else to write
+    b = again(b, genesis())
+    apply(b)
+    b = again(b, genesis(), {GENESIS: opt(**{FILTER: "disabled"})})
+    assert lines(plan_of(b)) == [] and len(notes(plan_of(b))) == 1
 
 
 def test_an_option_taken_out_of_the_config_is_new_when_it_is_put_back(tmp_path):  # the device never touched

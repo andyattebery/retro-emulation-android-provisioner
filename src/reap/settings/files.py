@@ -33,14 +33,26 @@ def shown_name(place: str, path: str, scoped: Scoped | None, whole: bool = False
 @dataclass(frozen=True)
 class OptionsFile:
     """What a core options file has beside its changes (reap.settings.options): `records`, the value to have on record for each option once
-    the file is written; `before`, what each option to write counts as until then, its default where the file has no line for it; and,
+    the file is written, and which of them somebody `typed` for it; `before`, what each option to write counts as until then, its default where the file has no line for it; and,
     for a file that isn't there, what it starts as: the lines of the file at `starts_as`, where that is there when it's written, else
     `start`."""
 
     records: dict[str, str]
+    typed: frozenset[str]
     before: dict[str, str | None]
     start: bytes = b""
     starts_as: str | None = None
+
+
+@dataclass(frozen=True)
+class Recorded:
+    """The options of one core options file that are as wanted already and aren't on record so: the file's `shown` name, each one's value,
+    which of them somebody `typed` for it, and whether the file is `there`."""
+
+    shown: str
+    values: dict[str, str]
+    typed: frozenset[str]
+    there: bool
 
 
 @dataclass
@@ -113,8 +125,8 @@ class AppWork:
     its per-core and per-system files follow on a later run. `raw` holds your keys of the app's own (`apps.<app>.raw`) that
     adb can write, and `asked` everything there is for you to do in the app, what you were told before included. `artwork` is a
     frontend's artwork folder (reap.settings.artwork). `recorded`
-    maps a core options file to its shown name, its options that are as wanted already and aren't on record so, and whether the file
-    is there: `plan` lists it and `apply` records them. `in_effect` maps each options file's path to the options the config names for it, and `right`
+    maps a core options file to its options that are as wanted already and aren't on record so: `plan` lists it and `apply` records
+    them. `in_effect` maps each options file's path to the options in effect for it, each with whether you typed it for that file, and `right`
     holds the paths of those that need nothing written: all is as the config wants."""
 
     key: str
@@ -144,8 +156,8 @@ class AppWork:
     raw: list[KeyChange] = field(default_factory=list)
     asked: list[Asked] = field(default_factory=list)
     artwork: str | None = None
-    recorded: dict[str, tuple[str, dict[str, str], bool]] = field(default_factory=dict)
-    in_effect: dict[str, frozenset[str]] = field(default_factory=dict)
+    recorded: dict[str, Recorded] = field(default_factory=dict)
+    in_effect: dict[str, dict[str, bool]] = field(default_factory=dict)
     right: set[str] = field(default_factory=set)
 
 

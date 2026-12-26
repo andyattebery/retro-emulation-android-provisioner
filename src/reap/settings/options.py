@@ -1,21 +1,22 @@
 """A core's own options in RetroArch's options files (docs/topics/writing.md#retroarchs-core-options-files), for the settings
 step: the core's file, and one for a system that wants another value than its core's file gives it. The app reads one of its options
 files and no more, so each carries everything wanted at its level. An option you changed on the device since is left, with a
-note. What a system's games then get also says whether their core still draws the frame reap knows (`CoreOptions.unsized`). Which files
+note. What a system's games then get also says which frame their core draws (`CoreOptions.frame`). Which files
 they are comes from the stored scan's places that take their keys from the cores: nothing here names an app."""
 
 from __future__ import annotations
 
 import posixpath
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import dataclass, field, replace
 
-from reap.appdata import Apps, Condition, CoreOption, StoredCore
-from reap.config.settings import InEffect, effective_options
+from reap.appdata import Apps, Condition, CoreOption, Native, Screen, Setting, StoredCore
 from reap.run import DeviceRun
-from reap.settings.files import AppWork, FileWork, OptionsFile, Reads, shown_name
+from reap.settings.files import AppWork, FileWork, OptionsFile, Reads, Recorded, shown_name
 from reap.settings.formats import Document, parse
+from reap.settings.mapped import Wanted, mapped_scales, wanted_options
 from reap.settings.places import conditions, join_and, switched_off
+from reap.settings.rules import scaled
 from reap.settings.scoped import LATER, _cores, _listed, _runs, _shares_core_file
 from reap.settings.system_files import _own as _in_own_storage
 from reap.settings.wanted import KeyChange, Scoped
@@ -26,13 +27,18 @@ _LISTED = 3  # how many other options files of a core get a note each; more are 
 
 @dataclass(frozen=True)
 class _Level:
-    """One options file's level: `system`, None for the core's, its `folder` under the ROM folder, `scoped` its file's names, and
-    `effects`, each option in effect there."""
+    """One options file's level: `system`, None for the core's, its `folder` under the ROM folder, `scoped` its file's names,
+    `effects`, each option in effect there, and `notes`, what there is to say of the settings that reach one."""
 
     system: str | None
     folder: str | None
     scoped: Scoped
-    effects: dict[str, InEffect]
+    effects: dict[str, Wanted]
+    notes: tuple[str, ...] = ()
+
+    def wants(self, options: dict[str, CoreOption]) -> bool:
+        """Whether it wants any option at a value you typed, or at another than its default."""
+        return any(each.typed or each.value != options[name].default for name, each in self.effects.items())
 
 
 @dataclass(frozen=True)
@@ -49,10 +55,12 @@ class _Start:
 @dataclass
 class _Settled:
     """What a level's options come to in one file: `write` the ones to write, `keep` the value to have on record for each that is as
-    wanted, `gives` what the file has for each once reap is done, and `notes` on the ones left."""
+    wanted, `typed` those of them somebody typed for that file, `gives` what the file has for each once reap is done, and `notes` on
+    the ones left."""
 
     write: dict[str, str] = field(default_factory=dict)
     keep: dict[str, str] = field(default_factory=dict)
+    typed: set[str] = field(default_factory=set)
     gives: dict[str, str | None] = field(default_factory=dict)
     notes: list[str] = field(default_factory=list)
 
@@ -71,10 +79,13 @@ def _decide(held: str | None, default: str | None, wanted: str, typed: bool, rec
     return "write" if now == record else "leave"
 
 
-def _left(what: str, now: str | None, option: CoreOption, wanted: InEffect, typed: bool, record: str | None) -> str:
+def _left(what: str, now: str | None, option: CoreOption, wanted: Wanted, typed: bool, record: str | None) -> str:
     """The note on an option reap leaves: `what` is the app, the file and the option, `typed` whether the value is yours for that very
     file; another names where it's from."""
-    gives = f"{'your config' if typed else wanted.where} gives" if wanted.yours else "the built-in value is"
+    if wanted.why is not None:
+        gives = "reap works out"
+    else:
+        gives = f"{'your config' if typed else wanted.where} gives" if wanted.yours else "the built-in value is"
     if now is not None and now == option.default and record == wanted.value:
         return (f"{what} is back at its default ({now!r}; {gives} {wanted.value!r}): set on the device, or the installed core doesn't"
                 f" take {wanted.value!r}; reap leaves it")
@@ -94,6 +105,7 @@ class CoreOptions:
 
     def __init__(self, run: DeviceRun, reads: Reads, work: AppWork, roms: str | None):
         self.reads, self.roms = reads, roms
+        self.scales: dict[str, dict[str, dict[str, int]]] = {}  # by core, the scale each choice is of an option that multiplies its frame
         self.work = replace(work, files=[], notes=[], problems=[], recorded={}, in_effect={}, right=set())
         self.places = {place.scope: name for name, place in reads.facts.places.items() if place.keys_from == "cores"}
         self.recorded = run.state.options_recorded(work.key, work.first_install_time)
@@ -128,7 +140,14 @@ class CoreOptions:
             return
         doc, broken = self._document(scope, level.scoped, path)
         there = scope == "core" or doc is not None or broken
-        self.work.in_effect[path] = frozenset(name for name, each in level.effects.items() if there or each.where.startswith("systems."))
+        self.work.in_effect[path] = {
+            name: self._typed(level, path)(each) for name, each in level.effects.items() if there or each.own
+        }
+
+    def _typed(self, level: _Level, path: str) -> Callable[[Wanted], bool]:
+        """Whether you typed a value for the file at `path`, a level's: a core's option counts in its system's only where reap made that."""
+        made = level.folder is None or self.recorded.get(path, OptionsRecord()).made
+        return lambda each: each.typed and (made or each.own)
 
     def _one_file_path(self) -> tuple[str | None, dict[tuple[str, tuple[str, ...]], str]]:
         """Where the one file for every core is while it's in use, and the values it's in use under."""
@@ -152,8 +171,8 @@ class CoreOptions:
         return _Start(lines, posixpath.basename(path)) if lines.keys() else _Start()
 
     def _settle(
-        self, effects: dict[str, InEffect], options: dict[str, CoreOption], shown: str, held: Callable[[str], str | None],
-        record: Callable[[str, bool], str | None], typed: Callable[[InEffect], bool], its_own: bool = True,
+        self, effects: dict[str, Wanted], options: dict[str, CoreOption], shown: str, held: Callable[[str], str | None],
+        record: Callable[[str, bool], str | None], typed: Callable[[Wanted], bool], its_own: bool = True,
     ) -> _Settled:
         """A level's options against one file: what it `held`, and the `record` for an option, by whether you `typed` its value. The file
         isn't the level's own (`its_own`) for a system that goes by its core's."""
@@ -168,38 +187,55 @@ class CoreOptions:
                 got.gives[name] = now
                 continue
             got.gives[name] = got.keep[name] = wanted.value
+            if typed(wanted):
+                got.typed.add(name)
             if verdict == "write":
                 got.write[name] = wanted.value
         return got
 
     def _add(
         self, scope: str, level: _Level, path: str, there: bool, options: dict[str, CoreOption], write: dict[str, str],
-        keep: dict[str, str], held: Callable[[str], str | None], start: _Start = _Start(), starts_as: str | None = None,
-        new: str = "",
+        keep: dict[str, str], typed: Collection[str], held: Callable[[str], str | None], start: _Start = _Start(),
+        starts_as: str | None = None, new: str = "",
     ) -> None:
-        """One file's work: the options to `write`, each with the value `held` now, and what to have on record; or, where there is
-        nothing to write, what isn't on record yet. `new` is what `plan` says of a file that isn't there."""
+        """One file's work: the options to `write`, each with the value `held` now, and what to have on record, of which somebody `typed`
+        some; or, where there is nothing to write, what isn't on record yet. `new` is what `plan` says of a file that isn't there."""
         place = self.places[scope]
         shown = shown_name(place, path, level.scoped)
         if not write:
             record = self.recorded.get(path, OptionsRecord())
-            if keep.keys() >= {name for name, each in level.effects.items() if there or scope == "core" or each.where.startswith("systems.")}:
+            if keep.keys() >= {name for name, each in level.effects.items() if there or scope == "core" or each.own}:
                 self.work.right.add(path)
             # what was right in a file that is gone is recorded anew, and so is a system's once it has a file of its own
             anew = record.there != there and (record.there or scope != "core")
-            known = {} if anew else record.values
-            unrecorded = {name: value for name, value in keep.items() if known.get(name) != value or name in record.begun}
+            on_record = {**record.untyped, **record.values}
+            record = OptionsRecord() if anew else record
+
+            def missing(name: str, value: str) -> bool:
+                if name in record.begun:
+                    return True
+                if name in typed:
+                    return record.values.get(name) != value
+                if not there and scope != "core":  # it goes by its core's file, whose record says whose the value there is
+                    return False
+                # a default nobody typed decides nothing, so it needs no record
+                return on_record.get(name, options[name].default) != value or (anew and value != options[name].default)
+
+            unrecorded = {name: value for name, value in keep.items() if missing(name, value)}
             if unrecorded:
-                self.work.recorded[path] = (shown, unrecorded, there)
+                self.work.recorded[path] = Recorded(shown, unrecorded, frozenset(typed), there)
             return
+        whys = [[level.effects[name].why if value == level.effects[name].value else None] for name, value in write.items()]
+        whys[0].insert(0, new)
         changes = [
-            KeyChange(place, (name,), value, level.effects[name].where, scoped=level.scoped, why=new or None if not index else None)
-            for index, (name, value) in enumerate(write.items())
+            KeyChange(place, (name,), value, level.effects[name].where, scoped=level.scoped, why="; ".join(filter(None, why)) or None)
+            for (name, value), why in zip(write.items(), whys)
         ]
         before = {name: now if (now := held(name)) is not None else options[name].default for name in write}
         self.work.files.append(FileWork(
             place, path, self.reads.facts.places[place].format, changes, there, {(name,): held(name) for name in write},
-            scoped=level.scoped, options=OptionsFile(keep, before, start.doc.render() if start.doc is not None else b"", starts_as),
+            scoped=level.scoped,
+            options=OptionsFile(keep, frozenset(typed), before, start.doc.render() if start.doc is not None else b"", starts_as),
         ))
         if not there and _in_own_storage(path):
             self._note(f"{shown} will be in {self.work.key}'s own folder under Android/data, where it can't save over a file reap makes:"
@@ -219,16 +255,18 @@ class CoreOptions:
         if doc is None and not broken:
             start = self._one_file(stored)
         settled = _Settled()
+        reaps: dict[str, str] = {}  # what the core's file has of reap's, for a system's file that starts as it
         if start is not None:
             shown = shown_name(self.places["core"], path, first.scoped) if doc is not None or start.doc is None else start.shown
             record = self.recorded.get(path, OptionsRecord())
             record = record if doc is not None else OptionsRecord()  # a file that isn't there holds nothing of yours
             settled = self._settle(first.effects, stored.options, shown, start.get,
-                                   lambda name, typed: record.known(start.get, typed).get(name), lambda each: each.yours)
+                                   lambda name, typed: record.known(start.get, typed).get(name), self._typed(first, path))
+            reaps = {**record.known(start.get, typed=False), **settled.keep}
             self.work.notes += settled.notes
             self.comes_to[first.scoped] = settled.gives
             new = f"starts from {start.shown}" if doc is None and start.doc is not None else ""
-            self._add("core", first, path, doc is not None, stored.options, settled.write, settled.keep, start.get, start, new=new)
+            self._add("core", first, path, doc is not None, stored.options, settled.write, settled.keep, settled.typed, start.get, start, new=new)
 
         def gives(name: str) -> str | None:  # what a system on this core has with no file of its own, once reap is done
             if name in settled.gives:
@@ -239,7 +277,7 @@ class CoreOptions:
         ours = {path.casefold()}
         for level in systems if "content_folder" in self.places else []:
             if folders_off:
-                if start is not None and self._own(level, stored, gives, settled, "", {}).write:
+                if start is not None and self._own(level, stored, gives, settled, reaps, "", {}).write:
                     self.kept_out.append(level.system)
                 continue
             own_path = self._path("content_folder", level.scoped)
@@ -247,52 +285,52 @@ class CoreOptions:
                 continue
             ours.add(own_path.casefold())
             if level.effects:
-                self._system(stored, level, own_path, path, start, settled, gives, cores=doc is not None)
-        if not folders_off:
+                self._system(stored, level, own_path, path, start, settled, gives, reaps, cores=doc is not None)
+        if not folders_off and any(level.wants(stored.options) for level in levels):
             self._others(path, ours)
 
     def _own(
-        self, level: _Level, stored: StoredCore, gives: Callable[[str], str | None], core: _Settled, shown: str,
+        self, level: _Level, stored: StoredCore, gives: Callable[[str], str | None], core: _Settled, reaps: dict[str, str], shown: str,
         known: dict[str, str],
     ) -> _Settled:
         """The values set for a system itself, against what its core's file `gives` it, `known` those on record for the system. One of yours
-        that was right there is left once the core's value is changed on the device, and written once your config changes the core's. A
-        built-in one stands over a value reap wrote for the core, never over one of yours."""
-        own = {name: each for name, each in level.effects.items() if each.where.startswith("systems.")}
+        that was right there is left once the core's value is changed on the device, and written once your config changes the core's. One
+        nobody typed goes over what `reaps` has as reap's in the core's file, never over a choice of yours there."""
+        own = {name: each for name, each in level.effects.items() if each.own}
 
         def record(name: str, typed: bool) -> str | None:
             if not typed:
-                return core.keep.get(name)
+                return reaps.get(name)
             return known.get(name) if core.keep.get(name) != gives(name) else None
 
-        return self._settle(own, stored.options, shown, gives, record, lambda each: each.yours, its_own=False)
+        return self._settle(own, stored.options, shown, gives, record, lambda each: each.typed, its_own=False)
 
     def _system(
         self, stored: StoredCore, level: _Level, path: str, core_path: str, start: _Start | None, core: _Settled,
-        gives: Callable[[str], str | None], cores: bool,
+        gives: Callable[[str], str | None], reaps: dict[str, str], cores: bool,
     ) -> None:
         """One system's file: as any where it's there; else made where a value set for the system isn't what the core's file `gives`
-        it, starting as that file. `cores`: the core's file is on the device."""
+        it, starting as that file, of whose values `reaps` are reap's. `cores`: the core's file is on the device."""
         doc, broken = self._document("content_folder", level.scoped, path)
         shown = shown_name(self.places["content_folder"], path, level.scoped)
         record = self.recorded.get(path, OptionsRecord())
         if doc is not None:
             has = _Start(doc).get
             settled = self._settle(level.effects, stored.options, shown, has, lambda name, typed: record.known(has, typed).get(name),
-                                   lambda each: each.yours and (record.made or each.where.startswith("systems.")))
+                                   self._typed(level, path))
             self.work.notes += settled.notes
             self.comes_to[level.scoped] = settled.gives
-            self._add("content_folder", level, path, True, stored.options, settled.write, settled.keep, has)
+            self._add("content_folder", level, path, True, stored.options, settled.write, settled.keep, settled.typed, has)
             return
         if broken or start is None:  # start: the core's own file can't be read, so nothing says what this one starts as
             return
         core_shown = shown_name(self.places["core"], core_path, Scoped(library_name=stored.library_name))
         # what was right with no file of its own is on record so; a file that held it, the system's or its core's, may be gone since
-        own = self._own(level, stored, gives, core, core_shown, record.values if cores and not record.there else {})
+        own = self._own(level, stored, gives, core, reaps, core_shown, record.values if cores and not record.there else {})
         self.work.notes += own.notes
         self.comes_to[level.scoped] = own.gives  # any other option is as its core's file gives it
         if not own.write:
-            self._add("content_folder", level, path, False, stored.options, {}, own.keep, start.get)
+            self._add("content_folder", level, path, False, stored.options, {}, own.keep, own.typed, start.get)
             return
         write, keep = {}, {name: each.value for name, each in level.effects.items()}  # left or not
         for name, each in level.effects.items():
@@ -301,6 +339,9 @@ class CoreOptions:
             is_there = value is None or value == (before if before is not None else stored.options[name].default)
             if name in own.write or not is_there:  # its own over the core's, which may change in this same run
                 write[name] = value
+        # the copy has the core's other values too, and one of reap's there is still reap's
+        keep |= {name: value for name, value in reaps.items() if name not in keep and name in stored.options and gives(name) == value}
+        typed = {name for name, each in level.effects.items() if each.typed}
         starts = [f"starts from {start.shown}"] if start.doc is not None else []
         if cores or core.write:  # the core's file is there by the time this one is written
             starts = [f"starts as {posixpath.basename(core_path)}"]
@@ -310,7 +351,7 @@ class CoreOptions:
             return core.write[name] if name in own.write and name in core.write else start.get(name)
 
         new = "; ".join([*starts, f"for the games directly in {where}"])
-        self._add("content_folder", level, path, False, stored.options, write, keep, held, start, core_path, new)
+        self._add("content_folder", level, path, False, stored.options, write, keep, typed, held, start, core_path, new)
 
     def _others(self, path: str, ours: set[str]) -> None:
         """The rest of the core's folder: a game's options file, or a folder's that isn't an enabled system's."""
@@ -323,18 +364,26 @@ class CoreOptions:
         for other in others:
             self._note(f"{other} is the options file for the games it covers; reap leaves it")
 
-    def unsized(self, stored: StoredCore, system: str, scoped: Scoped) -> str | None:
-        """Why the frame reap has for a system isn't the one its core draws here, as the end of `the size … isn't known`: an option it
-        goes by (`CoreFrame.at`) has another value than it was read at, in the file its games use once reap is done. `scoped` is the
-        system's file. None where each is as it was read, and where these files aren't looked at yet."""
+    def frame(self, stored: StoredCore, system: str, scoped: Scoped) -> tuple[Native | None, str | None]:
+        """The frame a system's core draws here, None for one with no one size, and why it isn't known, as the end of `the size … isn't
+        known`: an option it goes by (`CoreFrame.at`) has another value than it was read at, in the file its games use once reap is
+        done. An option whose choices are scales, by the core's mapping, multiplies the frame instead. `scoped` is the system's file.
+        The frame is as it was read where these files aren't looked at yet."""
+        native, at = stored.native[system].native, stored.native[system].at
         if self.waits:
-            return None
+            return native, None
         try:
-            values = {name: self._value(stored, scoped, name) for name in stored.native[system].at}
+            values = {name: self._value(stored, scoped, name) for name in at}
         except _Unread as exc:
-            return f": reap can't read {exc}"
-        changed = [f"{name} at {value!r}" for name, value in values.items() if value != stored.native[system].at[name]]
-        return f" with {join_and(changed)}" if changed else None
+            return None, f": reap can't read {exc}"
+        changed = {name: value for name, value in values.items() if value != at[name]}
+        for name, by in self.scales.get(stored.core, {}).items():
+            if name in changed and changed[name] in by:
+                scale = by[changed.pop(name)]
+                native = scaled(native, scale, by[at[name]]) if native is not None else None
+        if changed:
+            return None, f" with {join_and([f'{name} at {value!r}' for name, value in changed.items()])}"
+        return native, None
 
     def _value(self, stored: StoredCore, scoped: Scoped, name: str) -> str | None:
         """An option's value for a system's games once reap is done: from the first of the system's file and its core's that the app
@@ -389,7 +438,9 @@ class CoreOptions:
         work.right |= self.work.right
 
 
-def _levels(apps: Apps, run: DeviceRun, core: str, stored: StoredCore, systems: list[str]) -> list[_Level]:
+def _levels(
+    apps: Apps, settings: dict[str, Setting], run: DeviceRun, app: str, core: str, stored: StoredCore, systems: list[str], screen: Screen | None,
+) -> list[_Level]:
     """A core's level, then each of its systems' that has a folder. A system whose folder has the core's own name shares the
     core's file, which then holds the system's values."""
     folders, library = apps.folders(), stored.library_name
@@ -397,15 +448,18 @@ def _levels(apps: Apps, run: DeviceRun, core: str, stored: StoredCore, systems: 
     shares = _shares_core_file(known, folders, library)
 
     def level(system: str | None, folder: str | None = None) -> _Level:
-        effects = effective_options(run.resolved, stored.options, core, system)
-        return _Level(system, folder, Scoped(library_name=library, content_folder=folder), effects)
+        effects, notes = wanted_options(apps, run.resolved, settings, app, core, stored, system, screen)
+        return _Level(system, folder, Scoped(library_name=library, content_folder=folder), effects, tuple(notes))
 
     return [level(shares), *(level(system, folders[system]) for system in known if system != shares)]
 
 
-def core_options(apps: Apps, run: DeviceRun, reads: Reads, work: AppWork, missing: bool, roms: str | None) -> CoreOptions:
+def core_options(
+    apps: Apps, settings: dict[str, Setting], run: DeviceRun, reads: Reads, work: AppWork, missing: bool, roms: str | None,
+    screen: Screen | None,
+) -> CoreOptions:
     """The app's options files (docs/topics/writing.md#retroarchs-core-options-files). `missing`: one of the app's own files isn't
-    there yet, so none of these is made."""
+    there yet, so none of these is made. `screen` is what a rule works a value out for."""
     options = CoreOptions(run, reads, work, roms)
     work = options.work
     core_place = options.places.get("core")
@@ -417,7 +471,13 @@ def core_options(apps: Apps, run: DeviceRun, reads: Reads, work: AppWork, missin
         stored = apps.core(core)
         if stored is None or stored.options is None:  # one the config can name no option of
             continue
-        known.append((stored, _levels(apps, run, core, stored, [system for system, spec in systems if spec.get("core") == core])))
+        on_core = [system for system, spec in systems if spec.get("core") == core]
+        levels = _levels(apps, settings, run, work.key, core, stored, on_core, screen)
+        options.scales[core] = mapped_scales(apps.core_mapping(core), settings)
+        known.append((stored, levels))
+        for level in levels:
+            label = f"cores.{core}" if level.folder is None else f"systems.{level.system}"
+            work.notes += [f"{work.key} ({label}) {note}" for note in level.notes if level.folder is None or note not in levels[0].notes]
     wanted = [(stored, levels) for stored, levels in known if any(level.effects for level in levels)]
     if missing or any(reads.document(condition.file) is None for condition in conditions(reads.ctx, core_place)):
         options.waits = True
@@ -428,10 +488,14 @@ def core_options(apps: Apps, run: DeviceRun, reads: Reads, work: AppWork, missin
     for scope in ("core", "content_folder"):
         if scope in options.places and (switch := switched_off(reads.ctx, options.places[scope], options.given)) is not None:
             options.off[scope] = switch
+    unwritten = [(stored.core, level) for stored, levels in wanted for level in levels if level.wants(stored.options)]
     if "core" in options.off and wanted:
+        if not unwritten:
+            return options
         condition, value = options.off["core"]
         names = dict.fromkeys(
-            each.where.split(".")[1] for _stored, levels in wanted for level in levels for each in level.effects.values()
+            each.where.split(".")[1] if each.where.startswith(("cores.", "systems.")) else core
+            for core, level in unwritten for each in level.effects.values()
         )
         work.notes.append(f"{work.key}: {'/'.join(condition.key)} is {value}, so the options for {join_and(list(names))} aren't written:"
                           " reap doesn't write the one file that then holds every core's")

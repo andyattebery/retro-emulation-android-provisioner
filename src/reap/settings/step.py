@@ -32,6 +32,7 @@ from reap.settings.controller import ModePlan, apply_mode, plan_mode
 from reap.settings.copying import _copy, _planned_copies
 from reap.settings.files import AppWork, FileWork, Reads, _lost, rewrite, same, shown_name
 from reap.settings.formats import FormatError, parse
+from reap.settings.mapped import reached
 from reap.settings.moving import _count, _keeping, _key_folders, _move_folders, _moves, _refusals, _waits, _yours
 from reap.settings.options import core_options
 from reap.settings.places import (
@@ -264,14 +265,10 @@ def _lines(work: AppWork, moving: bool) -> list[str]:
             )
     for shown, _text in work.adopt.values():  # a preset that is the config's look already, and not yet on record
         lines.append(f"  {'record':<16} {work.key:<14} {shown} is your config's look already; reap takes it as its own")
-    for shown, values, there in work.recorded.values():  # options that are as wanted already, and not yet on record
-        them = "it" if len(values) == 1 else "them"
-        if not there:
-            lines.append(f"  {'record':<16} {work.key:<14} {shown} isn't needed: {_options(values)} {'is' if len(values) == 1 else 'are'} as"
-                         f" your config gives {them} without it; reap records {them}")
-            continue
-        lines.append(f"  {'record':<16} {work.key:<14} {shown}: {_options(values)} {'is' if len(values) == 1 else 'are'} as your config"
-                     f" gives {them} already; reap records {them}")
+    for each in work.recorded.values():  # options that are as wanted already, and not yet on record
+        are, them = ("is", "it") if len(each.values) == 1 else ("are", "them")
+        shown, so = (each.shown, "already") if each.there else (f"{each.shown} isn't needed", "without it")
+        lines.append(f"  {'record':<16} {work.key:<14} {shown}: {_options(each.values)} {are} as wanted {so}; reap records {them}")
     for copies in work.copies:
         what = f"{_count_files(len(copies.files))} {copies.source} -> {copies.target}"
         lines.append(f"  {'copy':<16} {work.key:<14} {what}")
@@ -434,9 +431,10 @@ class SettingsStep:
 
         raw = raw_wanted(key, (run.values["apps"].get(key) or {}).get("raw"), stored)
         work.raw = [item for item in raw if isinstance(item, KeyChange)]
+        reach = reached(self.apps, run.values, key, stored.facts) if stored is not None else frozenset()
         wanted = app_wanted(
             key, mapping, stored, self.settings, effects, arrangement, storage=storage, roms=list(roms.values()),
-            system_files=list(_system_file_folders(run.values, key, yours).values()), fit=fit, raw=raw,
+            system_files=list(_system_file_folders(run.values, key, yours).values()), fit=fit, raw=raw, passed=reach,
         )
         wanted += [_no_folder_known(key, system) for system, _spec in _runs(run.values, key) if system not in table]
         work.notes += [item.text for item in wanted if isinstance(item, Note)]
@@ -457,12 +455,13 @@ class SettingsStep:
             wanted += _system_files(run, reads, work, yours, rom_folders)
             missing = _own_missing(reads, wanted, pending)
             shown_roms = _plain(whole).removeprefix(f"{_plain(storage)}/") if whole is not None else None
-            options = core_options(self.apps, run, reads, work, missing, shown_roms)  # first: the frame a core draws goes by them
+            # first: the frame a core draws goes by them
+            options = core_options(self.apps, self.settings, run, reads, work, missing, shown_roms, fit.screen)
             looks = begin(self.apps, run, reads, work, info)  # an app that takes a look from its own shader pack
             if looks is not None:
                 wanted += looks.for_app(effects, wanted)
             scoped = _scoped(
-                self.apps, self.settings, run, reads, work, wanted, arrangement, storage, fit.screen, pending, options.unsized, looks,
+                self.apps, self.settings, run, reads, work, wanted, arrangement, storage, fit.screen, pending, options.frame, reach, looks,
             )
             work.notes += [item.text for item in scoped if isinstance(item, Note)]
             wanted += scoped
@@ -758,10 +757,10 @@ class SettingsStep:
                 if path in planned.adopt:
                     run.state.record_preset(key, path, written, work.first_install_time)
                     outcomes.append(Outcome(True, f"{key}: {shown} is on record as reap's"))
-            for path, (shown, values, there) in now.recorded.items():  # as the config wants them already, by the time apply looked
+            for path, each in now.recorded.items():  # as wanted already, by the time apply looked
                 if path in planned.recorded or any(file.path == path for file in planned.files):
-                    run.state.record_options(key, path, values, work.first_install_time, there=there)
-                    outcomes.append(Outcome(True, f"{key}: {_options(values)} of {shown} on record"))
+                    run.state.record_options(key, path, each.values, each.typed, work.first_install_time, there=each.there)
+                    outcomes.append(Outcome(True, f"{key}: {_options(each.values)} of {each.shown} on record"))
         return outcomes, lost
 
     def _await_unpack(
@@ -849,6 +848,6 @@ class SettingsStep:
             run.state.record_preset(*record)
             return Outcome(True, f"{work.key}: wrote {file.shown}")
         if file.options is not None:
-            run.state.record_options(work.key, file.path, file.options.records, work.first_install_time, made=made)
+            run.state.record_options(work.key, file.path, file.options.records, file.options.typed, work.first_install_time, made=made)
         count = len(file.changes)
         return Outcome(True, f"{work.key}: wrote {count} key{'' if count == 1 else 's'} in {file.shown}")

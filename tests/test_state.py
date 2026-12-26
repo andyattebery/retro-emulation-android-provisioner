@@ -100,28 +100,34 @@ def test_option_records_round_trip_and_go_with_a_reinstall(tmp_path, monkeypatch
     path = tmp_path / "S1" / "state.json"
     state = DeviceState.load(path)
     assert state.options_recorded("retroarch", "t1") == {} == state.options_recorded("retroarch", None)  # None: not installed yet
-    state.record_options("retroarch", "/a.opt", {"x": "1", "y": "2"}, "t1", made=True)
-    state.record_options("retroarch", "/a.opt", {"x": "3"}, "t1")  # over what is on record; still a file reap made
+    state.record_options("retroarch", "/a.opt", {"x": "1", "y": "2"}, "xy", "t1", made=True)
+    state.record_options("retroarch", "/a.opt", {"x": "3"}, "x", "t1")  # over what is on record; still a file reap made
     state.begin_options("retroarch", "/b.opt", {"z": (None, "1")}, "t1", made=False)
     state.save()
     state = DeviceState.load(path)
     assert state.options_recorded("retroarch", "t1") == {
         "/a.opt": OptionsRecord({"x": "3", "y": "2"}, True), "/b.opt": OptionsRecord({}, False, {"z": (None, "1")}),
     }
-    state.record_options("retroarch", "/b.opt", {"z": "1"}, "t1")
-    state.record_options("retroarch", "/a.opt", {"x": "4"}, "t1", made=True)  # made again
+    state.record_options("retroarch", "/b.opt", {"z": "1"}, "z", "t1")
+    state.record_options("retroarch", "/a.opt", {"x": "4"}, "x", "t1", made=True)  # made again
     assert state.options_recorded("retroarch", "t1") == {"/a.opt": OptionsRecord({"x": "4"}, True), "/b.opt": OptionsRecord({"z": "1"})}
-    state.keep_options("retroarch", {"/a.opt": frozenset(), "/c.opt": frozenset({"x"})}, "t1")
+    state.keep_options("retroarch", {"/a.opt": {}, "/c.opt": {"x": True}}, "t1")
     assert state.options_recorded("retroarch", "t1") == {
         "/a.opt": OptionsRecord({}, True, {}, {"x": "4"}), "/b.opt": OptionsRecord({"z": "1"}),
     }
     record = state.options_recorded("retroarch", "t1")["/a.opt"]  # reap's own value still tells as reap's; yours starts anew
     assert record.known({}.get, typed=False) == {"x": "4"} and record.known({}.get, typed=True) == {}
-    state.record_options("retroarch", "/a.opt", {"x": "5"}, "t1")
+    state.record_options("retroarch", "/a.opt", {"x": "4"}, "x", "t1")
+    state.keep_options("retroarch", {"/a.opt": {"x": False}}, "t1")  # still wanted, but nobody types it any more
+    assert state.options_recorded("retroarch", "t1")["/a.opt"] == OptionsRecord({}, True, {}, {"x": "4"})
+    state.record_options("retroarch", "/a.opt", {"x": "5", "w": "1"}, "x", "t1")  # one you typed, and one a rule worked out
+    record = state.options_recorded("retroarch", "t1")["/a.opt"]
+    assert record == OptionsRecord({"x": "5"}, True, {}, {"w": "1"}) and record.known({}.get, typed=True) == {"x": "5"}
+    state.record_options("retroarch", "/a.opt", {"x": "5"}, "x", "t1", made=True)
     assert state.options_recorded("retroarch", "t1")["/a.opt"] == OptionsRecord({"x": "5"}, True)
-    state.record_options("retroarch", "/a.opt", {"y": "1"}, "t1", there=False)  # the file is gone, and what it had
-    state.record_options("retroarch", "/a.opt", {"z": "2"}, "t1", there=False)  # and one more that is right without it
+    state.record_options("retroarch", "/a.opt", {"y": "1"}, "y", "t1", there=False)  # the file is gone, and what it had
+    state.record_options("retroarch", "/a.opt", {"z": "2"}, "z", "t1", there=False)  # and one more that is right without it
     assert state.options_recorded("retroarch", "t1")["/a.opt"] == OptionsRecord({"y": "1", "z": "2"}, there=False)
     assert state.options_recorded("retroarch", "t2") == {}
-    state.record_options("retroarch", "/b.opt", {"z": "5"}, "t2")
+    state.record_options("retroarch", "/b.opt", {"z": "5"}, "z", "t2")
     assert state.options_recorded("retroarch", "t2") == {"/b.opt": OptionsRecord({"z": "5"})}
