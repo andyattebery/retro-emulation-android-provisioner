@@ -1,7 +1,7 @@
 # Private apps, pieces 1 and 2: the run
 
 ## Status: In progress
-Started: 2026-12-25 18:14 CST · Updated: 2026-12-25 19:02 CST
+Started: 2026-12-25 18:14 CST · Updated: 2026-12-25 19:11 CST
 The plan is pre-flighted and corrected; the build is starting.
 
 ## Goal
@@ -87,6 +87,13 @@ merging the design into `main` (`e258660`). The plan is `plans/2026-12-25-privat
   labels elsewhere. `shown` and `shown_text` moved from hakuX's scanner to `reap.scan.apps.android`, which both use. A triage
   row for scanner problems about a binds file is in the docs; the backlog line on Clear is gone. 2742 passed, 1 skipped on
   3.13 and 3.11.
+
+- 2026-12-25 19:11 CST: Tasks 2.1 to 2.3 done: the docs for piece 2 (writing.md has "Reading a setting back"), a settings copy in the stored scan
+  (`keys_from: carried`, `carries`, `written`, `written_copies`), and a `json` format handler that only reads. No shipped data
+  changed, and every shipped stored scan loads as it was. One change to the plan's code: the handler's `keys` lists an empty
+  object too, since with the plan's `leaves` an empty object at a key would read as the key's default, not as no one value.
+  The docs already describe ARMSX2's settings copy and the step reading it back, which Tasks 2.4 and 2.5 build. 2763
+  passed, 1 skipped on 3.13 and 3.11.
 
 ## Open / blocked
 - The build.

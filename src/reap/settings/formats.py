@@ -1,10 +1,12 @@
 """The format handlers (docs/topics/writing.md#encoders-and-formats): each reads a file's bytes into its lines, reads
 and changes named keys, and renders the bytes back. Only the lines of the keys it changes are rewritten, and a key it
 adds goes on new lines; every other line, every line's ending and any byte that isn't UTF-8 come back as they were
-(docs/topics/writing.md#the-file-route)."""
+(docs/topics/writing.md#the-file-route). A shader preset and a JSON file are only read."""
 
 from __future__ import annotations
 
+import json
+import math
 import re
 from collections.abc import Iterator
 from typing import Protocol
@@ -13,7 +15,7 @@ from xml.sax.saxutils import escape, unescape
 from reap.appdata import parse_lines
 from reap.errors import ReapError
 
-FORMATS_HANDLED = ("retroarch_cfg", "ini", "es_settings_xml", "es_gamelist_xml", "flycast_mapping", "shader_preset")
+FORMATS_HANDLED = ("retroarch_cfg", "ini", "es_settings_xml", "es_gamelist_xml", "flycast_mapping", "shader_preset", "json")
 
 _BOM = "\ufeff"
 _LINE_END = re.compile(r"(\r\n|\r|\n)")  # only these: the apps read lines so, and the raw-value refusal matches
@@ -50,7 +52,8 @@ class Document(Protocol):
     def set(self, key: tuple[str, ...], value: str, *, key_type: str | None = None) -> None:
         """Rewrite every occurrence of the key with `value`, or add the key when the file doesn't have it. `key_type`
         is the stored key's type, which names the element es_settings_xml adds. A value holding a line break raises
-        FormatError: every format here keeps a key on one line."""
+        FormatError, since every format reap writes key by key keeps a key on one line; and so does any value in a format
+        reap only reads (shader_preset, json)."""
 
     def keys(self) -> list[tuple[str, ...]]:
         """Every key in the file, in file order, each once."""
@@ -428,7 +431,61 @@ class _ShaderPreset:
         return self._data
 
 
-_HANDLERS: dict[str, type[_Handler] | type[_EsGamelistXml] | type[_FlycastMapping] | type[_ShaderPreset]] = {
+def _json_text(value: object) -> str | None:
+    """A JSON value as the text reap compares: true and false, a whole number without a point, text as it is. An object,
+    a list or null is no one value."""
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, int):
+        return str(value)
+    if isinstance(value, float):
+        return str(int(value)) if math.isfinite(value) and value.is_integer() else repr(value)
+    return value if isinstance(value, str) else None
+
+
+class _Json:
+    """json: a file whose top level is an object, read by nested names: a key path is the names down to a value. reap
+    reads one, a settings copy, and doesn't write it (docs/topics/writing.md#reading-a-setting-back). `keys` holds
+    every path that ends in anything but an object with names of its own, so one `get` has no text for is told apart from
+    one that isn't there."""
+
+    format = "json"
+
+    def __init__(self, data: bytes):
+        try:
+            loaded = json.loads(data.decode("utf-8"))
+        except ValueError as exc:  # UnicodeDecodeError and JSONDecodeError are both one
+            raise FormatError(f"not JSON ({exc})") from None
+        if not isinstance(loaded, dict):
+            raise FormatError("not a JSON object")
+        self._loaded, self._data = loaded, data
+
+    def get(self, key: tuple[str, ...]) -> str | None:
+        at: object = self._loaded
+        for name in key:
+            if not isinstance(at, dict) or name not in at:
+                return None
+            at = at[name]
+        return _json_text(at)
+
+    def set(self, key: tuple[str, ...], value: str, *, key_type: str | None = None) -> None:
+        raise FormatError(f"{self.format}: reap reads this format and doesn't write it")
+
+    def keys(self) -> list[tuple[str, ...]]:
+        def leaves(at: dict, prefix: tuple[str, ...]) -> Iterator[tuple[str, ...]]:
+            for name, value in at.items():
+                if isinstance(value, dict) and value:
+                    yield from leaves(value, (*prefix, name))
+                else:
+                    yield (*prefix, name)
+
+        return list(leaves(self._loaded, ()))
+
+    def render(self) -> bytes:
+        return self._data
+
+
+_HANDLERS: dict[str, type[_Handler] | type[_EsGamelistXml] | type[_FlycastMapping] | type[_ShaderPreset] | type[_Json]] = {
     handler.format: handler
-    for handler in (_RetroArchCfg, _Ini, _EsSettingsXml, _EsGamelistXml, _FlycastMapping, _ShaderPreset)
+    for handler in (_RetroArchCfg, _Ini, _EsSettingsXml, _EsGamelistXml, _FlycastMapping, _ShaderPreset, _Json)
 }
