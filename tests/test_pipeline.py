@@ -45,9 +45,11 @@ def planned(tmp_path, monkeypatch, steps):
     return pipeline.plan_device(ctx, device, read_facts(device), load_builtin(), {}, steps)
 
 
-def test_the_step_sits_between_cores_and_the_import(tmp_path):
+def test_the_steps_in_order_with_the_library_around_the_settings(tmp_path):
     ctx = Context(Workspace(tmp_path), None, io.StringIO(), io.StringIO())
     steps = pipeline.default_steps(ctx, SimpleNamespace())
+    assert [s.name for s in steps] == ["apps", "grants", "cores", "library files", "settings", "obtainium import", "library games"]
+    steps = pipeline.default_steps(ctx, SimpleNamespace(no_library=True))
     assert [s.name for s in steps] == ["apps", "grants", "cores", "settings", "obtainium import"]
 
 
@@ -75,6 +77,13 @@ def test_an_apply_error_stops_the_device_and_keeps_what_was_done(tmp_path, monke
         Outcome(False, "second: device went away; stopped, so third did not run"),
     ]
     assert steps[2].installed_at_apply is None
+
+
+def test_apply_passes_over_a_step_with_no_part_in_the_run(tmp_path, monkeypatch):
+    steps = [Recorder("first", fails_in="apply"), Recorder("idle"), Recorder("last")]
+    plan = planned(tmp_path, monkeypatch, steps)
+    plan.steps["idle"].idle = True
+    assert pipeline.apply_device(plan, steps) == [Outcome(False, "first: device went away; stopped, so last did not run")]
 
 
 def test_a_plan_error_leaves_the_device_alone(tmp_path, monkeypatch):

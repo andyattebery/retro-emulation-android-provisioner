@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from reap.commands.common import add_device_options
+from reap.commands.common import add_device_options, add_library_option
 from reap.commands.plan_apply import plans_for
 from reap.pipeline import default_steps, render_by_hand
 
@@ -10,6 +10,7 @@ from reap.pipeline import default_steps, render_by_hand
 def add_parser(sub) -> None:
     parser = sub.add_parser("by-hand", help="list everything there is for you to do on the device; change nothing")
     add_device_options(parser, allow_all=True)
+    add_library_option(parser)
 
 
 def run(ctx, args) -> int:

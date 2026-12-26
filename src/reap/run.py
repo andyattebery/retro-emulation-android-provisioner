@@ -45,7 +45,8 @@ class Asked:
 class StepPlan:
     """One step's part of `reap plan`: its own data, what to print, and whether it changes or fails anything. `asked` is
     everything the step has for you to do, what `lines` leaves out because you were told before included. `waiting` is for
-    changes that are all yours to make: `apply` would change nothing on the device."""
+    changes that are all yours to make: `apply` would change nothing on the device. `idle` is for a step with no part in this
+    run: `apply` passes it over, and never names it among those that didn't run."""
 
     name: str
     data: Any = None
@@ -56,6 +57,7 @@ class StepPlan:
     notes: list[str] = field(default_factory=list)
     asked: list[Asked] = field(default_factory=list)
     waiting: bool = False
+    idle: bool = False
 
 
 @dataclass(frozen=True)

@@ -11,9 +11,11 @@ from reap.cores.step import CoresStep
 from reap.device.facts import DeviceFacts, installed_packages
 from reap.errors import ReapError
 from reap.install.step import AppsStep, GrantsStep
+from reap.library.step import LibraryFilesStep, LibraryGamesStep
 from reap.obtainium.step import ObtainiumImportStep
 from reap.pack.fetch import fetch_pack
 from reap.run import Asked, DeviceRun, Outcome, Step, StepPlan
+from reap.settings.artwork import artwork_folder
 from reap.settings.step import SettingsStep
 from reap.state import DeviceState
 
@@ -45,12 +47,15 @@ class DevicePlan:
 
 def default_steps(ctx, args) -> list[Step]:
     """The pipeline, in docs/topics/install.md#order-of-an-apply order. The order lives here and nowhere else."""
+    library = not getattr(args, "no_library", False)
     return [
         AppsStep(ctx.http),
         GrantsStep(),
         CoresStep(ctx.http, reinstall=getattr(args, "reinstall_cores", False)),
+        *([LibraryFilesStep()] if library else []),
         SettingsStep(move_files=getattr(args, "move_files", False)),
         ObtainiumImportStep(reimport=getattr(args, "reimport", False)),
+        *([LibraryGamesStep(artwork=lambda earlier: artwork_folder(earlier["settings"]))] if library else []),
     ]
 
 
@@ -87,6 +92,7 @@ def apply_device(plan: DevicePlan, steps: list[Step]) -> list[Outcome]:
     run.state.record_pack(run.pack.tag)
     run.state.save()
     outcomes: list[Outcome] = []
+    steps = [step for step in steps if not plan.steps[step.name].idle]
     for index, step in enumerate(steps):
         earlier = {s.name: plan.steps[s.name] for s in steps[:index]}
         try:

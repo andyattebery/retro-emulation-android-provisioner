@@ -2,18 +2,20 @@
 
 from __future__ import annotations
 
-from reap.commands.common import add_device_options, load_configs, select
+from reap.commands.common import add_device_options, add_library_option, load_configs, select
 from reap.pipeline import apply_device, default_steps, plan_device, render_outcomes, render_plan
 
 
 def add_plan_parser(sub) -> None:
     parser = sub.add_parser("plan", help="show what apply would do; change nothing")
     add_device_options(parser, allow_all=True)
+    add_library_option(parser)
 
 
 def add_apply_parser(sub) -> None:
     parser = sub.add_parser("apply", help="show the plan, ask, then carry it out")
     add_device_options(parser, allow_all=True)
+    add_library_option(parser)
     parser.add_argument("--yes", action="store_true", help="don't ask before applying")
     parser.add_argument("--reinstall-cores", action="store_true", help="sideload every needed core again")
     parser.add_argument("--reimport", action="store_true", help="send the whole pack to Obtainium, whatever its app list holds")
