@@ -132,13 +132,15 @@ def test_the_functions_own_blocks_lists_and_returns_are_followed():
     pushed_problem("core.cpp: set_environment never ends", pushing("a") + "if (x)\n{\n#ifdef DEBUG\n}\n#endif\n", structs=sends_first, end="")
 
 
-def test_a_macro_that_takes_arguments_is_a_scanner_problem_in_the_file_or_a_header():
-    macro = "#define SET(name, text) var_##name.default_value = text\n"
-    body = 'SET(a, "on");\n' + pushing("a")
-    for given in ({"structs": macro + struct("a")}, {"text.h": TEXT_H + macro}):
-        pushed_problem(r"core.cpp:\d+: SET in set_environment is a macro that takes arguments, which this reader doesn't follow", body, **given)
-    pushed_problem("SET in set_environment is a macro", pushing("a"), structs=macro + struct("a"), loop=LOOP.replace("n++;", 'SET(a, "on");\nn++;'))
-    assert read_pushed('var_a.desc = "SET";\n' + pushing("a"), structs=macro + struct("a")).options["core-a"].label == "SET"  # the word, not the macro
+def test_a_macro_that_could_change_an_option_unseen_is_a_scanner_problem():
+    paste = "#define SET(name, text) var_##name.default_value = text\n"
+    later = 'void later()\n{\nSET(a, "on");\n}\n'
+    pushed_problem("core.cpp:1: var_ starts a struct's name, for a macro to paste the rest onto", pushing("a"), structs=paste + struct("a"), below=later)
+    pushed_problem("text.h:8: var_ starts a struct's name", pushing("a"), below=later, **{"text.h": TEXT_H + paste})
+    pushed_problem("core.cpp:\\d+: var_ starts a struct's name", pushing("a"), structs="#define JOIN(a, b) a##b\n" + struct("a"), below='void later()\n{\nJOIN(var_, a).desc = 0;\n}\n')
+    pushed_problem("text.h:8: var_a names an option's struct", "FIX;\n" + pushing("a"), **{"text.h": TEXT_H + '#define FIX var_a.desc = "x"\n'})
+    harmless = "#define TEXT(x) std::string(x) // var_##x\nstatic int var_size_, vars_;\n"
+    assert read_pushed('log(TEXT("SET"));\n' + pushing("a"), structs=harmless + struct("a")).options
 
 
 def test_a_family_may_be_added_by_a_call_and_a_loop_that_gives_no_key_isnt_followed():

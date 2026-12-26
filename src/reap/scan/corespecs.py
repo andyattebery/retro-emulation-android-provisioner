@@ -557,9 +557,9 @@ def _only(file: str, sets: str, lines: tuple[str, ...]) -> Pin:
 def _passed_on(file: str, variable: str, line: str) -> Pin:
     """The pin of a build file that defines a name, by the regex `line` that ends in it, only where a variable is 1, and never sets
     the variable."""
-    name = line.rpartition(" ")[2]
+    passes = rf"^[^#\n]*{line.rpartition(' ')[2]}(?!\w)"
     return file, (
-        rf"\A(?![\s\S]*^\s*{variable}\s*[:?+]?=)(?:(?!{name}(?!\w))[\s\S])*?^ifeq \(\$\({variable}\), 1\)\n(?:(?!endif|else).*\n)*?\s*{line}(?!\w)(?![\s\S]*{name}(?!\w))"
+        rf"\A(?![\s\S]*^\s*{variable}\s*[:?+]?=)(?:(?!{passes})[\s\S])*?^ifeq \(\$\({variable}\), 1\)\n(?:(?!endif|else).*\n)*?\s*{line}(?!\w)(?![\s\S]*{passes})"
     )
 
 
@@ -568,7 +568,7 @@ def _fbneo_family(one_for: str, options: str, *built: Pin) -> Family:
     return Family(one_for, (*built, (_FBNEO_FILE, rf"^\t\toption_defs_us\[idx_var\]\.key\s+= {options}_core_options\[\w+\]\.option_name\.c_str\(\);")))
 
 
-_FBNEO_KEYS = _only(f"{_FBNEO}libretro.cpp", r"->option_name\s*=", (  # a switch's, a second switch's of the same name, and a cheat's
+_FBNEO_KEYS = _only(f"{_FBNEO}libretro.cpp", r"[.>]option_name\s*=(?!=)", (  # a switch's, a second switch's of the same name, and a cheat's
     r'\s*dip_option->option_name = SSTR\( "fbneo-dipswitch-" << drvname << "-" << option_name\.c_str\(\) \);',
     r'\s*dip_option->option_name = SSTR\( "fbneo-dipswitch-" << drvname << "-" << option_name\.c_str\(\) << "_" << dup_nbr \);',
     r'\s*cheat_option->option_name = SSTR\( "fbneo-cheat-" << num << "-" << drvname << "-" << option_name\.c_str\(\) \);',
@@ -583,8 +583,8 @@ _FBNEO_SET = Options(
             (_FBNEO_JNI, *_FBNEO_BUILD), (_passed_on(_FBNEO_MAKE, "ENABLE_RECOMPILER_FRAMEWORK", r"FBNEO_DEFINES \+= -DENABLE_RECOMPILER_FRAMEWORK"),),
         ),
         "USE_CYCLONE": Unset(_FBNEO_BUILD, (
-            _only(_FBNEO_JNI, r"USE_CYCLONE\s*[:?+]?=", (  # off, but for the 32-bit build
-                r"USE_CYCLONE\s*:= 0", r"ifeq \(\$\(TARGET_ARCH_ABI\),armeabi-v7a\)\n(?:(?!endif).*\n)*?\s*USE_CYCLONE\s*:= 1",
+            _only(_FBNEO_JNI, r"^[ \t]*USE_CYCLONE\s*[:?+]?=", (  # off, but for the 32-bit build
+                r"USE_CYCLONE\s*:= 0", r"ifeq \(\$\(TARGET_ARCH_ABI\),armeabi-v7a\)\n(?:(?!endif|else).*\n)*?\s*USE_CYCLONE\s*:= 1",
             )),
             _passed_on(_FBNEO_MAKE, "USE_CYCLONE", r"FBNEO_DEFINES\s*\+= -DUSE_CYCLONE"),
         )),
@@ -618,18 +618,18 @@ _FBNEO_SET = Options(
             _FBNEO_KEYS,
         ),
         "fbneo-ips-*": _fbneo_family(
-            "each IPS patch found for the game", "ips", _only(f"{_FBNEO}ips_manager.cpp", r"printf\w*\(szKey|->option_name\s*=", (
+            "each IPS patch found for the game", "ips", _only(f"{_FBNEO}ips_manager.cpp", r"printf\w*\(szKey|[.>]option_name\s*=(?!=)", (
                 r'\s*\w*printf\w*\(szKey, (?:[^",]*, )?"fbneo-ips-%s-%d", pszDrvName, nRet\);', r"\s*ips_option->option_name\s*= szKey;",
             )),
         ),
         "fbneo-romdata-*": _fbneo_family(
-            "each RomData file found for the game", "romdata", _only(f"{_FBNEO}romdata.cpp", r"printf\w*\(szKey|->option_name\s*=", (
+            "each RomData file found for the game", "romdata", _only(f"{_FBNEO}romdata.cpp", r"printf\w*\(szKey|[.>]option_name\s*=(?!=)", (
                 r'\s*\w*printf\w*\(szKey, (?:[^",]*, )?"fbneo-romdata-%s-%d", pszDrvName, nRet\);', r"\s*romdata_option->option_name\s*= szKey;",
             )),
         ),
         "fbneo-pgm2-ic-p*": Family("each memory card slot of a PGM2 game", (
             (f"{_FBNEO}retro_pgm2_cards.cpp", r'^\s*snprintf\(key, sizeof\(key\), "fbneo-pgm2-ic-p%d", slot \+ 1\);\n\s*s_opt_key_str\[slot\]\.assign\(key\);$'),
-            _only(f"{_FBNEO}retro_pgm2_cards.cpp", r"\bdef\.key\s*=", (r"\tdef\.key = s_opt_key_str\[slot\]\.c_str\(\);",)),
+            _only(f"{_FBNEO}retro_pgm2_cards.cpp", r"(?<!var)[.>]key\s*=(?!=)", (r"\tdef\.key = s_opt_key_str\[slot\]\.c_str\(\);",)),
             (f"{_FBNEO}retro_pgm2_cards.cpp", r"^void retro_pgm2_cards_push_options\(.*& vars_systems\)\n\{\n[^{}]*\n\n"  # which adds the slots' and no other
                                               r"\tfor \(int s = 0; s < s_pgm2_card_option_slots && s < 4; s\+\+\)\n\t\tvars_systems\.push_back\(&s_opt_def\[s\]\);\n\}(?![\s\S]*vars_systems)"),
             (_FBNEO_FILE, r"^\tretro_pgm2_cards_push_options\(vars_systems\);$"),
@@ -670,8 +670,8 @@ _MAME_SET = Options(
     families={"mame2003-plus_*cpu_clock_scale*": Family("each CPU of the game, by the game's name", (
         (_MAME_HEADER, r'^#define APPNAME\s+"mame2003-plus"$'),
         (_MAME, r"^    default_options\[OPT_CPU_CLOCK_SCALE \+ cpu\]\.key  = cpu_clock_scale_keys\[cpu\];$"),
-        (_MAME, r'^    if\(cpu == 0\)\n      sprintf\(cpu_clock_scale_keys\[cpu\], APPNAME"_%\.16s_cpu_clock_scale", game_driver->name\);\n'
-                r'    else\n      sprintf\(cpu_clock_scale_keys\[cpu\], APPNAME"_%\.16s_cpu_clock_scale_%d", game_driver->name, cpu \+ 1\);\n  \}$(?![\s\S]*\(cpu_clock_scale_keys)'),
+        (_MAME, r'^    if\(cpu == 0\)\n      s\w*printf\(cpu_clock_scale_keys\[cpu\], (?:[^",]*, )?APPNAME"_%\.16s_cpu_clock_scale", game_driver->name\);\n'
+                r'    else\n      s\w*printf\(cpu_clock_scale_keys\[cpu\], (?:[^",]*, )?APPNAME"_%\.16s_cpu_clock_scale_%d", game_driver->name, cpu \+ 1\);\n  \}$(?![\s\S]*\(cpu_clock_scale_keys)'),
     ))},
 )
 

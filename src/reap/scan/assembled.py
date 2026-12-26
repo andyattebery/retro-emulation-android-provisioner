@@ -135,10 +135,6 @@ class _Reader:
         self.found = Found(tree, options)
         self.function = _Function(build, options.assembled.function)
         self.statements = self.function.statements()
-        for statement in self.statements:
-            for token in statement.tokens:
-                if token.kind == "name" and any(define.takes_arguments for source in build.sources for define in source.defines.get(token.text, ())):
-                    raise ScanError(f"{self.at(statement)}: {token.text} in {self.function.name} is a macro that takes arguments, which this reader doesn't follow: what it does to the options has to be read")
         self.known = self._lines(options.assembled.known)
         self.families = self._lines(pin for family in options.families.values() for pin in family.rests_on)
         self._others(options.assembled.lists)
@@ -180,6 +176,16 @@ class _Reader:
         for number, line in enumerate(code_only(self.source.text).split("\n"), 1):
             if (found := naming.search(line)) and number not in but | self.known:
                 raise ScanError(f"{self.file}:{number}: names {found[1]} outside {self.function.name}: find what it does to the options, and list it in `known` in the core's Options, or teach the reader")
+
+    def macros(self, names: Iterable[str]) -> None:
+        """No macro of the file or of its headers can change an option unseen: none of the headers names one of `names`, and nothing
+        pastes the rest of a name onto its start, as `var_##name` does."""
+        for source in self.build.sources:
+            for found in re.finditer(r"\w+", source.code):
+                word = found[0]
+                if (word in names and source is not self.source) or (word.endswith("_") and any(name.startswith(word) for name in names)):
+                    what = "names an option's struct" if word in names else "starts a struct's name, for a macro to paste the rest onto"
+                    raise ScanError(f"{source.file}:{source.code.count(chr(10), 0, found.start()) + 1}: {word} {what}, which this reader doesn't follow: find what it does to the options, and teach the reader")
 
     def _others(self, names: Iterable[str]) -> None:
         """No other file of the core's names a list or a struct of this one's that isn't `static`, and so is every file's to change."""
@@ -258,6 +264,7 @@ class _Structs(_Reader):
         if not structs:
             raise ScanError(f"{self.file}: defines no {_TYPE} the build compiles: {_FIX}")
         names = {head[1] for head in heads}
+        self.macros(names)
         named = re.compile(rf"(?<!\w)({'|'.join(map(re.escape, sorted(names | set(how.lists))))})(?!\w)")
         sets = re.compile(
             rf"({'|'.join(map(re.escape, sorted(names)))}) \. (?:(?:{'|'.join(_NOT_READ)})|(desc|default_value)|values \[ (\d+) \] \. (value|label)) = (.+)"

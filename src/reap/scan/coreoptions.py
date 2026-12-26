@@ -369,7 +369,7 @@ class _Build:
         """A name is set where it's declared and nowhere else. One set again as the core runs stands for more than that text or list."""
         for source in self.sources:
             for found in re.finditer(rf"^(.*?)(?<![\w.>]){name}\s*(?:\[[^\]\n]*\]\s*)*=(?!=)", source.code, re.MULTILINE):
-                if re.fullmatch(r"\s*(?!else\b)(?:[\w:]+[\s*]+)+", found[1]) is None:  # else the type it's declared with
+                if re.fullmatch(r"\s*(?!else\b)(?:(?:\w+::)*\w+[\s*]+)+", found[1]) is None:  # else the type it's declared with
                     raise ScanError(f"{where}: {name} is set again on line {source.code.count(chr(10), 0, found.start(1)) + 1} of {source.file}, so what it stands for as the core runs has to be read")
 
 

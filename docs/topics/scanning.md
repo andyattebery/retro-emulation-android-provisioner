@@ -744,8 +744,8 @@ function and says which way it goes:
 of the forms the reader knows, or a line the `Options` lists: in `known`, for one that changes no option, or as a family's (below).
 So does a line anywhere else in the file, unless it only asks for an option's key, and one in another file that names a list or a
 struct every file can change. An option changed under a condition of its own, in a loop, or once it's in the list is a scanner
-problem too, and so are a second call that sends options, a macro that takes arguments in the function, and, in any core, a text the
-core sets again as it runs.
+problem too, and so are a second call that sends options, a macro that names a struct or pastes the rest of a name onto its start,
+and, in any core, a text the core sets again as it runs.
 
 What isn't caught:
 
