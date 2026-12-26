@@ -30,7 +30,8 @@ partly built. Updated 2026-12-25.
   - an app's first run, where it needs no taps, and `plan`'s warning about files left in an old folder, with `reap apply
     --move-files`.
 - **Not built yet:**
-  - core options: `cores.<core>.options` is refused until each core's options are read from its source;
+  - core options: reap knows the options of 21 of its 24 cores (feature 13) and writes none yet, so
+    `cores.<core>.options` is refused;
   - the import and automation routes;
   - writing a folder into a key that holds a list of them;
   - the device probe for apps with no public source;
@@ -296,9 +297,11 @@ checked, and on which device.
     the app's own settings import, scripted taps over adb, or by hand; the middle two aren't built yet.
   - `reap-scan models` probes a model's controller: what each button sends, in each arrangement the
     model offers. It also reads the model's screens: each one's size as held, its panel and its refresh rates.
-  - `reap-scan cores` reads two facts of each RetroArch core from its source, at the head of the branch the libretro
-    buildbot builds it from: its `library_name`, which RetroArch names the core's own folder and files after, and the
-    size and shape it draws each system at. PPSSPP's, Dolphin's, Flycast's, hakuX's and ARMSX2's scanners read their
+  - `reap-scan cores` reads three facts of each RetroArch core from its source, at the head of the branch the libretro
+    buildbot builds it from: its `library_name`, which RetroArch names the core's own folder and files after, the
+    size and shape it draws each system at, and the core's own options, each with its choices and its default, as the
+    core's Android build has them. FinalBurn Neo, MAME 2003-Plus and NeoCD build their list of options as they run,
+    so theirs aren't read. PPSSPP's, Dolphin's, Flycast's, hakuX's and ARMSX2's scanners read their
     app's own size.
   - `reap-scan folders import` stores each system's folder under `folders.roms`, from a library layout
     (copy-library's ES-DE layout), checked against ES-DE's systems.
@@ -316,6 +319,8 @@ checked, and on which device.
   - a core's `library_name` is a folder RetroArch looks in, so it's read from source like a key: a wrong
     one would put the core's file where RetroArch never looks, and no `plan` would show it;
   - the size a core draws at is often not the console's, so what scales it needs the core's own;
+  - a core's options file on a device holds one value for each option and says nothing of the other choices, so the
+    choices come from the source;
   - a preset or a parameter a RetroArch release renames is caught by a maintainer's scan, before a config that names
     it reaches a device.
 - **Details:** [scanning.md](topics/scanning.md)

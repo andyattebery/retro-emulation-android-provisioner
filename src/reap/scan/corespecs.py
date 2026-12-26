@@ -1,5 +1,6 @@
 """Where the core scanner reads each of reap's 24 cores: Spec, and SPECS, one for each (docs/topics/scanning.md#cores).
-reap.scan.cores holds the reader, and reap.scan.apps.native the reader of the frames."""
+reap.scan.cores holds the reader, reap.scan.apps.native the reader of the frames, and reap.scan.coreoptions the reader of the
+options."""
 
 from __future__ import annotations
 
@@ -7,6 +8,7 @@ import re
 from dataclasses import dataclass, field
 
 from reap.scan.apps.native import Frame, PerGame, Pin, Read, Stated
+from reap.scan.coreoptions import Open, Options, Set, Table, Unset
 
 
 @dataclass(frozen=True)
@@ -16,7 +18,8 @@ class Spec:
     one identifier or a call, and beats a same-file #define, which a subset build may redefine (FBNeo's APP_TITLE).
     `defines` holds a value the build passes with -D (VICE's CORE_NAME), and beats a same-file #define, such as an
     #ifndef fallback the build's value overrides; its source is the build recipe, as the branch's is. `native` holds, for
-    each of reap's systems the core may run, how the frame it draws while a game runs is read."""
+    each of reap's systems the core may run, how the frame it draws while a game runs is read. `options` says where the core's
+    own options are read, None for a core whose options no reader reads yet."""
 
     repository: str
     branch: str
@@ -24,6 +27,7 @@ class Spec:
     macro: tuple[str, str] | None = None
     defines: dict[str, str] = field(default_factory=dict)
     native: dict[str, Frame | PerGame] = field(default_factory=dict)
+    options: Options | None = None
 
 
 def _default(file: str, key: str, value: str, table: str = "") -> Pin:
@@ -48,7 +52,7 @@ def _within(file: str, function: str, line: str) -> Pin:
 # lines above or below it too, so that it meets one place.
 
 _A5200 = "libretro/libretro.c"
-_A5200_OUT = ((_A5200, r"^\s*video_cb\(video_buffer, A5200_VIDEO_WIDTH, A5200_VIDEO_HEIGHT,"),)
+_A5200_OUT = ((_A5200, r"^\s*video_cb\(dst, A5200_VIDEO_WIDTH, A5200_VIDEO_HEIGHT, pitch\);"),)
 
 _BLUEMSX_OPTIONS = ("libretro_core_options.h", "option_defs_us_v2")  # of its two lists, the one RetroArch takes
 _BLUEMSX_OUT = (
@@ -353,6 +357,185 @@ _JAGUAR = "libretro.c"
 _JAGUAR_OPTIONS = "libretro_core_options.h"
 _JAGUAR_SCALE = _default(_JAGUAR_OPTIONS, "virtualjaguar_internal_resolution", "1x")
 
+# What each core's Android arm64 build defines of the names its options file asks about. A build is its jni/Android.mk (mGBA's
+# is its CMakeLists.txt), the makefiles that includes, and the variables its .gitlab-ci.yml passes.
+# Where a makefile's variable decides, the line is the last of its file that sets it (`_last`), so that a later one there shows.
+_SAMPLES = "libretro-common's example cores, which no core's build compiles"
+
+
+def _last(variable: str) -> str:
+    """The end of a pattern for a line that sets a makefile's variable, that no line further down sets again."""
+    return rf"(?![\s\S]*^\s*{variable}\s*[:?+]?=)"
+
+
+def _unset(files: tuple[str, ...], *names: str) -> dict[str, Set | Unset]:
+    """The names a build doesn't define, each held to the same build files."""
+    return {name: Unset(files) for name in names}
+
+
+_GAMBATTE_JNI = "libgambatte/libretro/jni/Android.mk"
+_GAMBATTE_SET = Options(
+    "libgambatte/libretro/libretro_core_options.h",
+    flags={
+        "HAVE_NETWORK": Set(((_GAMBATTE_JNI, r"^HAVE_NETWORK := 1$" + _last("HAVE_NETWORK")), (_GAMBATTE_JNI, r"^ifeq \(\$\(HAVE_NETWORK\),1\)\n\s*COREFLAGS \+= -DHAVE_NETWORK$"))),
+        **_unset((_GAMBATTE_JNI, "libgambatte/libretro/jni/Application.mk", "Makefile.common"), "PS2", "PSP", "VITA", "_3DS", "DINGUX"),
+    },
+)
+
+
+def _gx_flag(define: str) -> Set:
+    return Set((("libretro/jni/Android.mk", rf"^COREFLAGS := .* -D{define}(?= )(?![\s\S]*-U{define.partition('=')[0]}\b)"),))
+
+
+_GX_SET = Options(  # the file defines HAVE_OVERCLOCK and HAVE_EQ itself, from the first two
+    _GX_OPTIONS,
+    flags={
+        "M68K_OVERCLOCK_SHIFT": Set(_gx_flag("M68K_OVERCLOCK_SHIFT=20").rests_on, "20"), "Z80_OVERCLOCK_SHIFT": Set(_gx_flag("Z80_OVERCLOCK_SHIFT=20").rests_on, "20"),
+        **{name: _gx_flag(name) for name in ("HAVE_YM3438_CORE", "HAVE_OPLL_CORE", "USE_PER_SOUND_CHANNELS_CONFIG")},
+    },
+)
+
+_VB_JNI = "jni/Android.mk"
+_VB_CI = (  # the arm64 job sets neither HAVE_VR nor HAVE_GLES, as other jobs do, and nor does what it extends
+    (".gitlab-ci.yml", r"^android-arm64-v8a:\n  extends:\n    - \.libretro-android-jni-arm64-v8a\n    - \.core-defs\n(?!  )"),
+    (".gitlab-ci.yml", r"^\.core-defs:\n  variables:\n    JNI_PATH: \.\n    CORENAME: mednafen_vb\n(?!  )"),
+)
+_VB_SET = Options(
+    "libretro_core_options.h",
+    headers=("libretro_vr.h",),  # which works out VB_VR_ENABLED. The options file doesn't include it; libretro.cpp includes it first
+    flags={
+        "HAVE_VR": Set(((_VB_JNI, r"^HAVE_VR\s+\?= 1$" + _last("HAVE_VR")), *_VB_CI, (_VB_JNI, r"^ifeq \(\$\(HAVE_VR\),1\)\n\s*COREFLAGS \+= -DHAVE_VR$"))),
+        "HAVE_OPENGLES2": Set(((_VB_JNI, r"^HAVE_GLES\s+\?= 1$" + _last("HAVE_GLES")), *_VB_CI, (_VB_JNI, r"^ifeq \(\$\(HAVE_GLES\),1\)\n\s*COREFLAGS \+= -DHAVE_OPENGLES2$"))),
+        "WANT_32BPP": Set(((_VB_JNI, r"^NEED_BPP\s+:= 32$" + _last("NEED_BPP")), ("Makefile.common", r"^ifeq \(\$\(NEED_BPP\), 32\)\nFLAGS \+= -DWANT_32BPP$"))),
+        "HAVE_OPENGL": Unset((_VB_JNI, "jni/Application.mk"), (
+            *_VB_CI, ("libretro.cpp", r'\A(?:(?!#include "libretro_core_options\.h")[\s\S])*?^#include "libretro_vr\.h"$'),  # the header before the options
+        )),
+    },
+)
+
+_MGBA_CMAKE = "CMakeLists.txt"
+_MGBA_COLORS = ((  # set, changed for the PS2 alone, and passed on
+    _MGBA_CMAKE, r'^\s*set\(LIBRETRO_COLOR_DEFINES "COLOR_16_BIT;COLOR_5_6_5"\)\n\s*if\(PS2\)\n(?:(?!\s*endif).*\n)*\s*endif\(\)\n'
+                 r"(?:(?!.*LIBRETRO_COLOR_DEFINES).*\n)*.*COMPILE_DEFINITIONS .*\$\{LIBRETRO_COLOR_DEFINES\}",
+),)
+_MGBA_SET = Options(
+    _MGBA_OPTIONS,
+    flags={name: Set(_MGBA_COLORS) for name in ("COLOR_16_BIT", "COLOR_5_6_5")},
+    filled={"mgba_gb_colors": Table("src/gb/overrides.c", "_colorPresets", (
+        (_MGBA, r'if \(strcmp\(option_defs_us\[colorOpt\]\.key, "mgba_gb_colors"\) == 0\) \{\s*break;'),
+        (_MGBA, r"^\s*option_defs_us\[colorOpt\]\.values\[i\]\.value = presets\[i\]\.name;"),
+        ("src/gb/overrides.c", r"^\s*\*presets = _colorPresets;"),
+    ))},
+)
+
+# Mupen64Plus-Next has two Android builds, and reap installs the first in defaults.yaml: OpenGL ES 3's.
+_N64_JNI = "libretro/jni/Android.mk"
+_N64_MAKE = "Makefile.common"
+_N64_GLES3 = (
+    (".gitlab-ci.yml", r"^\.core-defs-gles3:\n\s*extends: \.core-defs\n\s*variables:\n\s*CORENAME: mupen64plus_next_gles3\n\s*GLES3: 1$"),
+    (".gitlab-ci.yml", r"^android-arm64-v8a-gles3:\n\s*extends:\n\s*- \.libretro-android-jni-arm64-v8a\n\s*- \.core-defs-gles3$"),
+    (_N64_JNI, r"^ifeq \(\$\(GLES3\),1\)\n\s*GLLIB := -lGLESv3\nelse\n\s*GLES  := 1$"),
+)
+_N64_ARM64 = r"^else ifeq \(\$\(TARGET_ARCH_ABI\),arm64-v8a\)\n(?:(?!else|endif).*\n)*?"  # on through the arm64 build's own lines
+
+
+def _n64_part(variable: str, passed_on: str) -> Set:
+    """A part of the core that jni/Android.mk turns on for arm64, and the line of Makefile.common that defines its name for C,
+    since libretro.c includes the options file."""
+    return Set(((_N64_JNI, rf"{_N64_ARM64}\s*{variable} = 1$" + _last(variable)), (_N64_MAKE, passed_on)))
+
+
+_N64_SET = Options(
+    _N64_OPTIONS,
+    headers=("custom/mupen64plus-next_common.h",),  # CORE_NAME, the start of every key
+    flags={
+        "HAVE_OPENGLES": Set((*_N64_GLES3, (_N64_MAKE, r"^\s*GLFLAGS \+= -DEGL -DHAVE_OPENGLES -DHAVE_OPENGLES3 -DGLES3$"))),
+        "HAVE_OPENGLES2": Unset((_N64_JNI, ".gitlab-ci.yml"), (*_N64_GLES3, (_N64_MAKE, r"^else ifeq \(\$\(GLES\),1\)\n\s*GLFLAGS \+= -DEGL -DHAVE_OPENGLES -DHAVE_OPENGLES2 -DGLES2$"))),
+        "HAVE_THR_AL": _n64_part("HAVE_THR_AL", r"^ifeq \(\$\(HAVE_THR_AL\), 1\)\nCFLAGS\s*\+= -DHAVE_THR_AL$"),
+        "HAVE_PARALLEL_RDP": _n64_part("HAVE_PARALLEL_RDP", r"^ifeq \(\$\(HAVE_PARALLEL_RDP\),1\)\n(?:(?!endif).*\n)*?\s*CFLAGS\s*\+= .*-DHAVE_PARALLEL_RDP$"),
+        "HAVE_PARALLEL_RSP": _n64_part("HAVE_PARALLEL_RSP", r"^\s*CFLAGS \+= -DHAVE_PARALLEL_RSP "),
+        "HAVE_LLE": Set(((_N64_JNI, rf"{_N64_ARM64}\s*LLE = 1$" + _last("LLE")), (_N64_JNI, r"^ifeq \(\$\(LLE\), 1\)\n\s*COREFLAGS \+= -DHAVE_LLE$"))),
+        "DYNAREC": Set((
+            (_N64_JNI, rf"{_N64_ARM64}\s*WITH_DYNAREC := aarch64$(?!(?:.*\n)*?endif\n[\s\S]*^\s*WITH_DYNAREC\s*[:?]?=)"),  # nor set again below the block
+            (_N64_MAKE, r"^ifeq \(\$\(WITH_DYNAREC\), aarch64\)\n\s*DYNAREC_USED = 1$"),
+            (_N64_MAKE, r"^ifeq \(\$\(DYNAREC_USED\),0\)\nelse\n\s*DYNAFLAGS \+= -DDYNAREC "),
+        )),
+        **_unset((_N64_JNI, "libretro/jni/Application.mk", _N64_MAKE, ".gitlab-ci.yml"), "VC", "HAVE_LIBNX", "CORE_NAME"),
+    },
+    passed={"libretro-common/samples/": _SAMPLES},
+)
+
+_PICO_JNI = "jni/Android.mk"
+_PICO_SET = Options(_PICO_OPTIONS, flags={"DRC_SH2": Unset((_PICO_JNI, "jni/Application.mk"), (
+    (_PICO_JNI, r"^use_sh2drc\s*:= 0$"),
+    (_PICO_JNI, r"^ifeq \(\$\(TARGET_ARCH\),arm\)\n(?:(?!endif).*\n)*?\s*use_sh2drc\s*:= 1$" + _last("use_sh2drc")),  # the 32-bit build's
+    ("platform/common/common.mak", r'^ifeq "\$\(use_sh2drc\)" "1"\nDEFINES \+= DRC_SH2$'),
+))})
+
+_VICE_BUILD = ("jni/Android.mk", "jni/Application.mk", "Makefile.common", "Makefile.x64sc")
+_VICE_SET = Options(
+    _VICE,
+    headers=("retrodep/archdep.h", "libretro/libretro-core.h"),
+    flags={
+        "__X64SC__": Set((
+            ("jni/Android.mk", r"^EMUTYPE\s+\?= x64$" + _last("EMUTYPE")),
+            (".gitlab-ci.yml", r"^\s*- CORENAME: vice_x64sc\n\s*EMUTYPE: x64sc$"),
+            ("Makefile.common", r"^else ifeq \(\$\(EMUTYPE\), x64sc\)\n\s*include \$\(CORE_DIR\)/Makefile\.x64sc$"),
+            ("Makefile.x64sc", r"^COMMONFLAGS \+= -D__X64SC__$"),
+        )),
+        **_unset(
+            _VICE_BUILD, "__X64__", "__X128__", "__X64DTV__", "__XSCPU64__", "__XPLUS4__", "__XVIC__", "__XPET__", "__XCBM2__", "__XCBM5x0__",
+            "__WIN32__", "PSP", "VITA", "__SWITCH__", "DINGUX",
+        ),
+        "HAVE_RESID33": Unset(  # Makefile.x64sc passes it on, from a variable nothing in the repository sets
+            ("jni/Android.mk", "jni/Application.mk", "Makefile.common", ".gitlab-ci.yml"), ((
+                "Makefile.x64sc", r"\A(?![\s\S]*^\s*HAVE_RESID33\s*[:?]?=)[\s\S]*?^ifeq \(\$\(HAVE_RESID33\), 1\)\nCOMMONFLAGS \+= -DHAVE_RESID33$",
+            ),),
+        ),
+    },
+    filled={
+        "vice_cartridge": Open((
+            (_VICE, r'^\s*else if \(!strcmp\(option_defs_us\[i\]\.key, "vice_cartridge"\)\)\s*\{\s*j = 0;\s*option_defs_us\[i\]\.values\[j\]\.value = "none";\s*'
+                    r'option_defs_us\[i\]\.values\[j\]\.label = "disabled";'),
+            (_VICE, r"^\s*vice_carts\[j\]\.value = strdup\(cart_value\);"),  # then each cartridge file on the device
+        ), always=(("none", "disabled"),)),
+        "vice_mapper_*": Open((  # from retro_keys, less some of its rows for some of the options
+            (_VICE, r'^\s*if \(strstr\(option_defs_us\[i\]\.key, "vice_mapper_"\)\)$'),
+            (_VICE, r"^\s*option_defs_us\[i\]\.values\[j\]\.value = retro_keys\[j \+ hotkeys_skipped \+ 1\]\.value;"),
+        )),
+    },
+    passed={"libretro-common/samples/": _SAMPLES},
+)
+
+_JAGUAR_SET = Options(
+    _JAGUAR_OPTIONS,
+    filled={"virtualjaguar_netlink_host": Open((  # the players it finds on the network join the ones listed
+        (_JAGUAR, r"^\s*option_defs_us\[idx\]\.values\[n\]\.value = netlink_peer_value\[i\];"),
+        # the two calls that send the list again, this one's and the one with help amended, and no third
+        (_JAGUAR, r"^\s*return environ_cb\(RETRO_ENVIRONMENT_SET_CORE_OPTIONS_V2, &options_us\);(?:(?!RETRO_ENVIRONMENT_SET_CORE_OPTIONS_V2,)[\s\S])*"
+                  r"^\s*return environ_cb\(RETRO_ENVIRONMENT_SET_CORE_OPTIONS_V2, &explain_opts\);(?![\s\S]*RETRO_ENVIRONMENT_SET_(?:CORE_OPTIONS(?:_V2)?(?:_INTL)?|VARIABLES)\b)"),
+    ))},
+    passed={
+        _JAGUAR: "it sends the options file's own list again, with a network player's address added or a help text amended",
+        "app/": "a desktop frontend that runs the core, which the core's build doesn't compile",
+        "test/": "the core's tests, which its build doesn't compile",
+    },
+)
+
+_SATURN_JNI = "yabause/src/libretro/jni/Android.mk"
+_SATURN_MAKE = "yabause/src/libretro/Makefile.common"
+_SATURN_SET = Options(
+    "yabause/src/libretro/libretro.c",
+    flags={
+        "DYNAREC_DEVMIYAX": Set((
+            (_SATURN_JNI, r"^else ifeq \(\$\(TARGET_ARCH_ABI\),arm64-v8a\)\n\s*DYNAREC_DEVMIYAX = 1$" + _last("DYNAREC_DEVMIYAX")),
+            (_SATURN_MAKE, r"^ifeq \(\$\(DYNAREC_DEVMIYAX\), 1\)\n\s*FLAGS \+= -DDYNAREC_DEVMIYAX=1$"),
+        )),
+        **_unset((_SATURN_JNI, "yabause/src/libretro/jni/Application.mk", _SATURN_MAKE), "__APPLE__"),
+    },
+    passed={"yabause/src/libretro/libretro-common/samples/": _SAMPLES},
+)
+
 # reap's 24 cores (defaults.yaml's). The branch is the one libretro-super's Android recipe builds; a5200 and picodrive
 # aren't in that recipe, so theirs is the default branch, which their own CI builds for Android.
 SPECS: dict[str, Spec] = {
@@ -363,6 +546,7 @@ SPECS: dict[str, Spec] = {
             Read(_A5200, r"^#define A5200_VIDEO_HEIGHT (\d+)$", _A5200_OUT),
             Read(_A5200, r"^\s*info->geometry\.aspect_ratio = ([\d.]+)f / ([\d.]+)f;"),
         )},
+        options=Options("libretro/libretro_core_options.h"),
     ),
     "bluemsx": Spec(
         "https://github.com/libretro/blueMSX-libretro.git", "master", "libretro.c",
@@ -375,6 +559,7 @@ SPECS: dict[str, Spec] = {
                 *_BLUEMSX_OUT[1:],
             )),
         )),
+        options=Options(_BLUEMSX_OPTIONS[0]),
     ),
     "fbneo": Spec(
         "https://github.com/libretro/FBNeo.git", "master", "src/burner/libretro/libretro.cpp",
@@ -388,6 +573,7 @@ SPECS: dict[str, Spec] = {
     "gambatte": Spec(
         "https://github.com/libretro/gambatte-libretro.git", "master", _GAMBATTE,
         native={"nintendo_game_boy": _GAMBATTE_GAME_BOY, "nintendo_game_boy_color": _GAMBATTE_GAME_BOY},
+        options=_GAMBATTE_SET,
     ),
     "genesis_plus_gx": Spec(
         "https://github.com/libretro/Genesis-Plus-GX.git", "master", _GX,
@@ -395,6 +581,7 @@ SPECS: dict[str, Spec] = {
             "sega_cd": _GX_16_BIT, "sega_game_gear": _GX_GAME_GEAR, "sega_genesis": _GX_16_BIT,
             "sega_master_system": _GX_8_BIT, "sega_sg_1000": _GX_8_BIT,
         },
+        options=_GX_SET,
     ),
     "handy": Spec(
         "https://github.com/libretro/libretro-handy.git", "master", _HANDY,
@@ -407,6 +594,12 @@ SPECS: dict[str, Spec] = {
                 (_HANDY, r"^#define RETRO_LYNX_HEIGHT\s+102$"),
             )),
         )},
+        options=Options(
+            "libretro/libretro_core_options.h",
+            flags={"FRONTEND_SUPPORTS_XRGB8888": Unset(  # Makefile, the desktop build, sets it, and Makefile.common puts it in FLAGS
+                ("jni/Android.mk", "jni/Application.mk"), (("jni/Android.mk", r"^COREFLAGS := -DANDROID (?!.*\$\(FLAGS\)).* \$\(INCFLAGS\)$(?![\s\S]*\$\(FLAGS\))"),),
+            )},
+        ),
     ),
     "mame2003_plus": Spec(
         "https://github.com/libretro/mame2003-plus-libretro.git", "master", "src/mame2003/mame2003.c",
@@ -415,10 +608,12 @@ SPECS: dict[str, Spec] = {
     "mednafen_ngp": Spec(
         "https://github.com/libretro/beetle-ngp-libretro.git", "master", "libretro.c",
         native={"snk_neo_geo_pocket": _NEO_GEO_POCKET, "snk_neo_geo_pocket_color": _NEO_GEO_POCKET},
+        options=Options("libretro_core_options.h"),
     ),
     "mednafen_pce_fast": Spec(
         "https://github.com/libretro/beetle-pce-fast-libretro.git", "master", "libretro.c",
         native={"nec_turbografx_16": _PC_ENGINE, "nec_turbografx_cd": _PC_ENGINE},
+        options=Options(_PCE_OPTIONS),
     ),
     "mednafen_supergrafx": Spec(
         "https://github.com/libretro/beetle-supergrafx-libretro.git", "master", "libretro.cpp",
@@ -430,6 +625,7 @@ SPECS: dict[str, Spec] = {
             ),
             "nec_turbografx_16": _SUPERGRAFX_PC_ENGINE, "nec_turbografx_cd": _SUPERGRAFX_PC_ENGINE,
         },
+        options=Options(_PCE_OPTIONS),
     ),
     "mednafen_vb": Spec(
         "https://github.com/libretro/beetle-vb-libretro.git", "master", "libretro.cpp",
@@ -438,10 +634,12 @@ SPECS: dict[str, Spec] = {
             Stated(224, _VIRTUAL_BOY_OUT),
             Stated(384 / 224, (("libretro.cpp", r"^\s*info\.geometry\.aspect_ratio = \(float\) width / \(float\) height;"), *_VIRTUAL_BOY_OUT)),
         )},
+        options=_VB_SET,
     ),
     "mesen": Spec(
         "https://github.com/libretro/Mesen.git", "master", "Libretro/libretro.cpp",
         native={"nintendo_famicom_disk_system": _MESEN, "nintendo_nes": _MESEN},
+        options=Options(_MESEN_OPTIONS),
     ),
     "mesen-s": Spec(
         "https://github.com/libretro/Mesen-S.git", "master", _MESEN_S,
@@ -449,6 +647,7 @@ SPECS: dict[str, Spec] = {
             "nintendo_game_boy": _MESEN_S_GAME_BOY, "nintendo_game_boy_color": _MESEN_S_GAME_BOY, "nintendo_snes": _MESEN_S_SNES,
             "nintendo_super_game_boy": _MESEN_S_SUPER_GAME_BOY,
         },
+        options=Options(_MESEN_S),
     ),
     "mgba": Spec(
         "https://github.com/libretro/mgba.git", "master", _MGBA,
@@ -470,6 +669,7 @@ SPECS: dict[str, Spec] = {
                 )),
             ),
         },
+        options=_MGBA_SET,
     ),
     "mupen64plus_next": Spec(
         "https://github.com/libretro/mupen64plus-libretro-nx.git", "develop", "libretro/libretro.c",
@@ -482,6 +682,7 @@ SPECS: dict[str, Spec] = {
                 _default(_N64_OPTIONS, "-aspect", "4:3"),
             )),
         )},
+        options=_N64_SET,
     ),
     "neocd": Spec(
         "https://github.com/libretro/neocd_libretro.git", "master", "src/libretro.cpp",
@@ -512,6 +713,7 @@ SPECS: dict[str, Spec] = {
                 Stated(256 / 192, (*_PICO_ASPECT, _PICO_8_BIT, ("pico/mode4.c", r"^\s*int lines = 192, columns = 256, loffs, coffs;"))),
             ),
         },
+        options=_PICO_SET,
     ),
     "pokemini": Spec(
         "https://github.com/libretro/PokeMini.git", "master", _POKEMINI,
@@ -520,6 +722,7 @@ SPECS: dict[str, Spec] = {
             Stated(64 * 4, ((_POKEMINI, r"^\s*video_height = PM_SCEEN_HEIGHT \* video_scale;"), _POKEMINI_HEIGHT, *_POKEMINI_OUT)),
             Stated(96 / 64, ((_POKEMINI, r"^\s*info->geometry\.aspect_ratio = \(float\)video_width / \(float\)video_height;"), _POKEMINI_WIDTH, _POKEMINI_HEIGHT)),
         )},
+        options=Options("libretro/libretro_core_options.h", flags=_unset(("jni/Android.mk", "jni/Application.mk", "build/Makefile.common"), "_3DS")),
     ),
     "prosystem": Spec(
         "https://github.com/libretro/prosystem-libretro.git", "master", _PROSYSTEM,
@@ -528,6 +731,7 @@ SPECS: dict[str, Spec] = {
             Stated(248 - 26 + 1, ((_PROSYSTEM, r"^\s*videoHeight = Rect_GetHeight\(&maria_visibleArea\);"), *_PROSYSTEM_OUT)),
             Read(_PROSYSTEM, r"^\s*info->geometry\.aspect_ratio = ([\d.]+) / ([\d.]+);"),
         )},
+        options=Options("core/libretro_core_options.h"),
     ),
     "snes9x": Spec(
         "https://github.com/libretro/snes9x.git", "master", _SNES9X,
@@ -544,6 +748,7 @@ SPECS: dict[str, Spec] = {
                 _default(_SNES9X_OPTIONS, "snes9x_aspect", "4:3"),
             )),
         )},
+        options=Options(_SNES9X_OPTIONS),
     ),
     "stella": Spec(
         "https://github.com/stella-emu/stella.git", "master", _STELLA,
@@ -565,6 +770,7 @@ SPECS: dict[str, Spec] = {
                 _STELLA_ACROSS, *_STELLA_LINES,
             )),
         )},
+        options=Options(_STELLA),
     ),
     "vice_x64sc": Spec(
         "https://github.com/libretro/vice-libretro.git", "master", _VICE,
@@ -591,6 +797,7 @@ SPECS: dict[str, Spec] = {
                 _default(_VICE, "vice_aspect_ratio", "auto"), _VICE_MODEL,
             )),
         )},
+        options=_VICE_SET,
     ),
     "virtualjaguar": Spec(
         "https://github.com/libretro/virtualjaguar-libretro.git", "master", _JAGUAR,
@@ -603,6 +810,7 @@ SPECS: dict[str, Spec] = {
                 _default(_JAGUAR_OPTIONS, "virtualjaguar_widescreen", "disabled"),
             )),
         )},
+        options=_JAGUAR_SET,
     ),
     "yabasanshiro": Spec(
         "https://github.com/libretro/yabause.git", "yabasanshiro", "yabause/src/libretro/libretro.c",
@@ -610,5 +818,6 @@ SPECS: dict[str, Spec] = {
             ("yabause/src/libretro/libretro.c", r"^\s*VIDCore->GetNativeResolution\(&game_width, &game_height, &game_interlace\);"),
             ("yabause/src/libretro/libretro.c", r'"Resolution Mode \(restart\); original\|'),
         ))},
+        options=_SATURN_SET,
     ),
 }

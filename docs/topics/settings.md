@@ -387,7 +387,7 @@ apps:
 Rules:
 
 - **Checked against the stored scan:** reap validates a raw key against every key that app has, and a
-  core's options against every option that core has, once its stored facts hold them. An unknown key is an
+  core's options against every option that core has, once core options are built. An unknown key is an
   error, with the closest known key suggested, as for every other key
   ([configuration.md](configuration.md#validation)). A value is checked against the key's type, and against
   its values when it's an enum.

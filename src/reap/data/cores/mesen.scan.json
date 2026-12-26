@@ -7,5 +7,30 @@
     "nintendo_famicom_disk_system": {"size": [256, 240], "aspect": 1.219},
     "nintendo_nes": {"size": [256, 240], "aspect": 1.219}
   },
-  "options": null
+  "options": {
+    "mesen_aspect_ratio": {"label": "Aspect Ratio", "default": "Auto", "values": [["Auto", null], ["No Stretching", null], ["NTSC", null], ["PAL", null], ["4:3", null], ["4:3 (Preserved)", null], ["16:9", null], ["16:9 (Preserved)", null]]},
+    "mesen_audio_sample_rate": {"label": "Sound Output Sample Rate", "default": "48000", "values": [["11025", null], ["22050", null], ["44100", null], ["48000", null], ["96000", null]]},
+    "mesen_controllerturbospeed": {"label": "Controller Turbo Speed", "default": "Fast", "values": [["Slow", null], ["Normal", null], ["Fast", null], ["Very Fast", null], ["Disabled", null]]},
+    "mesen_disable_noise_mode_flag": {"label": "Disable Noise channel mode flag", "default": "disabled", "values": [["disabled", null], ["enabled", null]]},
+    "mesen_fake_stereo": {"label": "Enable fake stereo effect", "default": "disabled", "values": [["disabled", null], ["enabled", null]]},
+    "mesen_fdsautoinsertdisk": {"label": "FDS: Automatically insert disk", "default": "disabled", "values": [["disabled", null], ["enabled", null]]},
+    "mesen_fdsfastforwardload": {"label": "FDS: Fast forward while loading", "default": "disabled", "values": [["disabled", null], ["enabled", null]]},
+    "mesen_hdpacks": {"label": "Enable HD Packs", "default": "enabled", "values": [["disabled", null], ["enabled", null]]},
+    "mesen_mute_triangle_ultrasonic": {"label": "Reduce popping on Triangle channel", "default": "enabled", "values": [["disabled", null], ["enabled", null]]},
+    "mesen_nospritelimit": {"label": "Remove sprite limit", "default": "disabled", "values": [["disabled", null], ["enabled", null]]},
+    "mesen_ntsc_filter": {"label": "NTSC filter", "default": "Disabled", "values": [["Disabled", null], ["Composite (Blargg)", null], ["S-Video (Blargg)", null], ["RGB (Blargg)", null], ["Monochrome (Blargg)", null], ["Bisqwit 2x", null], ["Bisqwit 4x", null], ["Bisqwit 8x", null]]},
+    "mesen_overclock": {"label": "Overclock", "default": "None", "values": [["None", null], ["Low", null], ["Medium", null], ["High", null], ["Very High", null]]},
+    "mesen_overclock_type": {"label": "Overclock Type", "default": "Before NMI (Recommended)", "values": [["Before NMI (Recommended)", null], ["After NMI", null]]},
+    "mesen_overscan_down": {"label": "Bottom Overscan", "default": "None", "values": [["None", null], ["4px", null], ["8px", null], ["12px", null], ["16px", null], ["20px", null], ["24px", null]]},
+    "mesen_overscan_left": {"label": "Left Overscan", "default": "None", "values": [["None", null], ["4px", null], ["8px", null], ["12px", null], ["16px", null]]},
+    "mesen_overscan_right": {"label": "Right Overscan", "default": "None", "values": [["None", null], ["4px", null], ["8px", null], ["12px", null], ["16px", null]]},
+    "mesen_overscan_up": {"label": "Top Overscan", "default": "None", "values": [["None", null], ["4px", null], ["8px", null], ["12px", null], ["16px", null], ["20px", null], ["24px", null]]},
+    "mesen_palette": {"label": "Palette", "default": "Default", "values": [["Default", null], ["Composite Direct (by FirebrandX)", null], ["Nes Classic", null], ["Nestopia (RGB)", null], ["Original Hardware (by FirebrandX)", null], ["PVM Style (by FirebrandX)", null], ["Sony CXA2025AS", null], ["Unsaturated v6 (by FirebrandX)", null], ["YUV v3 (by FirebrandX)", null], ["Wavebeam (by nakedarthur)", null], ["Custom", null], ["Raw", null]]},
+    "mesen_ramstate": {"label": "Default power-on state for RAM", "default": "All 0s (Default)", "values": [["All 0s (Default)", null], ["All 1s", null], ["Random Values", null]]},
+    "mesen_reduce_dmc_popping": {"label": "Reduce popping on DMC channel", "default": "enabled", "values": [["disabled", null], ["enabled", null]]},
+    "mesen_region": {"label": "Region", "default": "Auto", "values": [["Auto", null], ["NTSC", null], ["PAL", null], ["Dendy", null]]},
+    "mesen_screenrotation": {"label": "Screen Rotation", "default": "None", "values": [["None", null], ["90 degrees", null], ["180 degrees", null], ["270 degrees", null]]},
+    "mesen_shift_buttons_clockwise": {"label": "Shift A/B/X/Y clockwise", "default": "disabled", "values": [["disabled", null], ["enabled", null]]},
+    "mesen_swap_duty_cycle": {"label": "Swap Square channel duty cycles", "default": "disabled", "values": [["disabled", null], ["enabled", null]]}
+  }
 }

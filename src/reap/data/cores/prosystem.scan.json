@@ -6,5 +6,10 @@
   "native": {
     "atari_7800": {"size": [320, 223], "aspect": 1.333}
   },
-  "options": null
+  "options": {
+    "prosystem_color_depth": {"label": "Color Depth (Restart)", "default": "16bit", "values": [["16bit", "Thousands (16-bit)"], ["24bit", "Millions (24-bit)"]]},
+    "prosystem_gamepad_dual_stick_hack": {"label": "Dual Stick Controller", "default": "disabled", "values": [["disabled", null], ["enabled", null]]},
+    "prosystem_low_pass_filter": {"label": "Audio Filter", "default": "disabled", "values": [["disabled", null], ["enabled", null]]},
+    "prosystem_low_pass_range": {"label": "Audio Filter Level", "default": "60", "values": [["5", "5%"], ["10", "10%"], ["15", "15%"], ["20", "20%"], ["25", "25%"], ["30", "30%"], ["35", "35%"], ["40", "40%"], ["45", "45%"], ["50", "50%"], ["55", "55%"], ["60", "60%"], ["65", "65%"], ["70", "70%"], ["75", "75%"], ["80", "80%"], ["85", "85%"], ["90", "90%"], ["95", "95%"]]}
+  }
 }

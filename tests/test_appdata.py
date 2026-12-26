@@ -16,6 +16,7 @@ from reap.appdata import (
     Carried,
     Chords,
     Command,
+    CoreOption,
     CoreSource,
     DeviceKey,
     Emulator,
@@ -1455,8 +1456,9 @@ def test_stored_core_round_trips_and_refuses_a_hand_edit(tmp_path):
     (tmp_path / "snes9x.scan.json").write_text(text.replace(", ", ","))
     with pytest.raises(ConfigError, match="edited by hand; accept the core again"):
         load_core(tmp_path, "snes9x")
-    with pytest.raises(ValueError, match="options"):
-        StoredCore("snes9x", CoreSource("u", "master", "c"), "Snes9x", options=[])
+    for options in ([], {}):  # null is what says they aren't read
+        with pytest.raises(ValueError, match="options is a map of the core's options, or null when they aren't read"):
+            StoredCore("snes9x", CoreSource("u", "master", "c"), "Snes9x", options=options)
     with pytest.raises(ValueError, match="library_name is non-empty text"):
         StoredCore("snes9x", CoreSource("u", "master", "c"), "")
     with pytest.raises(ValueError, match="native.nintendo_snes is a size and an aspect, or null, not 224"):
@@ -1464,6 +1466,36 @@ def test_stored_core_round_trips_and_refuses_a_hand_edit(tmp_path):
     with pytest.raises(ValueError, match="native: a system id is non-empty text, not ''"):
         StoredCore("snes9x", CoreSource("u", "master", "c"), "Snes9x", {"": None})
     assert '  "native": {},\n' in dump_core(StoredCore("snes9x", CoreSource("u", "master", "c"), "Snes9x"))
+
+
+def test_a_cores_options_round_trip_one_per_line(tmp_path):
+    options = {
+        "snes9x_region": CoreOption("Console Region", "auto", (("auto", "Auto"), ("ntsc", None))),
+        "snes9x_cart": CoreOption("Cartridge", "none", (), open=True),
+    }
+    core = StoredCore("snes9x", CoreSource("u", "master", "c"), "Snes9x", {}, options)
+    save_core(tmp_path, core)
+    assert load_core(tmp_path, "snes9x") == core
+    assert dump_core(core).endswith(
+        '  "options": {\n'
+        '    "snes9x_cart": {"label": "Cartridge", "default": "none", "values": [], "open": true},\n'
+        '    "snes9x_region": {"label": "Console Region", "default": "auto", "values": [["auto", "Auto"], ["ntsc", null]]}\n'
+        "  }\n}\n"
+    )
+
+
+@pytest.mark.parametrize("option, message", [
+    (("", "a", (("a", None), ("b", None))), "label is non-empty text"),
+    (("A", None, (("a", None), ("b", None))), "default is non-empty text"),
+    (("A", "a", (("a", None),)), "two choices or more, its default among them"),
+    (("A", "c", (("a", None), ("b", None))), "two choices or more, its default among them"),
+    (("A", "a", (("a", None), ("a", "Again"))), "a choice is listed twice"),
+    (("A", "a", (("a", 1), ("b", None))), "a choice is its value and its label, or null"),
+    (("A", "a", (), "yes"), "open is true or left out"),
+])
+def test_an_option_reap_could_not_go_by_is_refused(option, message):
+    with pytest.raises(ValueError, match=message):
+        CoreOption(*option)
 
 
 def test_a_native_size_is_two_whole_numbers_and_an_aspect_kept_to_three_places():
@@ -1486,7 +1518,7 @@ def test_a_native_size_is_two_whole_numbers_and_an_aspect_kept_to_three_places()
     ('{"format": 1,', "snes9x.scan.json: not readable JSON"),
     ('{"format": 2, "core": "snes9x"}', "snes9x.scan.json: format 2 isn't 1; accept the core again"),
     ('{"format": 1, "core": "snes9x", "source": {"repository": "u", "branch": "master"}, "library_name": "Snes9x", "native": {}, "options": null}', "snes9x.scan.json: source: needs commit"),
-    ('{"format": 1, "core": "snes9x", "source": {"repository": "u", "branch": "master", "commit": "c"}, "library_name": "Snes9x", "native": {}, "options": {}}', "snes9x.scan.json: options is null"),
+    ('{"format": 1, "core": "snes9x", "source": {"repository": "u", "branch": "master", "commit": "c"}, "library_name": "Snes9x", "native": {}, "options": {"a": {"label": "A", "values": []}}}', "snes9x.scan.json: options.a: needs default"),
     ('{"format": 1, "core": "snes9x", "source": {"repository": "u", "branch": "master", "commit": "c"}, "library_name": "Snes9x", "options": null}', "snes9x.scan.json: needs native"),
     ('{"format": 1, "core": "snes9x", "source": {"repository": "u", "branch": "master", "commit": "c"}, "library_name": "Snes9x", "native": {"nintendo_snes": {"size": [256, 224]}}, "options": null}', "snes9x.scan.json: native.nintendo_snes: needs aspect"),
     ('{"format": 1, "core": "snes9x", "source": {"repository": "u", "branch": "master", "commit": "c"}, "library_name": "Snes9x", "native": [], "options": null}', "snes9x.scan.json: native: expected a map, not []"),

@@ -28,6 +28,9 @@ class CountingCache:
     def fetch_files(self, url, commit, paths):
         self.fetched.append((url, commit, list(paths)))
 
+    def lines_holding(self, url, commit, texts, paths):
+        return [(path, FILES[path]) for path in paths if any(text in FILES[path] for text in texts)]
+
     def paths(self, url, commit, prefix=""):
         return [path for path in sorted(FILES) if path.startswith(prefix)]
 
@@ -52,3 +55,11 @@ def test_a_git_tree_reads_each_file_once_and_names_a_missing_one():
     assert cache.reads == ["app/src/main/B.java"]
     with pytest.raises(ScanError, match=r"nope\.kt isn't in https://example\.invalid/app\.git at abc"):
         tree.read("nope.kt")
+
+
+def test_the_lines_that_hold_a_text_are_found_in_the_files_of_a_kind_each_fetched_first():
+    files = {**FILES, "D.KT": "val d\nclass D\nenum E"}
+    assert DictTree(files).lines_holding(("class", "enum"), (".kt",)) == [("D.KT", "class D"), ("D.KT", "enum E"), ("app/src/main/A.kt", "class A")]
+    cache = CountingCache()
+    assert GitTree(cache, URL, "abc").lines_holding(["class"], (".kt",)) == [("app/src/main/A.kt", "class A")]
+    assert cache.fetched == [(URL, "abc", ["app/src/main/A.kt", "common/src/main/C.kt"])] and cache.reads == []

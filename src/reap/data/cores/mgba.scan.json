@@ -9,5 +9,23 @@
     "nintendo_game_boy_color": {"size": [160, 144], "aspect": 1.111},
     "nintendo_super_game_boy": {"size": [256, 224], "aspect": 1.143}
   },
-  "options": null
+  "options": {
+    "mgba_allow_opposing_directions": {"label": "Allow Opposing Directional Input", "default": "no", "values": [["no", "disabled"], ["yes", "enabled"]]},
+    "mgba_audio_low_pass_filter": {"label": "Audio Filter", "default": "disabled", "values": [["disabled", null], ["enabled", null]]},
+    "mgba_audio_low_pass_range": {"label": "Audio Filter Level", "default": "60", "values": [["5", "5%"], ["10", "10%"], ["15", "15%"], ["20", "20%"], ["25", "25%"], ["30", "30%"], ["35", "35%"], ["40", "40%"], ["45", "45%"], ["50", "50%"], ["55", "55%"], ["60", "60%"], ["65", "65%"], ["70", "70%"], ["75", "75%"], ["80", "80%"], ["85", "85%"], ["90", "90%"], ["95", "95%"]]},
+    "mgba_color_correction": {"label": "Color Correction", "default": "OFF", "values": [["OFF", "disabled"], ["GBA", "Game Boy Advance"], ["GBC", "Game Boy Color"], ["Auto", null]]},
+    "mgba_force_gbp": {"label": "Game Boy Player Rumble (Restart)", "default": "OFF", "values": [["OFF", "disabled"], ["ON", "enabled"]]},
+    "mgba_frameskip": {"label": "Frameskip", "default": "disabled", "values": [["disabled", null], ["auto", "Auto"], ["auto_threshold", "Auto (Threshold)"], ["fixed_interval", "Fixed Interval"]]},
+    "mgba_frameskip_interval": {"label": "Frameskip Interval", "default": "0", "values": [["0", null], ["1", null], ["2", null], ["3", null], ["4", null], ["5", null], ["6", null], ["7", null], ["8", null], ["9", null], ["10", null]]},
+    "mgba_frameskip_threshold": {"label": "Frameskip Threshold (%)", "default": "33", "values": [["15", null], ["18", null], ["21", null], ["24", null], ["27", null], ["30", null], ["33", null], ["36", null], ["39", null], ["42", null], ["45", null], ["48", null], ["51", null], ["54", null], ["57", null], ["60", null]]},
+    "mgba_gb_colors": {"label": "Default Game Boy Palette", "default": "Grayscale", "values": [["Grayscale", null], ["DMG Green", null], ["GB Pocket", null], ["GB Light", null], ["GBC Brown ↑", null], ["GBC Red ↑A", null], ["GBC Dark Brown ↑B", null], ["GBC Pale Yellow ↓", null], ["GBC Orange ↓A", null], ["GBC Yellow ↓B", null], ["GBC Blue ←", null], ["GBC Dark Blue ←A", null], ["GBC Gray ←B", null], ["GBC Green →", null], ["GBC Dark Green →A", null], ["GBC Reverse →B", null], ["SGB 1-A", null], ["SGB 1-B", null], ["SGB 1-C", null], ["SGB 1-D", null], ["SGB 1-E", null], ["SGB 1-F", null], ["SGB 1-G", null], ["SGB 1-H", null], ["SGB 2-A", null], ["SGB 2-B", null], ["SGB 2-C", null], ["SGB 2-D", null], ["SGB 2-E", null], ["SGB 2-F", null], ["SGB 2-G", null], ["SGB 2-H", null], ["SGB 3-A", null], ["SGB 3-B", null], ["SGB 3-C", null], ["SGB 3-D", null], ["SGB 3-E", null], ["SGB 3-F", null], ["SGB 3-G", null], ["SGB 3-H", null], ["SGB 4-A", null], ["SGB 4-B", null], ["SGB 4-C", null], ["SGB 4-D", null], ["SGB 4-E", null], ["SGB 4-F", null], ["SGB 4-G", null], ["SGB 4-H", null]]},
+    "mgba_gb_colors_preset": {"label": "Hardware Preset Game Boy Palettes (Restart)", "default": "0", "values": [["0", "Default Game Boy preset"], ["1", "Game Boy Color presets only"], ["2", "Super Game Boy presets only"], ["3", "Any available presets"]]},
+    "mgba_gb_model": {"label": "Game Boy Model (Restart)", "default": "Autodetect", "values": [["Autodetect", null], ["Game Boy", null], ["Super Game Boy", null], ["Game Boy Color", null], ["Super Game Boy Color", null], ["Game Boy Advance", null]]},
+    "mgba_idle_optimization": {"label": "Idle Loop Removal", "default": "Remove Known", "values": [["Remove Known", null], ["Detect and Remove", null], ["Don't Remove", null]]},
+    "mgba_interframe_blending": {"label": "Interframe Blending", "default": "OFF", "values": [["OFF", "disabled"], ["mix", "Simple"], ["mix_smart", "Smart"], ["lcd_ghosting", "LCD Ghosting (Accurate)"], ["lcd_ghosting_fast", "LCD Ghosting (Fast)"]]},
+    "mgba_sgb_borders": {"label": "Use Super Game Boy Borders (Restart)", "default": "ON", "values": [["ON", "enabled"], ["OFF", "disabled"]]},
+    "mgba_skip_bios": {"label": "Skip BIOS Intro (Restart)", "default": "OFF", "values": [["OFF", "disabled"], ["ON", "enabled"]]},
+    "mgba_solar_sensor_level": {"label": "Solar Sensor Level", "default": "0", "values": [["sensor", "Use device sensor if available"], ["0", null], ["1", null], ["2", null], ["3", null], ["4", null], ["5", null], ["6", null], ["7", null], ["8", null], ["9", null], ["10", null]]},
+    "mgba_use_bios": {"label": "Use BIOS File if Found (Restart)", "default": "ON", "values": [["ON", "enabled"], ["OFF", "disabled"]]}
+  }
 }

@@ -1,7 +1,7 @@
 import pytest
 
 from reap.errors import ScanError
-from reap.scan.apps.cpp import compiled_lines, enum, if_holds
+from reap.scan.apps.cpp import code_only, compiled as walk, compiled_lines, enum, if_holds
 
 HEADER = """\
 enum class Slot : int;  // declared here, defined below
@@ -113,6 +113,26 @@ def test_a_condition_on_a_name_its_own_file_sets_is_a_scanner_problem(set_there,
             compiled(source, first)
 
 
+def test_a_walk_that_follows_the_file_asks_what_a_name_is_at_that_line_and_nothing_past_the_last_line_taken():
+    asked = []
+
+    def condition(expression, number):
+        asked.append((expression, number))
+        return True
+
+    lines = "#define EQ\n#ifdef EQ\nint a;\n#endif\nint b;\n#if NEVER_ASKED\n#endif".splitlines()
+    found = walk(lines, 0, len(lines) - 1, condition, "a.h", follows_file=True)
+    assert [next(found) for _ in range(3)] == [(1, "#define EQ"), (3, "int a;"), (5, "int b;")]
+    assert asked == [("defined(EQ)", 2)]
+
+
+def test_code_only_blanks_comments_texts_and_characters_and_moves_nothing():
+    source = "a(\"b // c\"); // d\n/* e\n f */ g('\"'); h"
+    blanked = code_only(source)
+    assert blanked.split() == ["a(", ");", "g(", ");", "h"] and len(blanked) == len(source) and blanked.index("h") == source.index("h")
+    assert blanked.count("\n") == source.count("\n")
+
+
 def test_a_name_set_after_the_condition_that_asks_for_it_is_no_problem():
     assert compiled("#ifndef GUARD\n#define GUARD\n#endif\n#ifdef PSP\nint a;\n#endif\nint b;\n#define PSP")[-2] == "int b;"
     # nor is one in a comment above the lines that are read
@@ -129,6 +149,12 @@ def test_a_name_set_after_the_condition_that_asks_for_it_is_no_problem():
 def test_a_directive_a_block_comment_hides_or_holds_is_a_scanner_problem(source, line, word):
     with pytest.raises(ScanError, match=rf"^a\.h:{line}: #{word} in a block comment, or after one"):
         compiled(source)
+
+
+@pytest.mark.parametrize("word", ["elifdef PSP", "elifndef PSP"])
+def test_a_directive_of_c23_is_a_scanner_problem(word):  # else its branch would pass as part of the one before
+    with pytest.raises(ScanError, match=rf"^a\.h:3: #{word.split()[0]}, which this reader doesn't follow$"):
+        compiled(f"#ifdef GEKKO\nint a;\n#{word}\nint b;\n#endif")
 
 
 def test_a_comment_that_never_closes_is_a_scanner_problem():

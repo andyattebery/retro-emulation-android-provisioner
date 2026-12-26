@@ -10,5 +10,26 @@
     "sega_genesis": {"size": [320, 224], "aspect": 1.429},
     "sega_master_system": {"size": [256, 192], "aspect": 1.333}
   },
-  "options": null
+  "options": {
+    "picodrive_aspect": {"label": "Core-Provided Aspect Ratio", "default": "PAR", "values": [["PAR", null], ["4/3", "4:3"], ["CRT", null]]},
+    "picodrive_audio_filter": {"label": "Audio Filter", "default": "disabled", "values": [["disabled", null], ["low-pass", "Low-Pass"]]},
+    "picodrive_fm_filter": {"label": "FM filtering", "default": "off", "values": [["off", "disabled"], ["on", "enabled"]]},
+    "picodrive_fmchip": {"label": "Mega Drive FM chip type", "default": "ym2612", "values": [["ym2612", "YM2612"], ["ym3438", "YM3438"]]},
+    "picodrive_frameskip": {"label": "Frameskip", "default": "disabled", "values": [["disabled", null], ["auto", "Auto"], ["manual", "Manual"]]},
+    "picodrive_frameskip_threshold": {"label": "Frameskip Threshold (%)", "default": "33", "values": [["15", null], ["18", null], ["21", null], ["24", null], ["27", null], ["30", null], ["33", null], ["36", null], ["39", null], ["42", null], ["45", null], ["48", null], ["51", null], ["54", null], ["57", null], ["60", null]]},
+    "picodrive_ggghost": {"label": "LCD Ghosting Filter", "default": "off", "values": [["off", "disabled"], ["weak", "Weak"], ["normal", "Normal"]]},
+    "picodrive_input1": {"label": "Input Device 1", "default": "3 button pad", "values": [["3 button pad", "3 Button Pad"], ["6 button pad", "6 Button Pad"], ["team player", "Sega 4 Player Adaptor"], ["4way play", "EA 4way Play Adaptor"], ["None", null]]},
+    "picodrive_input2": {"label": "Input Device 2", "default": "3 button pad", "values": [["3 button pad", "3 Button Pad"], ["6 button pad", "6 Button Pad"], ["None", null]]},
+    "picodrive_lowpass_range": {"label": "Low-Pass Filter %", "default": "60", "values": [["5", null], ["10", null], ["15", null], ["20", null], ["25", null], ["30", null], ["35", null], ["40", null], ["45", null], ["50", null], ["55", null], ["60", null], ["65", null], ["70", null], ["75", null], ["80", null], ["85", null], ["90", null], ["95", null]]},
+    "picodrive_overclk68k": {"label": "68K Overclock", "default": "disabled", "values": [["disabled", null], ["+25%", null], ["+50%", null], ["+75%", null], ["+100%", null], ["+200%", null], ["+400%", null]]},
+    "picodrive_ramcart": {"label": "Sega CD RAM Cart", "default": "disabled", "values": [["disabled", null], ["enabled", null]]},
+    "picodrive_region": {"label": "System Region", "default": "Auto", "values": [["Auto", null], ["Japan NTSC", null], ["Japan PAL", null], ["US", null], ["Europe", null]]},
+    "picodrive_renderer": {"label": "Video Renderer", "default": "accurate", "values": [["accurate", "Accurate"], ["good", "Good"], ["fast", "Fast"]]},
+    "picodrive_smsfm": {"label": "Master System FM Sound Unit", "default": "off", "values": [["off", "disabled"], ["on", "enabled"]]},
+    "picodrive_smsmapper": {"label": "Master System ROM Mapping", "default": "Auto", "values": [["Auto", null], ["Sega", null], ["Codemasters", null], ["Korea", null], ["Korea MSX", null], ["Korea X-in-1", null], ["Korea 4-Pak", null], ["Korea Janggun", null], ["Korea Nemesis", null], ["Taiwan 8K RAM", null]]},
+    "picodrive_smstms": {"label": "Master System Palette in TMS modes", "default": "SMS", "values": [["SMS", null], ["SG-1000", null]]},
+    "picodrive_smstype": {"label": "Master System Type", "default": "Auto", "values": [["Auto", null], ["Game Gear", null], ["Master System", null], ["SG-1000", null], ["SC-3000", null]]},
+    "picodrive_sound_rate": {"label": "Audio Sample Rate (Hz)", "default": "44100", "values": [["16000", null], ["22050", null], ["32000", null], ["44100", null], ["native", null]]},
+    "picodrive_sprlim": {"label": "No Sprite Limit", "default": "disabled", "values": [["disabled", null], ["enabled", null]]}
+  }
 }

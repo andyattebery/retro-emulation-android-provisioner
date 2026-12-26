@@ -18,7 +18,8 @@ from reap.net import Http
 from reap.pack.fetch import PACK_API
 from reap.scan import models
 from reap.scan.apps.native import Frame, PerGame, Read, Stated
-from reap.scan.cli import main
+from reap.scan.cli import NOT_READ, main
+from reap.scan.coreoptions import Options
 from reap.scan.cores import Spec
 from reap.scan.release import highest_tag
 from tests.fakenet import FakeWeb, Page
@@ -592,11 +593,18 @@ class BranchCache:
     def fetch_files(self, url, commit, paths):
         """Nothing to bring: read has every file."""
 
+    def lines_holding(self, url, commit, texts, paths):
+        return [(path, line) for path in paths for line in self.read(url, commit, path).split("\n") if any(text in line for text in texts)]
+
+    def paths(self, url, commit, prefix=""):
+        return sorted(self.heads[commit.removesuffix("-head")])
+
     def read(self, url, commit, path):
         return self.heads[commit.removesuffix("-head")].get(path)
 
 
-CORE = Spec("https://example.invalid/app-libretro.git", "master", "libretro.c")
+CORE = Spec("https://example.invalid/app-libretro.git", "master", "libretro.c")  # its options are read by no reader
+UNREAD = f"  {NOT_READ}\n"
 
 
 def core_source(name):
@@ -613,16 +621,16 @@ def test_cores_scan_reports_no_stored_facts_then_accept_stores_them_then_scan_sa
     cache = BranchCache({"master": core_source("App")})
     code, out, _err = run_cores(tmp_path, cache, "scan", "app")
     assert code == 0
-    assert out == 'app master (master-) against no stored facts\n  No stored facts yet: library_name "App". Accept to store it.\n'
+    assert out == 'app master (master-) against no stored facts\n  No stored facts yet: library_name "App". Accept to store it.\n' + UNREAD
     code, out, _err = run_cores(tmp_path, cache, "accept", "app")
     assert code == 0 and out.startswith("app: accepted master (")
-    assert out == 'app: accepted master (master-): library_name "App"\n'
+    assert out == 'app: accepted master (master-): library_name "App"\n' + UNREAD
     stored = load_core(tmp_path / "data" / "cores", "app")
     assert (stored.library_name, stored.source.repository, stored.source.branch, stored.source.commit) == (
         "App", CORE.repository, "master", "master-head"
     )
     code, out, _err = run_cores(tmp_path, cache, "scan")
-    assert code == 0 and out.endswith("against the stored facts (master-)\n  No change.\n")
+    assert code == 0 and out.endswith("against the stored facts (master-)\n  No change.\n" + UNREAD)
 
 
 def test_cores_scan_reports_a_scanner_problem_and_fails(tmp_path):
@@ -659,12 +667,12 @@ def drawing(width, aspect="W / H", name="App"):
 
 def test_cores_scan_and_accept_carry_the_frames(tmp_path):
     code, out, _err = run_cores(tmp_path, drawing(160), "scan", spec=DRAWS)
-    assert code == 0 and out.endswith('  No stored facts yet: library_name "App", with 2 systems. Accept to store them.\n')
+    assert code == 0 and out.endswith('  No stored facts yet: library_name "App", with 2 systems. Accept to store them.\n' + UNREAD)
     code, out, _err = run_cores(tmp_path, drawing(160), "accept", "app", spec=DRAWS)
-    assert code == 0 and out == 'app: accepted master (master-): library_name "App", with 2 systems\n'
+    assert code == 0 and out == 'app: accepted master (master-): library_name "App", with 2 systems\n' + UNREAD
     assert load_core(tmp_path / "data" / "cores", "app").native == {"arcade": None, "gb": Native((160, 144), 1.111)}
     code, out, _err = run_cores(tmp_path, drawing(160), "scan", spec=DRAWS)
-    assert code == 0 and out.endswith("  No change.\n")
+    assert code == 0 and out.endswith("  No change.\n" + UNREAD)
 
 
 def test_cores_scan_reports_a_changed_size_and_a_line_that_matches_nothing(tmp_path):
@@ -686,15 +694,46 @@ def test_cores_scan_reports_a_changed_library_name_beside_a_frame_it_cant_read(t
         "    video.c: 'aspect = W / H;', which gb aspect rests on, matches nothing: read how the source works it out now, and fix its Frame or PerGame\n"
     )
     code, out, _err = run_cores(tmp_path, now, "scan", spec=DRAWS)
-    assert code == 1 and out == "app master (master-) against no stored facts\n" + problem
+    assert code == 1 and out == "app master (master-) against no stored facts\n" + problem + UNREAD
     run_cores(tmp_path, drawing(160), "accept", "app", spec=DRAWS)
     code, out, _err = run_cores(tmp_path, now, "scan", spec=DRAWS)
     assert code == 1 and out == (
         "app master (master-) against the stored facts (master-)\n" + problem + "  Changed (1):\n"
         '    library_name: "App" -> "App2" (libretro.c:3)\n'  # and nothing of the width, which changed too
+        + UNREAD
     )
     code, _out, err = run_cores(tmp_path, now, "accept", "app", spec=DRAWS)
     assert code == 1 and "which gb aspect rests on" in err and load_core(tmp_path / "data" / "cores", "app").library_name == "App"
+
+
+def with_options(*keys, name="App", default="off"):
+    """core_source's core, with an options file that declares `keys`."""
+    rows = "".join(f'{{ "{key}", "Label", NULL, NULL, NULL, NULL, {{ {{ "off", NULL }}, {{ "on", NULL }} }}, "{default}" }},\n' for key in keys)
+    return BranchCache({"master": {**core_source(name), "options.h": (
+        f"struct retro_core_option_v2_definition defs[] = {{\n{rows}{{ NULL }},\n}};\nenviron_cb(RETRO_ENVIRONMENT_SET_CORE_OPTIONS_V2, &defs);\n"
+    )}})
+
+
+def test_cores_scan_and_accept_carry_the_options(tmp_path):
+    spec = replace(CORE, options=Options("options.h"))
+    code, out, _err = run_cores(tmp_path, with_options("app_a", "app_b"), "accept", "app", spec=spec)
+    assert code == 0 and out == 'app: accepted master (master-): library_name "App", with 2 options\n'
+    assert sorted(load_core(tmp_path / "data" / "cores", "app").options) == ["app_a", "app_b"]
+    code, out, _err = run_cores(tmp_path, with_options("app_a", "app_b"), "scan", spec=spec)
+    assert code == 0 and out.endswith("(master-)\n  No change.\n")
+    code, out, _err = run_cores(tmp_path, with_options("app_a", default="on"), "scan", spec=spec)
+    assert code == 0  # a change isn't Broken
+    assert out.endswith('  Gone (1):\n    option app_b (was "Label")\n  Changed (1):\n    option app_a: default "off" -> "on" (options.h:2)\n')
+
+
+def test_options_that_cant_be_read_stop_accept_and_leave_the_rest_of_the_report(tmp_path):
+    spec = replace(CORE, options=Options("options.h"))
+    run_cores(tmp_path, with_options("app_a"), "accept", "app", spec=spec)
+    now = with_options("app_a", "app_a", name="App2")
+    code, out, _err = run_cores(tmp_path, now, "scan", spec=spec)
+    assert code == 1 and "  Scanner problem (1):\n    options.h:3: app_a is declared twice" in out and 'library_name: "App" -> "App2"' in out
+    code, _out, err = run_cores(tmp_path, now, "accept", "app", spec=spec)
+    assert code == 1 and "app_a is declared twice" in err and load_core(tmp_path / "data" / "cores", "app").library_name == "App"
 
 
 def test_an_unknown_core_is_an_error(tmp_path):

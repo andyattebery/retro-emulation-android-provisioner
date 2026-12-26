@@ -7,5 +7,20 @@
     "cbs_colecovision": {"size": [272, 240], "aspect": 1.133},
     "sega_sg_1000": {"size": [272, 240], "aspect": 1.133}
   },
-  "options": null
+  "options": {
+    "bluemsx_additional_cart": {"label": "Additional MSX Sound Cartridge (Restart)", "default": "disabled", "values": [["disabled", null], ["scc", null], ["sccexpanded", null], ["sccmirrored", null], ["sccplus", null], ["snatcher", null], ["sdsnatcher", null]]},
+    "bluemsx_auto_rewind_cas": {"label": "Auto Rewind Cassette", "default": "ON", "values": [["ON", null], ["OFF", null]]},
+    "bluemsx_cartmapper": {"label": "Cart Mapper Type (Restart)", "default": "Auto", "values": [["Auto", null], ["Normal", null], ["mirrored", null], ["basic", null], ["0x4000", null], ["0xC000", null], ["ascii8", null], ["ascii8sram", null], ["ascii16", null], ["ascii16sram", null], ["ascii16nf", null], ["konami4", null], ["konami4nf", null], ["konami5", null], ["konamisynth", null], ["korean80", null], ["korean90", null], ["korean126", null], ["MegaFlashRomScc", null], ["MegaFlashRomSccPlus", null], ["SegaBasic", null], ["SG1000", null], ["SG1000Castle", null], ["SG1000RamA", null], ["SG1000RamB", null], ["SC3000", null], ["SC3000MultiCart", null], ["SC3000MegaCart", null]]},
+    "bluemsx_msxtype": {"label": "Machine Type (Restart)", "default": "Auto", "values": [["Auto", null], ["MSX", null], ["MSXturboR", null], ["MSX2", null], ["MSX2+", null], ["SEGA - SG-1000", null], ["SEGA - SC-3000", null], ["SEGA - SF-7000", null], ["SVI - Spectravideo SVI-318", null], ["SVI - Spectravideo SVI-328", null], ["SVI - Spectravideo SVI-328 MK2", null], ["ColecoVision", null], ["Coleco (Spectravideo SVI-603)", null]]},
+    "bluemsx_nospritelimits": {"label": "No Sprite Limit", "default": "OFF", "values": [["OFF", null], ["ON", null]]},
+    "bluemsx_overscan": {"label": "Crop Overscan", "default": "disabled", "values": [["disabled", null], ["enabled", null], ["MSX2", null]]},
+    "bluemsx_rtc_source": {"label": "Real-Time Clock Source (Restart)", "default": "host clock", "values": [["host clock", "Host Clock"], ["fixed epoch", "Fixed Epoch (deterministic)"]]},
+    "bluemsx_sound_io_enable": {"label": "I/O Sound Enable", "default": "disabled", "values": [["enabled", null], ["disabled", null]]},
+    "bluemsx_sunriseide_enable": {"label": "SunriseIDE Enable (Restart)", "default": "disabled", "values": [["disabled", null], ["enabled", null]]},
+    "bluemsx_vdp_synctype": {"label": "VDP Sync Type (Restart)", "default": "Auto", "values": [["Auto", null], ["50Hz", null], ["60Hz", null]]},
+    "bluemsx_ym2413_enable": {"label": "Sound YM2413 Enable (Restart)", "default": "enabled", "values": [["enabled", null], ["disabled", null]]},
+    "hard_reset_f12": {"label": "Use F12 to hard reset and restart emulation", "default": "disabled", "values": [["enabled", null], ["disabled", null]]},
+    "patch_coleco_rom": {"label": "Patch Colecovision ROM Fast Boot (Close Content)", "default": "disabled", "values": [["enabled", null], ["disabled", null]]},
+    "use_keyboard_for_coleco": {"label": "Colecovision Keyboard Mapping", "default": "disabled", "values": [["enabled", null], ["disabled", null]]}
+  }
 }

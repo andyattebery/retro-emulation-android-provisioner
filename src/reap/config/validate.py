@@ -362,8 +362,7 @@ def _check_raw_level(level, path, prefix, facts, file, paths, problems, format, 
 
 
 def _check_options(value, here, problems) -> None:
-    """`cores.<core>.options`: a map, refused for now. A core's options would be checked against its stored facts, which
-    hold none until core options are read from its source (`options` is null on every stored core)."""
+    """`cores.<core>.options`: a map, refused for now: nothing checks one against the core's stored options, or writes it."""
     if not isinstance(value, dict):
         problems.add(f"{here}.options: expected a map")
     else:
