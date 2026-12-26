@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from reap.cores.fetch import fetch_core
-from reap.cores.index import IndexCache
+from reap.buildbot.fetch import fetch_core
+from reap.buildbot.index import IndexCache
 from reap.cores.plan import CORE_CHANGES, CorePlan, effective_record, plan_cores, wanted_cores
 from reap.cores.sideload import first_launch, sideload
 from reap.device.facts import package_info

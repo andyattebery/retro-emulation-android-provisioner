@@ -9,7 +9,7 @@ import pytest
 import reap.cores.step
 from reap import cli
 from reap.cores import sideload as sideload_module
-from reap.cores.index import BUILDBOT
+from reap.buildbot.index import BUILDBOT
 from reap.errors import DeviceError
 from reap.state import DeviceState
 from reap.pack.fetch import PACK_API

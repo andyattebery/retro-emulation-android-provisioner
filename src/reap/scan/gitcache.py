@@ -7,6 +7,7 @@ are fetched in one go.
 
 from __future__ import annotations
 
+import datetime
 import subprocess
 from pathlib import Path
 from typing import Callable, Iterable
@@ -62,6 +63,11 @@ class GitCache:
             if listed == ref:  # ls-remote matches a pattern against any ref's tail; only the branch itself counts
                 return sha
         raise ScanError(f"{url}: no branch {name}")
+
+    def committed(self, url: str, commit: str) -> datetime.datetime:
+        """When `commit`, already fetched, was made: its committer's date, which a push can follow by days."""
+        listed = self._git("--no-lazy-fetch", "rev-list", "--no-walk", "--timestamp", commit, cwd=self.repo_dir(url))  # "<seconds> <commit>", whatever git's config
+        return datetime.datetime.fromtimestamp(int(listed.split()[0]), datetime.timezone.utc)
 
     def fetch(self, url: str, ref: str, commit: str) -> str:
         """`commit`, which `ref` named when `tags` or `branch` listed it, fetched shallow and without file contents.

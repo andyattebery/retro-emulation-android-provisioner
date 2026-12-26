@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Collection
 
-from reap.cores.index import choose_build
+from reap.buildbot.index import choose_build
 
 CORE_CHANGES = ("install", "update")
 CURRENT_BUILD_ONLY = "installs the buildbot's current build, not the recorded one (updates.cores is off)"

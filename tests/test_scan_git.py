@@ -1,3 +1,4 @@
+import datetime
 import re
 import shutil
 import subprocess
@@ -202,6 +203,16 @@ def test_branch_gives_the_heads_commit_and_refuses_an_unknown_branch(tmp_path, u
     assert cache.read(url, head, "dir/b.txt") == "bee\n"
     with pytest.raises(ScanError, match=re.escape(f"{url}: no branch develop")):
         cache.branch(url, "develop")
+
+
+def test_committed_gives_when_a_commit_was_made_not_written(tmp_path, upstream):
+    _git(upstream, "commit", "--quiet", "--allow-empty", "--date=2001-02-03T04:05:06Z", "-m", "three")
+    url = upstream.as_uri()
+    cache = GitCache(tmp_path / "sources")
+    head = cache.branch(url, "main")
+    cache.fetch(url, "refs/heads/main", head)
+    assert cache.committed(url, head).timestamp() == int(_git(upstream, "show", "--no-patch", "--format=%ct", head))
+    assert cache.committed(url, head).utcoffset() == datetime.timedelta(0)
 
 
 def test_lines_holding_gives_the_lines_that_hold_a_text_and_downloads_nothing(tmp_path, upstream):
