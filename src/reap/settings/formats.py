@@ -6,7 +6,6 @@ adds goes on new lines; every other line, every line's ending and any byte that 
 from __future__ import annotations
 
 import json
-import math
 import re
 from collections.abc import Iterator
 from typing import Protocol
@@ -432,29 +431,30 @@ class _ShaderPreset:
 
 
 def _json_text(value: object) -> str | None:
-    """A JSON value as the text reap compares: true and false, a whole number without a point, text as it is. An object,
-    a list or null is no one value."""
+    """A JSON value as the text reap compares: true and false, a whole number without a point, any other to six places at
+    most, since an app may save a 32-bit float (1.1 as 1.100000023841858), text as it is. An object, a list or null is no
+    one value."""
     if isinstance(value, bool):
         return "true" if value else "false"
     if isinstance(value, int):
         return str(value)
     if isinstance(value, float):
-        return str(int(value)) if math.isfinite(value) and value.is_integer() else repr(value)
+        return f"{value:z.6f}".rstrip("0").rstrip(".")  # z: no -0
     return value if isinstance(value, str) else None
 
 
 class _Json:
     """json: a file whose top level is an object, read by nested names: a key path is the names down to a value. reap
     reads one, a settings copy, and doesn't write it (docs/topics/writing.md#reading-a-setting-back). `keys` holds
-    every path that ends in anything but an object with names of its own, so one `get` has no text for is told apart from
-    one that isn't there."""
+    every path that ends in anything but an object with names of its own, and `lacks` tells a key that isn't there from one
+    `get` has no text for."""
 
     format = "json"
 
     def __init__(self, data: bytes):
         try:
             loaded = json.loads(data.decode("utf-8"))
-        except ValueError as exc:  # UnicodeDecodeError and JSONDecodeError are both one
+        except (ValueError, RecursionError) as exc:  # UnicodeDecodeError and JSONDecodeError are both a ValueError
             raise FormatError(f"not JSON ({exc})") from None
         if not isinstance(loaded, dict):
             raise FormatError("not a JSON object")
@@ -467,6 +467,18 @@ class _Json:
                 return None
             at = at[name]
         return _json_text(at)
+
+    def lacks(self, key: tuple[str, ...]) -> bool:
+        """Whether the file says nothing of a key: the way down to it ends at an object without the next name. Something else
+        there (null, a list, one value), where an object should hold the rest, says no such thing."""
+        at: object = self._loaded
+        for name in key:
+            if not isinstance(at, dict):
+                return False
+            if name not in at:
+                return True
+            at = at[name]
+        return False
 
     def set(self, key: tuple[str, ...], value: str, *, key_type: str | None = None) -> None:
         raise FormatError(f"{self.format}: reap reads this format and doesn't write it")

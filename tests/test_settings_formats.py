@@ -254,6 +254,22 @@ def test_json_tells_a_key_with_no_one_value_from_one_that_isnt_there():
     assert {("global", "shader", "x"), ("global", "none"), ("global", "order"), ("global", "path")} <= set(keys)
 
 
+@pytest.mark.parametrize("value, text", [
+    ("1.5", "1.5"), ("0.25", "0.25"), ("2.0", "2"), ("-0.75", "-0.75"), ("-3.0", "-3"), ("-0.0", "0"),
+    ("1.100000023841858", "1.1"), ("59.939998626708984", "59.939999"),  # a 32-bit float as JSON holds it
+    ("1e21", "1000000000000000000000"), ("1e-9", "0"),
+])
+def test_a_json_number_is_shown_to_six_places_at_most(value, text):
+    assert parse("json", b'{"scale": %s}' % value.encode()).get(("scale",)) == text
+
+
+def test_json_tells_a_name_an_object_lacks_from_one_with_no_object_to_hold_it():
+    doc = parse("json", b'{"global": {"aspect": 1, "path": null}, "none": null, "list": [], "number": 5}')
+    assert doc.lacks(("global", "scale")) and doc.lacks(("other",)) and doc.lacks(("other", "scale"))
+    assert not doc.lacks(("global", "aspect")) and not doc.lacks(("global", "path"))
+    assert not any(doc.lacks((above, "scale")) for above in ("none", "list", "number"))
+
+
 def test_json_is_read_and_never_written():
     doc = parse("json", JSON)
     with pytest.raises(FormatError, match="^json: reap reads this format and doesn't write it$"):
@@ -263,6 +279,8 @@ def test_json_is_read_and_never_written():
 
 @pytest.mark.parametrize("data, message", [
     (b"", "not JSON"), (b'{"global": ', "not JSON"), (b'{"a": "\xff"}', "not JSON"), (b"[1, 2]", "^not a JSON object$"),
+    pytest.param(b"[" * 200_000, "not JSON", id="lists nested too deeply"),
+    pytest.param(b'{"a":' * 200_000, "not JSON", id="objects nested too deeply"),
 ])
 def test_a_file_that_is_no_json_object_is_refused(data, message):
     with pytest.raises(FormatError, match=message):

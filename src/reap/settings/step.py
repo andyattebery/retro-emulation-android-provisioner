@@ -259,9 +259,10 @@ def _lines(work: AppWork, moving: bool) -> list[str]:
 
 
 def _copy_shows(reads: Reads, facts: Facts, file: str, key: tuple[str, ...]) -> str | None:
-    """What a settings copy shows for one of the app's keys, as the app holds it; None with no copy there, or with
-    something at the key, or above it, that is no one value for it. A key the copy lacks reads as its stored default. A
-    copy the app writes only under conditions isn't read: nothing here judges them."""
+    """What a settings copy shows for one of the app's keys, as the app holds it; None with no copy there, with something at
+    the key that is no one value, or with anything but an object above it. A key that its object in the copy lacks, or whose
+    object the one above lacks, reads as its stored default. A copy the app writes only under conditions isn't read: nothing
+    here judges them."""
     stored = find_key(facts, file, key)
     for copy, path in written_copies(facts, file, key):
         if facts.places[copy].written.when != "always":
@@ -271,9 +272,7 @@ def _copy_shows(reads: Reads, facts: Facts, file: str, key: tuple[str, ...]) -> 
             continue
         value = doc.get(path)
         if value is None:
-            there = any(held[: len(path)] == path for held in doc.keys())  # but no one value
-            above = any(doc.get(path[:length]) is not None for length in range(1, len(path)))  # no object to hold it
-            return None if there or above or stored is None else stored.default
+            return stored.default if stored is not None and doc.lacks(path) else None
         if stored is not None and stored.type == "bool" and value in ("true", "false"):
             return raw_text(facts, stored, value == "true")  # in the key's own words
         return value

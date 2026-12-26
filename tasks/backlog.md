@@ -488,9 +488,6 @@ From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-w
   `written` has conditions (WatermelonDS's), since nothing judges them against the app's private keys (`_copy_shows` in
   `src/reap/settings/step.py`); a copy whose folder hangs on such keys has no way to be located (`in`); and nothing tells which copy
   is this install's own. (plans/2026-12-25-private-apps-pieces-1-2.md, "What differs from the approved design")
-- 2026-12-25 private apps, pieces 1 and 2 → the next change to the `json` format handler: a `null` or a list where a settings copy should
-  have an object (`{"global": null}`) reads as an object with nothing in it, so each key in it reads as its stored default; a number or
-  text there reads as no copy. A `Document` can't tell the three apart. (tasks/2026-12-25-private-apps-pieces-1-2.md)
 - 2026-12-25 core-options design → the core options plans (the design was approved on 2026-12-25): seven pieces in order (the
   reader for 21 cores; the check against the built core; the config; writing; frame sizes that know their options; the
   mapping per core; the readers for fbneo, mame2003_plus and neocd), each its own plan. The user's three decisions

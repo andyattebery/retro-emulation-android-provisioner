@@ -231,8 +231,8 @@ by-hand line's or one of `apps.<app>.raw`, goes by what the copy shows:
 | the wanted value | lists nothing, recorded or not, whoever set the value |
 | another value, and the wanted one is yours | lists the instruction on every run until the copy shows the wanted value, with the one the app has |
 | another value, and the wanted one is built in | lists the instruction as if there were no copy |
-| nothing at the key | goes by the key's stored `default`, as [the file route](#the-file-route) does for a key a file doesn't hold: the rows above say what it lists. With no stored default, as if there were no copy |
-| an object, a list or `null` at the key, which is no one value, or a value above it, where the copy should have an object | lists the instruction as if there were no copy |
+| no such key, in an object that should have it, or no such object in the one above (`{}` or `{"global": {}}`) | goes by the key's stored `default`, as [the file route](#the-file-route) does for a key a file doesn't hold: the rows above say what it lists. With no stored default, as if there were no copy |
+| an object, a list or `null` at the key, which is no one value; or anything but an object above it, `null` and a list included (`{"global": null}`) | lists the instruction as if there were no copy |
 | no copy there, or one reap can't read or parse | lists the instruction [as any by-hand one](#the-other-routes): not where the app starts with the value, else once for each text |
 
 ```
@@ -244,7 +244,8 @@ by-hand line's or one of `apps.<app>.raw`, goes by what the copy shows:
   value doesn't, because you may have set the other one in the app on purpose.
 - **A line that repeats is pending each time,** so `apply` exits 2 until it's done.
 - **The value the app has** is shown as the instruction shows the wanted one: by the app's name for it, `on` or `off` for true
-  or false, `(secret)` for a secret key, and `(empty)` for no text. It isn't part of the text reap records.
+  or false, `(secret)` for a secret key, and `(empty)` for no text. A number the app has no name for is shown to six places at
+  most, so a custom scale of 110%, saved as `1.100000023841858`, is `1.1`. It isn't part of the text reap records.
 - **Values are compared as the app takes them:** a number as a number, and true or false in the key's own words.
 - **A copy reap can't read or parse** is a note, not a problem, since reap writes nothing to it: `armsx2:
   armsx2-settings.json: not JSON (…); it is armsx2's own copy of its settings, so what is by hand is listed as if it weren't
@@ -1201,8 +1202,9 @@ per-system files](#retroarchs-per-core-and-per-system-files)), and `none` there 
     own parser ([scanning.md](scanning.md#the-shader-pack)). It only reads: a preset is written whole
     ([RetroArch's shader presets](#retroarchs-shader-presets)), so changing one key is refused;
   - `json`, a settings copy ([Reading a setting back](#reading-a-setting-back)): an object, read by nested names. A value reads
-    as text: `true` or `false`, and a whole number without a point (`2.0` is `2`). An object, a list or `null` is no one
-    value. A file that isn't JSON, or whose top level isn't an object, is refused. It only reads, so changing a key is refused.
+    as text: `true` or `false`, a whole number without a point (`2.0` is `2`), and any other to six places at most. An
+    object, a list or `null` is no one value. A file that isn't JSON, is nested too deeply to read, or whose top level isn't
+    an object, is refused. It only reads, so changing a key is refused.
 
   Each of the first five keeps every other line, line ending and byte as it was; a repeated key reads as its last occurrence
   and is written at every occurrence. The other formats wait for the apps that need them: `xml` (Cemu),

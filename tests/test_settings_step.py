@@ -2374,7 +2374,7 @@ def test_a_built_in_value_the_settings_copy_shows_undone_is_listed_as_if_there_w
 
 @pytest.mark.parametrize("copy", [
     *({"global": {"aspectRatio": value}} for value in ({"x": 1}, {}, [2], None)),  # at the key, but no one value
-    {"global": 5}, {"global": "2"},  # and above it
+    *({"global": value} for value in (5, "2", None, [], [1])),  # and above it
 ])
 def test_a_settings_copy_with_no_one_value_for_the_key_says_nothing(tmp_path, copy):
     b = copy_bench(tmp_path, copy=copy)
@@ -2432,7 +2432,10 @@ def test_a_number_in_the_settings_copy_is_compared_as_the_app_holds_it(tmp_path)
     b = copy_bench(tmp_path, display="resolution_scale: 2", copy={"global": {"upscaleFloat": 2.0}})
     assert display_run(b) == ([], [])
     copied(b, {"global": {"upscaleFloat": 1.0}})
-    assert display_run(b)[0] == ["display.resolution_scale: All Settings > Renderer > Display & Resolution: Upscale = 2x (it has Native)"]
+    line = "display.resolution_scale: All Settings > Renderer > Display & Resolution: Upscale = 2x (it has {})"
+    assert display_run(b)[0] == [line.format("Native")]
+    copied(b, {"global": {"upscaleFloat": 1.100000023841858}})  # a custom scale of 110%
+    assert display_run(b)[0] == [line.format("1.1")]
 
 
 def test_the_settings_copy_is_read_from_the_data_folder_the_app_holds(tmp_path):
