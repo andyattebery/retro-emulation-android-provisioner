@@ -502,7 +502,7 @@ arrangement `device.controller_mode` sets ([The facts](#the-facts)), so a model 
 
 The keys a mapping uses, which the scan's Broken check covers ([The app scan](#the-app-scan)), are every key a by-hand route
 names, every
-file route's key, every key of every bind slot, the device key, and the `emulator` block's key. The keys of a by-hand `binds`
+file route's key, every key of every bind slot, each key of the `pad` block, and the `emulator` block's key. The keys of a by-hand `binds`
 block are, with a by-hand route's, among those it sends you to.
 
 The vocabularies are closed in `reap.appdata`, as the stored scan's are:
