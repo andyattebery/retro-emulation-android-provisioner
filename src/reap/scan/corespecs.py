@@ -8,7 +8,7 @@ import re
 from dataclasses import dataclass, field
 
 from reap.scan.apps.native import Frame, PerGame, Pin, Read, Stated
-from reap.scan.coreoptions import Open, Options, Set, Table, Unset
+from reap.scan.coreoptions import Calls, Family, Open, Options, Set, Structs, Table, Texts, Unset
 
 
 @dataclass(frozen=True)
@@ -541,6 +541,155 @@ _SATURN_SET = Options(
     passed={"yabause/src/libretro/libretro-common/samples/": _SAMPLES},
 )
 
+# The three cores that put their list together as they run (reap.scan.assembled).
+_FBNEO = "src/burner/libretro/"
+_FBNEO_FILE = f"{_FBNEO}retro_common.cpp"
+_FBNEO_JNI = f"{_FBNEO}jni/Android.mk"
+_FBNEO_MAKE = f"{_FBNEO}Makefile.all"
+_FBNEO_BUILD = (f"{_FBNEO}jni/Application.mk", f"{_FBNEO}Makefile.common", ".gitlab-ci.yml")
+
+
+def _only(file: str, sets: str, lines: tuple[str, ...]) -> Pin:
+    """The pin of lines that are all of a file's that match `sets`, in order. Each is a regex of a whole line."""
+    return file, r"\A" + "".join(rf"(?:(?!{sets})[\s\S])*?^{line}$" for line in lines) + rf"(?![\s\S]*(?:{sets}))"
+
+
+def _fbneo_family(one_for: str, options: str, *built: Pin) -> Family:
+    """A family of keys: the lines that build them, and the one that puts each in the list, from the array `options`."""
+    return Family(one_for, (*built, (_FBNEO_FILE, rf"^\t\toption_defs_us\[idx_var\]\.key\s+= {options}_core_options\[\w+\]\.option_name\.c_str\(\);")))
+
+
+_FBNEO_SET = Options(
+    _FBNEO_FILE,
+    headers=("src/burn/burn.h", f"{_FBNEO}retro_string.h", f"{_FBNEO}retro_common.h"),
+    flags={
+        "SUPPORT_SPLIT_DRIVER": Unset((_FBNEO_JNI, _FBNEO_MAKE, *_FBNEO_BUILD)),  # a core of one maker's games alone has it
+        "FBNEO_DEBUG": Unset((_FBNEO_JNI, _FBNEO_MAKE, *_FBNEO_BUILD)),
+        "ENABLE_RECOMPILER_FRAMEWORK": Unset((_FBNEO_JNI, *_FBNEO_BUILD), (  # the desktop Makefile sets it
+            (_FBNEO_MAKE, r"\A(?![\s\S]*^\s*ENABLE_RECOMPILER_FRAMEWORK\s*[:?]?=)[\s\S]*?^ifeq \(\$\(ENABLE_RECOMPILER_FRAMEWORK\), 1\)\n(?:(?!endif).*\n)*?\s*FBNEO_DEFINES \+= -DENABLE_RECOMPILER_FRAMEWORK "),
+        )),
+        "USE_CYCLONE": Unset(_FBNEO_BUILD, (
+            (_FBNEO_JNI, r"^USE_CYCLONE\s*:= 0$"),
+            (_FBNEO_JNI, r"^ifeq \(\$\(TARGET_ARCH_ABI\),armeabi-v7a\)\n(?:(?!endif).*\n)*?\s*USE_CYCLONE\s*:= 1$" + _last("USE_CYCLONE")),  # the 32-bit build's
+            (_FBNEO_MAKE, r"\A(?![\s\S]*^\s*USE_CYCLONE\s*[:?]?=)[\s\S]*?^ifeq \(\$\(USE_CYCLONE\), 1\)\n\s*FBNEO_DEFINES\s*\+= -DUSE_CYCLONE$"),
+        )),
+    },
+    passed={f"{_FBNEO}libretro-common/samples/": _SAMPLES},
+    assembled=Structs(
+        "set_environment",
+        r"vars_systems \. push_back \( & (?P<struct>\w+) \)",
+        lists=("vars_systems", "option_defs_us", "options_us"),
+        known=(
+            (_FBNEO_FILE, r"^\tstd::vector<const retro_core_option_v2_definition\*> vars_systems;\n\tstruct retro_core_option_v2_definition \*option_defs_us;$"),
+            (_FBNEO_FILE, r"^\tint nbr_vars     = vars_systems\.size\(\);$"),
+            (_FBNEO_FILE, r"^\toption_defs_us = \(struct retro_core_option_v2_definition\*\)calloc\(.*\);$"),
+            (_FBNEO_FILE, r"^\tfor \(int i = 0; i < nbr_vars; i\+\+, idx_var\+\+\)\n\t\{\n\t\toption_defs_us\[idx_var\] = \*vars_systems\[i\];\n\t\}$"),
+            (_FBNEO_FILE, r"^\toption_defs_us\[idx_var\] = var_empty;$"),
+            (_FBNEO_FILE, r"^\tstruct retro_core_options_v2 options_us = \{\n\t\toption_cats_us,\n\t\toption_defs_us\n\t\};$"),
+            (_FBNEO_FILE, r"^\t\tenviron_cb\(RETRO_ENVIRONMENT_SET_CORE_OPTIONS_V2, &options_us\);$"),
+        ),
+        texts=Texts(f"{_FBNEO}retro_string.cpp", "multi_language_strings", "pSelLangStr", (
+            (f"{_FBNEO}retro_string.cpp", r"^\t\tdefault:\n\t\t\tnLangcode = 0; break;$"),
+            (f"{_FBNEO}retro_string.cpp", r"^\t\tpSelLangStr\[i\] = multi_language_strings\[nLangcode\]\[i\];$(?![\s\S]*pSelLangStr\[)"),
+        )),
+    ),
+    families={
+        "fbneo-dipswitch-*": _fbneo_family(
+            "each DIP switch of the game", "dipswitch",
+            _only(f"{_FBNEO}libretro.cpp", r"dip_option->option_name\s*=", (
+                r'\s*dip_option->option_name = SSTR\( "fbneo-dipswitch-" << drvname << "-" << option_name\.c_str\(\) \);',
+                r'\s*dip_option->option_name = SSTR\( "fbneo-dipswitch-" << drvname << "-" << option_name\.c_str\(\) << "_" << dup_nbr \);',  # a second switch of the same name
+            )),
+        ),
+        "fbneo-cheat-*": _fbneo_family(
+            "each cheat of the game", "cheat",
+            _only(f"{_FBNEO}libretro.cpp", r"cheat_option->option_name\s*=", (r'\s*cheat_option->option_name = SSTR\( "fbneo-cheat-" << num << "-" << drvname << "-" << option_name\.c_str\(\) \);',)),
+        ),
+        "fbneo-ips-*": _fbneo_family(
+            "each IPS patch found for the game", "ips", _only(f"{_FBNEO}ips_manager.cpp", r"printf\w*\(szKey|->option_name\s*=", (
+                r'\s*sprintf\(szKey, "fbneo-ips-%s-%d", pszDrvName, nRet\);', r"\s*ips_option->option_name\s*= szKey;",
+            )),
+        ),
+        "fbneo-romdata-*": _fbneo_family(
+            "each RomData file found for the game", "romdata", _only(f"{_FBNEO}romdata.cpp", r"printf\w*\(szKey|->option_name\s*=", (
+                r'\s*snprintf_nowarn\(szKey, 100 - 1, "fbneo-romdata-%s-%d", pszDrvName, nRet\);', r"\s*romdata_option->option_name\s*= szKey;",
+            )),
+        ),
+        "fbneo-pgm2-ic-p*": Family("each memory card slot of a PGM2 game", (
+            (f"{_FBNEO}retro_pgm2_cards.cpp", r'^\s*snprintf\(key, sizeof\(key\), "fbneo-pgm2-ic-p%d", slot \+ 1\);\n\s*s_opt_key_str\[slot\]\.assign\(key\);$'),
+            (f"{_FBNEO}retro_pgm2_cards.cpp", r"^void retro_pgm2_cards_push_options\(.*& vars_systems\)\n\{\n[^{}]*\n\n"  # which adds the slots' and no other
+                                              r"\tfor \(int s = 0; s < s_pgm2_card_option_slots && s < 4; s\+\+\)\n\t\tvars_systems\.push_back\(&s_opt_def\[s\]\);\n\}(?![\s\S]*vars_systems)"),
+            (_FBNEO_FILE, r"^\tretro_pgm2_cards_push_options\(vars_systems\);$"),
+        )),
+    },
+)
+
+_MAME = "src/mame2003/core_options.c"
+_MAME_HEADER = "src/mame2003/mame2003.h"
+_MAME_SET = Options(
+    _MAME,
+    headers=(_MAME_HEADER,),  # APPNAME, the start of every key, and the order of the list
+    flags={
+        **{f"HAS_{name}": Unset(("jni/Android.mk", "jni/Application.mk", ".gitlab-ci.yml"), (
+            ("Makefile.common", rf"\A(?![\s\S]*^\s*USE_{name}\s*[:?]?=)[\s\S]*?^ifeq \(\$\(USE_{name}\), 1\)\n\s*CPUDEFS \+= -DHAS_{name}=1$"),  # which the desktop Makefile alone sets
+            ("jni/Android.mk", rf"\A(?![\s\S]*USE_{name})[\s\S]*?^include \$\(ROOT_DIR\)/Makefile\.common$"),
+        )) for name in ("CYCLONE", "DRZ80")},
+        **_unset(("jni/Android.mk", "jni/Application.mk", "Makefile.common", ".gitlab-ci.yml"), "__IOS__"),
+    },
+    passed={"src/libretro-common/samples/": _SAMPLES},
+    assembled=Structs(
+        "init_core_options",
+        r"default_options \[ (?P<slot>\w+) \] = (?P<struct>\w+)",
+        lists=("default_options", "effective_defaults", "options_us", "core_options_us"),
+        slots=(_MAME_HEADER, "CORE_OPTIONS"),
+        known=(
+            (_MAME, r"^static struct retro_core_option_v2_definition  default_options\[OPT_end \+ 1\];.*\nstatic struct retro_core_option_v2_definition  effective_defaults\[OPT_end \+ 1\];$"),
+            (_MAME, r"^struct retro_core_options_v2 options_us = \{\n   option_cats_us,\n   effective_defaults\n\};$"),
+            # the options a game doesn't have are passed over, the rest sent as they are
+            (_MAME, r"^    effective_defaults\[effective_options_count\] = default_options\[option_index\];\n    effective_options_count\+\+;$"),
+            (_MAME, r"^  determine_core_options_version\( &options_us \);$"),
+            (_MAME, r"^static void   determine_core_options_version\(struct retro_core_options_v2 \*core_options_us\);$"),
+            (_MAME, r"^static void determine_core_options_version\(struct retro_core_options_v2 \*core_options_us\)$"),
+            (_MAME, r"^      environ_cb\(RETRO_ENVIRONMENT_SET_CORE_OPTIONS_V2,\n            core_options_us\);$"),
+            (_MAME, r"^            \*option_defs_us            = core_options_us->definitions;$"),  # for a RetroArch that takes no v2 list
+        ),
+    ),
+    families={"mame2003-plus_*cpu_clock_scale*": Family("each CPU of the game, by the game's name", (
+        (_MAME, r"^    default_options\[OPT_CPU_CLOCK_SCALE \+ cpu\]\.key  = cpu_clock_scale_keys\[cpu\];$"),
+        (_MAME, r'^    if\(cpu == 0\)\n      sprintf\(cpu_clock_scale_keys\[cpu\], APPNAME"_%\.16s_cpu_clock_scale", game_driver->name\);\n'
+                r'    else\n      sprintf\(cpu_clock_scale_keys\[cpu\], APPNAME"_%\.16s_cpu_clock_scale_%d", game_driver->name, cpu \+ 1\);\n  \}$(?![\s\S]*\(cpu_clock_scale_keys)'),
+    ))},
+)
+
+_NEOCD_FILL = (  # what each of the call's texts is, and that a choice is its own label
+    r"^static void fillBasicOption\(retro_core_option_v2_definition& option,\s*const char\* key,\s*const char\* desc,\s*const char\* categoryKey,"
+    r"\s*const char\* defaultValue,\s*const char\* const\* values\)\n\{\n"
+    r"    option = retro_core_option_v2_definition\{\};\n    option\.key = key;\n    option\.desc = desc;\n    option\.desc_categorized = desc;\n    option\.category_key = categoryKey;\n\n"
+    r"    const size_t maxValues = RETRO_NUM_CORE_OPTION_VALUES_MAX - 1;\n    size_t count = 0;\n\n    while \(count < maxValues && values\[count\]\)\n    \{\n"
+    r"        option\.values\[count\]\.value = values\[count\];\n        option\.values\[count\]\.label = values\[count\];\n        \+\+count;\n    \}\n\n"
+    r"    option\.values\[count\]\.value = NULL;\n    option\.values\[count\]\.label = NULL;\n    option\.default_value = defaultValue;\n\}$"
+)
+_NEOCD_SET = Options(
+    _NEOCD_OPTIONS,
+    filled={"neocd_bios": Open((  # each BIOS file on the device, the first of them the default
+        (_NEOCD_OPTIONS, r"^        const char\* desc = globals\.biosList\[i\]\.description\.c_str\(\);\n        option\.values\[i\]\.value = desc;$"),
+        (_NEOCD_OPTIONS, r"^    option\.default_value = count \? option\.values\[0\]\.value : NULL;$"),
+    ), makes_default=True)},
+    assembled=Calls(
+        "buildCoreOptionsV2", "fillBasicOption", "option",
+        r"coreOptionDefinitions \. emplace_back \( option \)",
+        lists=("coreOptionDefinitions", "coreOptionsV2"),
+        known=(
+            (_NEOCD_OPTIONS, r"^static std::vector<retro_core_option_v2_definition> coreOptionDefinitions;$"),
+            (_NEOCD_OPTIONS, r"^static retro_core_options_v2 coreOptionsV2 = \{ coreOptionCategories, nullptr \};$"),
+            (_NEOCD_OPTIONS, _NEOCD_FILL),
+            (_NEOCD_OPTIONS, r"^    coreOptionDefinitions\.clear\(\);\n    coreOptionDefinitions\.reserve\(\d+\);\n\n    retro_core_option_v2_definition option;$"),
+            (_NEOCD_OPTIONS, r"^    coreOptionDefinitions\.emplace_back\(retro_core_option_v2_definition\{\}\);\n    coreOptionsV2\.definitions = coreOptionDefinitions\.data\(\);$"),
+            (_NEOCD_OPTIONS, r"^        buildCoreOptionsV2\(\);\n        setOptions = libretro\.environment\(RETRO_ENVIRONMENT_SET_CORE_OPTIONS_V2, &coreOptionsV2\);$"),
+        ),
+    ),
+)
+
 # reap's 24 cores (defaults.yaml's). The branch is the one libretro-super's Android recipe builds; a5200 and picodrive
 # aren't in that recipe, so theirs is the default branch, which their own CI builds for Android.
 SPECS: dict[str, Spec] = {
@@ -574,6 +723,7 @@ SPECS: dict[str, Spec] = {
             ("arcade_finalburnneo", "arcade_mame2003plus", "snk_neo_geo"),
             PerGame((("src/burner/libretro/libretro.cpp", r"^\s*BurnDrvGetFullSize\(&nGameWidth, &nGameHeight\);\s*SetRotation\(\);"),)),
         ),
+        options=_FBNEO_SET,
     ),
     "gambatte": Spec(
         "https://github.com/libretro/gambatte-libretro.git", "master", _GAMBATTE,
@@ -609,6 +759,7 @@ SPECS: dict[str, Spec] = {
     "mame2003_plus": Spec(
         "https://github.com/libretro/mame2003-plus-libretro.git", "master", "src/mame2003/mame2003.c",
         native={"arcade_mame2003plus": PerGame((("src/mame2003/video.c", r"^\s*vis_width = visible_area\.max_x - visible_area\.min_x \+ 1;"),))},
+        options=_MAME_SET,
     ),
     "mednafen_ngp": Spec(
         "https://github.com/libretro/beetle-ngp-libretro.git", "master", "libretro.c",
@@ -704,6 +855,7 @@ SPECS: dict[str, Spec] = {
                 *_NEOCD_WIDTH, ("src/video.h", r"FRAMEBUFFER_HEIGHT = 224;"),
             )),
         )},
+        options=_NEOCD_SET,
     ),
     "picodrive": Spec(
         "https://github.com/libretro/picodrive.git", "master", _PICO,

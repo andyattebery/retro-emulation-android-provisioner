@@ -6,5 +6,14 @@
   "native": {
     "snk_neo_geo_cd": {"size": [304, 224], "aspect": 1.357}
   },
-  "options": null
+  "options": {
+    "neocd_aspect_ratio": {"label": "Aspect Ratio", "default": "1:1 PAR", "values": [["1:1 PAR", "1:1 PAR"], ["45:44 PAR", "45:44 PAR"], ["4:3 DAR", "4:3 DAR"]]},
+    "neocd_bios": {"label": "BIOS Select", "default": null, "values": [], "open": true},
+    "neocd_cdspeedhack": {"label": "CD Speed Hack", "default": "Off", "values": [["On", "On"], ["Off", "Off"]]},
+    "neocd_cpu_overclock": {"label": "CPU Overclock", "default": "100%", "values": [["100%", "100%"], ["110%", "110%"], ["125%", "125%"], ["150%", "150%"], ["200%", "200%"]]},
+    "neocd_loadskip": {"label": "Skip CD Loading", "default": "On", "values": [["On", "On"], ["Off", "Off"]]},
+    "neocd_overscan_h": {"label": "Horizontal Overscan Mask", "default": "8", "values": [["8", "8"], ["4", "4"], ["0", "0"], ["12", "12"], ["16", "16"]]},
+    "neocd_per_content_saves": {"label": "Per-Game Saves (Restart)", "default": "Off", "values": [["On", "On"], ["Off", "Off"]]},
+    "neocd_region": {"label": "Console Region", "default": "Japan", "values": [["Japan", "Japan"], ["USA", "USA"], ["Europe", "Europe"]]}
+  }
 }

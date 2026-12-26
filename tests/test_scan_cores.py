@@ -180,15 +180,15 @@ def test_a_family_of_keys_that_comes_goes_or_changes_is_reported():
     assert report.changed == ["keys a-cheat-*: one for each cheat -> one for each cheat of the game"]
 
 
-def test_every_spec_says_where_its_options_are_but_those_with_a_reader_to_come():
-    assert {core for core, spec in SPECS.items() if spec.options is None} == {"fbneo", "mame2003_plus", "neocd"}
+def test_every_spec_says_where_its_options_are():
     for core, spec in SPECS.items():
-        for name, flag in (spec.options.flags if spec.options else {}).items():
+        assert spec.options is not None, core
+        for name, flag in spec.options.flags.items():
             assert flag.rests_on or (isinstance(flag, Unset) and flag.absent_from), (core, name)  # held to a build file
             for file, pattern in flag.rests_on:
                 assert file and re.compile(pattern), (core, name)
             assert not isinstance(flag, Set) or flag.value, (core, name)
-        for name, why in (spec.options.passed if spec.options else {}).items():
+        for name, why in spec.options.passed.items():
             assert name and why, (core, name)
 
 

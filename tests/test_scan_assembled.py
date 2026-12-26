@@ -362,3 +362,14 @@ def test_an_option_whose_default_the_core_makes_may_not_declare_one():
     filled = {"core_a": Open((("core.cpp", "^list.push\\(definition"),), makes_default=True), "core_bios": Open((("core.cpp", "^list.push\\(definition"),))}
     called_problem("core_a is declared with the default 'On', and the core's Options says the core makes it as it runs", filled=filled)
     called_problem("core_bios has no default and no choice to start at", filled={"core_bios": filled["core_bios"]})
+
+
+def test_the_patterns_of_the_specs_compile():
+    from reap.scan.corespecs import SPECS
+
+    held = {core: spec.options for core, spec in SPECS.items() if spec.options.assembled}
+    assert held
+    for core, options in held.items():
+        re.compile(options.assembled.adds)
+        for _file, pattern in (*options.assembled.known, *(pin for family in options.families.values() for pin in family.rests_on)):
+            re.compile(pattern)

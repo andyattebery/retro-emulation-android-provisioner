@@ -26,7 +26,7 @@ from reap.scan.release import Release, tag_release
 from reap.scan.tree import GitTree
 from reap.workspace import Workspace
 
-NOT_READ = "Its options aren't read: it builds its list as it runs, which needs a reader of its own."
+NOT_READ = "Its options aren't read: its Spec doesn't say where they are."
 _SHOWN = 40  # diff lines shown when a reviewed scan doesn't reproduce its stored scan
 
 
