@@ -10,7 +10,7 @@ from dataclasses import replace
 import pytest
 
 from reap.appdata import (
-    Alternative, Build, Facts, Place, Native, Reviewed, Scan, Key, Source, StoredScan, System, data_dir, dump_model, load_core, load_folders,
+    Alternative, Build, CoreFrame, Facts, Place, Native, Reviewed, Scan, Key, Source, StoredScan, System, data_dir, dump_model, load_core, load_folders,
     load_mapping, load_model, load_stored, place_item, key_item, save_model, save_stored,
 )
 from reap.appdata import load_shaders, resolve_preset
@@ -677,7 +677,7 @@ def test_cores_scan_and_accept_carry_the_frames(tmp_path):
     assert code == 0 and out.endswith('  No stored facts yet: library_name "App", with 2 systems. Accept to store them.\n' + UNREAD)
     code, out, _err = run_cores(tmp_path, drawing(160), "accept", "app", spec=DRAWS)
     assert code == 0 and out == 'app: accepted master (master-): library_name "App", with 2 systems\n' + UNREAD
-    assert load_core(tmp_path / "data" / "cores", "app").native == {"arcade": None, "gb": Native((160, 144), 1.111)}
+    assert load_core(tmp_path / "data" / "cores", "app").native == {"arcade": CoreFrame(), "gb": CoreFrame(Native((160, 144), 1.111))}
     code, out, _err = run_cores(tmp_path, drawing(160), "scan", spec=DRAWS)
     assert code == 0 and out.endswith("  No change.\n" + UNREAD)
 
@@ -691,7 +691,7 @@ def test_cores_scan_reports_a_changed_size_and_a_line_that_matches_nothing(tmp_p
     assert code == 1 and "  Scanner problem (1):\n    video.c: 'aspect = W / H;', which gb aspect rests on, matches nothing" in out
     code, _out, err = run_cores(tmp_path, drawing(160, aspect="4.0 / 3.0"), "accept", "app", spec=DRAWS)
     assert code == 1 and "which gb aspect rests on" in err
-    assert load_core(tmp_path / "data" / "cores", "app").native["gb"] == Native((160, 144), 1.111)  # the stored facts stand
+    assert load_core(tmp_path / "data" / "cores", "app").native["gb"].native == Native((160, 144), 1.111)  # the stored facts stand
 
 
 def test_cores_scan_reports_a_changed_library_name_beside_a_frame_it_cant_read(tmp_path):
@@ -734,6 +734,22 @@ def test_cores_scan_and_accept_carry_the_options(tmp_path):
     code, out, _err = run_cores(tmp_path, with_options("app_a", default="on"), "scan", spec=spec, web=buildbot(BUILT))
     assert code == 0  # a change isn't Broken
     assert out.endswith('  Gone (1):\n    option app_b (was "Label")\n  Changed (1):\n    option app_a: default "off" -> "on" (options.h:2)\n')
+
+
+def test_a_frame_read_at_an_options_default_stops_the_scan_once_the_default_is_another(tmp_path):
+    frame = Frame(*(Stated(value, (("libretro.c", "library_name = "),)) for value in (160, 144, 160 / 144)), at={"app_a": "off"})
+    spec = replace(CORE, options=Options("options.h"), native={"gb": frame})
+    code, _out, _err = run_cores(tmp_path, with_options("app_a"), "accept", "app", spec=spec, web=buildbot(BUILT))
+    accepted = load_core(tmp_path / "data" / "cores", "app")
+    assert code == 0 and accepted.native == {"gb": CoreFrame(Native((160, 144), 1.111), {"app_a": "off"})}
+    now = with_options("app_a", default="on")
+    code, out, _err = run_cores(tmp_path, now, "scan", spec=spec, web=buildbot(BUILT))
+    said = 'the size app draws gb at is the one with app_a at "off", and its default is "on" now (options.h:2)'
+    assert code == 1 and said in out and '  Changed (1):\n    option app_a: default "off" -> "on"' in out  # and nothing of the frame
+    code, _out, err = run_cores(tmp_path, now, "accept", "app", spec=spec, web=buildbot(BUILT))
+    assert code == 1 and said in err and load_core(tmp_path / "data" / "cores", "app") == accepted
+    code, out, _err = run_cores(tmp_path, with_options("app_a", "app_a"), "scan", spec=spec, web=buildbot(BUILT))
+    assert code == 1 and "the size" not in out and "native" not in out  # the options can't be read: the frame is compared, with none
 
 
 def test_a_core_that_puts_its_list_together_is_read_by_the_reader_for_it(tmp_path):

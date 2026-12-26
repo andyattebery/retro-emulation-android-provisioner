@@ -4,7 +4,7 @@
   "source": {"repository": "https://github.com/libretro/virtualjaguar-libretro.git", "branch": "master", "commit": "fe9b5a01ab8db0dcd18839565bc4d5136a92cf68"},
   "library_name": "Virtual Jaguar",
   "native": {
-    "atari_jaguar": {"size": [320, 240], "aspect": 1.333}
+    "atari_jaguar": {"size": [320, 240], "aspect": 1.333, "at": {"virtualjaguar_internal_resolution": "1x", "virtualjaguar_widescreen": "disabled"}}
   },
   "options": {
     "virtualjaguar_alt_inputs": {"label": "Enable Core Options Remapping", "default": "disabled", "values": [["disabled", null], ["enabled", null]]},

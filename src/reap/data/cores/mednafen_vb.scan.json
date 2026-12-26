@@ -4,7 +4,7 @@
   "source": {"repository": "https://github.com/libretro/beetle-vb-libretro.git", "branch": "master", "commit": "3d8052cfee21bf3987545edc684c37f150155d4f"},
   "library_name": "Beetle VB",
   "native": {
-    "nintendo_virtual_boy": {"size": [384, 224], "aspect": 1.714}
+    "nintendo_virtual_boy": {"size": [384, 224], "aspect": 1.714, "at": {"vb_3dmode": "anaglyph"}}
   },
   "options": {
     "vb_3dmode": {"label": "3D mode (requires restart)", "default": "anaglyph", "values": [["anaglyph", null], ["cyberscope", null], ["side-by-side", null], ["vli", null], ["hli", null]]},

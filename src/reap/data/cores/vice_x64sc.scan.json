@@ -4,7 +4,7 @@
   "source": {"repository": "https://github.com/libretro/vice-libretro.git", "branch": "master", "commit": "cd72607de795d70fee50b77b8ada053c7847ef55"},
   "library_name": "VICE x64sc",
   "native": {
-    "commodore_64": {"size": [384, 272], "aspect": 1.322}
+    "commodore_64": {"size": [384, 272], "aspect": 1.322, "at": {"vice_aspect_ratio": "auto", "vice_c64_model": "C64 PAL auto", "vice_crop": "disabled"}}
   },
   "options": {
     "vice_analogmouse": {"label": "Input > Analog Stick Mouse", "default": "left", "values": [["disabled", null], ["left", "Left Analog"], ["right", "Right Analog"], ["both", "Both Analogs"]]},

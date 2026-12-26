@@ -4,7 +4,7 @@
   "source": {"repository": "https://github.com/libretro/yabause.git", "branch": "yabasanshiro", "commit": "848ad362e946dee15ff6f9fa66a61366913eda8e"},
   "library_name": "YabaSanshiro",
   "native": {
-    "sega_saturn": null
+    "sega_saturn": {"size": null, "aspect": null, "at": {"yabasanshiro_resolution_mode": "original"}}
   },
   "options": {
     "yabasanshiro_addon_cart": {"label": "Addon Cartridge (restart)", "default": "4M_extended_ram", "values": [["4M_extended_ram", null], ["1M_extended_ram", null]]},

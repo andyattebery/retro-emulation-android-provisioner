@@ -89,6 +89,11 @@ def test_a_per_game_system_has_none_while_its_line_holds():
         read(per_game, SOURCE.replace("160", "320"))
 
 
+def test_a_frames_options_go_with_what_was_read():
+    assert read(Frame(WIDTH, HEIGHT, SHAPE, at={"a_turn": "off"})).at == {"a_turn": "off"} and read(Frame(WIDTH, HEIGHT, SHAPE)).at == {}
+    assert read(PerGame((("l.c", r"^#define WIDTH 160$"),), at={"a_size": "own"})) == Reading(None, "l.c:2", {"a_size": "own"})
+
+
 def test_a_stated_value_or_a_per_game_system_with_no_line_is_a_scanner_problem():  # nothing would check it
     with pytest.raises(ScanError, match="lynx width names no line it rests on"):
         read(Frame(Stated(160, ()), HEIGHT, SHAPE))

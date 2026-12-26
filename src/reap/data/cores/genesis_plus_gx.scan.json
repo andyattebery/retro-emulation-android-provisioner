@@ -4,11 +4,11 @@
   "source": {"repository": "https://github.com/libretro/Genesis-Plus-GX.git", "branch": "master", "commit": "5d0164bc3f6795c84bc1f0035554743d14604acc"},
   "library_name": "Genesis Plus GX",
   "native": {
-    "sega_cd": {"size": [320, 224], "aspect": 1.306},
-    "sega_game_gear": {"size": [160, 144], "aspect": 1.333},
-    "sega_genesis": {"size": [320, 224], "aspect": 1.306},
-    "sega_master_system": {"size": [256, 192], "aspect": 1.524},
-    "sega_sg_1000": {"size": [256, 192], "aspect": 1.524}
+    "sega_cd": {"size": [320, 224], "aspect": 1.306, "at": {"genesis_plus_gx_aspect_ratio": "auto", "genesis_plus_gx_blargg_ntsc_filter": "disabled", "genesis_plus_gx_overscan": "disabled", "genesis_plus_gx_region_detect": "auto", "genesis_plus_gx_render": "single field", "genesis_plus_gx_vdp_mode": "auto"}},
+    "sega_game_gear": {"size": [160, 144], "aspect": 1.333, "at": {"genesis_plus_gx_aspect_ratio": "auto", "genesis_plus_gx_blargg_ntsc_filter": "disabled", "genesis_plus_gx_gg_extra": "disabled", "genesis_plus_gx_overscan": "disabled", "genesis_plus_gx_system_hw": "auto"}},
+    "sega_genesis": {"size": [320, 224], "aspect": 1.306, "at": {"genesis_plus_gx_aspect_ratio": "auto", "genesis_plus_gx_blargg_ntsc_filter": "disabled", "genesis_plus_gx_overscan": "disabled", "genesis_plus_gx_region_detect": "auto", "genesis_plus_gx_render": "single field", "genesis_plus_gx_vdp_mode": "auto"}},
+    "sega_master_system": {"size": [256, 192], "aspect": 1.524, "at": {"genesis_plus_gx_aspect_ratio": "auto", "genesis_plus_gx_blargg_ntsc_filter": "disabled", "genesis_plus_gx_left_border": "disabled", "genesis_plus_gx_overscan": "disabled", "genesis_plus_gx_region_detect": "auto", "genesis_plus_gx_system_hw": "auto", "genesis_plus_gx_vdp_mode": "auto"}},
+    "sega_sg_1000": {"size": [256, 192], "aspect": 1.524, "at": {"genesis_plus_gx_aspect_ratio": "auto", "genesis_plus_gx_blargg_ntsc_filter": "disabled", "genesis_plus_gx_left_border": "disabled", "genesis_plus_gx_overscan": "disabled", "genesis_plus_gx_region_detect": "auto", "genesis_plus_gx_system_hw": "auto", "genesis_plus_gx_vdp_mode": "auto"}}
   },
   "options": {
     "genesis_plus_gx_add_on": {"label": "CD add-on (MD mode) (Requires Restart)", "default": "auto", "values": [["auto", "Auto"], ["sega/mega cd", "Sega/Mega CD"], ["megasd", "MegaSD"], ["none", "None"]]},

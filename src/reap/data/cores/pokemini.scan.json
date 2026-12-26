@@ -4,7 +4,7 @@
   "source": {"repository": "https://github.com/libretro/PokeMini.git", "branch": "master", "commit": "132111b76343559860532a1ccc094f93f1ed5650"},
   "library_name": "PokeMini",
   "native": {
-    "nintendo_pokemon_mini": {"size": [384, 256], "aspect": 1.5}
+    "nintendo_pokemon_mini": {"size": [384, 256], "aspect": 1.5, "at": {"pokemini_video_scale": "4x"}}
   },
   "options": {
     "pokemini_60hz_mode": {"label": "60Hz Mode", "default": "enabled", "values": [["disabled", null], ["enabled", null]]},

@@ -4,13 +4,14 @@ scanners, driven by a Frame, which says where each number is.
 A number is given one of two ways. Read: the source spells it out, and a pattern finds it. Stated: the source works it
 out as it runs, so the Frame states the value. Either names the lines it rests on, each a pattern that must match once:
 a Stated one has to, a Read one where its own line doesn't show that the frame is that size. A system with no one size
-has none, and PerGame names the lines that say so."""
+has none, and PerGame names the lines that say so. A core's frame that goes by the core's own options names each in `at`,
+with the value it was read at."""
 
 from __future__ import annotations
 
 import re
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import lru_cache
 
 from reap.appdata import Key, Native, key_item
@@ -44,22 +45,25 @@ class Frame:
     width: Read | Stated
     height: Read | Stated
     aspect: Read | Stated
+    at: dict[str, str] = field(default_factory=dict)  # a core's options it goes by, each with its default
 
 
 @dataclass(frozen=True)
 class PerGame:
-    """No one size: each game has its own. `rests_on` names the lines that take it from the game."""
+    """No one size: each game has its own. `rests_on` names the lines that take it from the game, and `at` is a Frame's."""
 
     rests_on: tuple[Pin, ...]
+    at: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
 class Reading:
     """What was read, None for a PerGame, with the path:line of each number for the report. A stated one's, and a
-    PerGame's, is the first of the lines it rests on."""
+    PerGame's, is the first of the lines it rests on. `at` is the Frame's or the PerGame's."""
 
     native: Native | None
     where: str
+    at: dict[str, str] = field(default_factory=dict)
 
 
 def read_natives(tree: Tree, frames: Mapping[str, Frame | PerGame]) -> dict[str, Reading]:
@@ -100,7 +104,7 @@ def _files(frame: Frame | PerGame) -> set[str]:
 
 def _reading(tree: Tree, name: str, frame: Frame | PerGame) -> Reading:
     if isinstance(frame, PerGame):
-        return Reading(None, held(tree, name, frame.rests_on))
+        return Reading(None, held(tree, name, frame.rests_on), frame.at)
     width, width_at = _value(tree, f"{name} width", frame.width)
     height, height_at = _value(tree, f"{name} height", frame.height)
     aspect, aspect_at = _value(tree, f"{name} aspect", frame.aspect)
@@ -108,7 +112,7 @@ def _reading(tree: Tree, name: str, frame: Frame | PerGame) -> Reading:
         native = Native((_whole(width), _whole(height)), aspect)
     except ValueError as exc:
         raise ScanError(f"{name}: {exc}") from exc
-    return Reading(native, ", ".join(dict.fromkeys((width_at, height_at, aspect_at))))
+    return Reading(native, ", ".join(dict.fromkeys((width_at, height_at, aspect_at))), frame.at)
 
 
 def _value(tree: Tree, what: str, number: Read | Stated) -> tuple[float, str]:

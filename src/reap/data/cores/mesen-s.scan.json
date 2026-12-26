@@ -4,10 +4,10 @@
   "source": {"repository": "https://github.com/libretro/Mesen-S.git", "branch": "master", "commit": "9e4fdeb9b336470bc96beb8765b2e79c86a2da1e"},
   "library_name": "Mesen-S",
   "native": {
-    "nintendo_game_boy": {"size": [160, 144], "aspect": 1.27},
-    "nintendo_game_boy_color": {"size": [160, 144], "aspect": 1.27},
-    "nintendo_snes": {"size": [256, 239], "aspect": 1.224},
-    "nintendo_super_game_boy": {"size": [256, 239], "aspect": 1.224}
+    "nintendo_game_boy": {"size": [160, 144], "aspect": 1.27, "at": {"mesen-s_aspect_ratio": "Auto", "mesen-s_gbmodel": "Auto", "mesen-s_ntsc_filter": "Disabled", "mesen-s_region": "Auto"}},
+    "nintendo_game_boy_color": {"size": [160, 144], "aspect": 1.27, "at": {"mesen-s_aspect_ratio": "Auto", "mesen-s_gbmodel": "Auto", "mesen-s_ntsc_filter": "Disabled", "mesen-s_region": "Auto"}},
+    "nintendo_snes": {"size": [256, 239], "aspect": 1.224, "at": {"mesen-s_aspect_ratio": "Auto", "mesen-s_ntsc_filter": "Disabled", "mesen-s_overscan_horizontal": "None", "mesen-s_overscan_vertical": "None", "mesen-s_region": "Auto"}},
+    "nintendo_super_game_boy": {"size": [256, 239], "aspect": 1.224, "at": {"mesen-s_aspect_ratio": "Auto", "mesen-s_gbmodel": "Auto", "mesen-s_ntsc_filter": "Disabled", "mesen-s_overscan_horizontal": "None", "mesen-s_overscan_vertical": "None", "mesen-s_region": "Auto"}}
   },
   "options": {
     "mesen-s_aspect_ratio": {"label": "Aspect Ratio", "default": "Auto", "values": [["Auto", null], ["No Stretching", null], ["NTSC", null], ["PAL", null], ["4:3", null], ["16:9", null]]},

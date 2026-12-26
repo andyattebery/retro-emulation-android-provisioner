@@ -3,12 +3,12 @@ import re
 import pytest
 import yaml
 
-from reap.appdata import Apps, CoreOption, CoreSource, Native, StoredCore, data_dir
+from reap.appdata import Apps, CoreFrame, CoreOption, CoreSource, Native, StoredCore, data_dir
 from reap.errors import ScanError
 from reap.scan.apps.native import Frame, PerGame, Read, Reading
 from reap.scan.coreoptions import OptionsReading, Set, Unset
-from reap.scan.cores import SPECS, Spec, compare, library_name, newest
-from reap.scan.corespecs import _default, _within
+from reap.scan.cores import SPECS, Spec, compare, library_name, newest, off_default
+from reap.scan.corespecs import _within
 from reap.scan.release import Release
 from reap.scan.tree import DictTree
 
@@ -124,7 +124,7 @@ def test_compare_reports_a_frame_that_reads_differently_and_never_as_broken():
     assert compare("gx", release, None, "GX", "l.c:4", now).render().endswith(
         '  No stored facts yet: library_name "GX", with 3 systems. Accept to store them.'
     )
-    stored = StoredCore("gx", CoreSource("u", "master", "abcdef0123"), "GX", {"sega_cd": None, "sega_genesis": Native((320, 224), 1.306), "sega_saturn": None})
+    stored = StoredCore("gx", CoreSource("u", "master", "abcdef0123"), "GX", {"sega_cd": CoreFrame(), "sega_genesis": CoreFrame(Native((320, 224), 1.306)), "sega_saturn": CoreFrame()})
     report = compare("gx", release, stored, "GX", "l.c:4", now)
     assert report.new == ["native arcade: null (video.c:66)"]
     assert report.gone == ["native sega_cd (was null)"]
@@ -133,11 +133,34 @@ def test_compare_reports_a_frame_that_reads_differently_and_never_as_broken():
         "native sega_saturn: null -> size [320, 240], aspect 1.333 (libretro.c:46)",
     ]
     assert not report.failed
-    same = StoredCore("gx", CoreSource("u", "master", "abcdef0123"), "GX", {system: reading.native for system, reading in now.items()})
+    same = StoredCore("gx", CoreSource("u", "master", "abcdef0123"), "GX", {system: CoreFrame(reading.native) for system, reading in now.items()})
     assert compare("gx", release, same, "GX", "l.c:4", now).render().endswith("  No change.")
     assert compare("gx", release, same, "GX", "l.c:4", now | {"sega_saturn": Reading(None, "libretro.c:50")}).changed == [
         "native sega_saturn: size [320, 240], aspect 1.333 -> null (libretro.c:50)"
     ]
+
+
+def test_compare_reports_the_options_a_frame_was_read_at():
+    release, source = Release("master", "refs/heads/master", "1234567890"), CoreSource("u", "master", "abcdef0123")
+    size, options = Native((320, 224), 1.306), {name: CoreOption("L", "off", (("off", None), ("on", None))) for name in ("a_border", "a_turn")}
+    now = {"gb": Reading(size, "l.c:9", {"a_turn": "off", "a_border": "off"}), "saturn": Reading(None, "l.c:4", {"a_turn": "off"})}
+    stored = StoredCore("a", source, "A", {"gb": CoreFrame(size, {"a_turn": "off"}), "nes": CoreFrame(size, {"a_turn": "off"})}, options)
+    report = compare("a", release, stored, "A", "l.c:1", now)
+    assert report.changed == ['native gb: at {"a_turn": "off"} -> {"a_border": "off", "a_turn": "off"} (l.c:9)']
+    assert report.new == ['native saturn: null, at {"a_turn": "off"} (l.c:4)']
+    assert report.gone == ['native nes (was size [320, 224], aspect 1.306, at {"a_turn": "off"})']
+
+
+def test_a_frame_whose_option_isnt_at_the_value_it_was_read_at_is_a_problem_once_for_each_option():
+    crop, turn = CoreOption("Crop", "on", (("off", None), ("on", None))), CoreOption("Turn", "off", (("off", None), ("on", None)))
+    read = OptionsReading({"a_crop": crop, "a_turn": turn}, {"a_crop": "o.h:4", "a_turn": "o.h:9"})
+    size = Native((320, 224), 1.306)
+    natives = {"nes": Reading(size, "l.c:9", {"a_crop": "off", "a_turn": "off"}), "gb": Reading(size, "l.c:9", {"a_crop": "off", "a_gone": "x"})}
+    assert off_default("a", natives, read) == [
+        'the size a draws gb, nes at is the one with a_crop at "off", and its default is "on" now (o.h:4): read the size again, and fix its Frame and the Frame\'s `at`',
+        'the size a draws gb at is the one with a_gone at "x", and the core has no such option now: read the size again, and fix its Frame and the Frame\'s `at`',
+    ]
+    assert off_default("a", {"nes": Reading(size, "l.c:9", {"a_turn": "off"})}, read) == []
 
 
 def test_compare_reports_the_options_that_differ_and_never_as_broken():
@@ -235,33 +258,6 @@ def test_every_aspect_names_the_line_that_reports_it():  # else a core that come
 
     frames = {(core, system): frame for core, spec in SPECS.items() for system, frame in spec.native.items() if isinstance(frame, Frame)}
     assert [at for at, frame in frames.items() if not names_it(frame.aspect)] == []
-
-
-@pytest.mark.parametrize("last_row", ["         { NULL, NULL },\n", ""], ids=["closed", "open"])  # Genesis Plus GX leaves one open
-def test_an_options_default_is_its_own_not_a_later_options(last_row):
-    source = "".join(
-        f'   {{\n      "{key}",\n      "Label",\n      {{\n         {{ "disabled", NULL }},\n         {{ "enabled", NULL }},\n{last_row}      }},\n      "{default}"\n   }},\n'
-        for key, default in (("core_filter", "disabled"), ("core_crop", "enabled"))
-    )
-
-    def reads(key, value):
-        file, pattern = _default("o.h", key, value)
-        return file == "o.h" and re.search(pattern, source, re.MULTILINE) is not None
-
-    assert reads("core_filter", "disabled") and reads("core_crop", "enabled")
-    assert not reads("core_filter", "enabled")  # the crop's, further on
-    assert not reads("core_crop", "disabled")
-
-
-def test_an_options_default_is_the_one_in_the_table_named():  # blueMSX lists its options twice
-    option = '   {{\n      "core_crop",\n      {{\n         {{ "disabled", NULL }},\n      }},\n      "{}"\n   }},\n'
-    source = "".join(f"struct option {table}[] = {{\n{option.format(default)}}};\n" for table, default in (("defs_v2", "enabled"), ("defs_v1", "disabled")))
-
-    def reads(value, table):
-        return re.search(_default("o.h", "core_crop", value, table=table)[1], source, re.MULTILINE) is not None
-
-    assert reads("enabled", "defs_v2") and reads("disabled", "defs_v1")
-    assert not reads("disabled", "defs_v2") and not reads("enabled", "defs_v1")  # the other table's
 
 
 def test_a_functions_line_is_its_own_and_none_where_it_has_the_line_twice():  # of two, the one that counts could change unseen

@@ -151,7 +151,7 @@ def _frame(stored: StoredCore, core: str, system: str, screen: Screen | None) ->
     read, which isn't the same as a system with no one size."""
     if system not in stored.native:
         return Fit(screen, missing=f"the size {core} draws {system} at isn't known")
-    native = stored.native[system]
+    native = stored.native[system].native
     return Fit(screen, native, per_game=native is None)
 
 

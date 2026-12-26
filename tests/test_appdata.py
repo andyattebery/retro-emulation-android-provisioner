@@ -16,7 +16,7 @@ from reap.appdata import (
     Carried,
     Chords,
     Command,
-    CoreOption,
+    CoreFrame, CoreOption,
     CoreSource,
     Emulator,
     FirstRun,
@@ -1461,7 +1461,7 @@ def test_an_unreadable_folders_file_is_a_config_error_naming_it(tmp_path, body, 
         load_folders(tmp_path)
 
 
-SNES9X = StoredCore("snes9x", CoreSource("https://github.com/libretro/snes9x.git", "master", "0123456789abcdef"), "Snes9x", {"nintendo_snes": Native((256, 224), 4 / 3), "arcade": None})
+SNES9X = StoredCore("snes9x", CoreSource("https://github.com/libretro/snes9x.git", "master", "0123456789abcdef"), "Snes9x", {"nintendo_snes": CoreFrame(Native((256, 224), 4 / 3)), "arcade": CoreFrame()})
 
 
 def test_stored_core_round_trips_and_refuses_a_hand_edit(tmp_path):
@@ -1491,11 +1491,35 @@ def test_stored_core_round_trips_and_refuses_a_hand_edit(tmp_path):
             StoredCore("snes9x", CoreSource("u", "master", "c"), "Snes9x", options=options)
     with pytest.raises(ValueError, match="library_name is non-empty text"):
         StoredCore("snes9x", CoreSource("u", "master", "c"), "")
-    with pytest.raises(ValueError, match="native.nintendo_snes is a size and an aspect, or null, not 224"):
+    with pytest.raises(ValueError, match="native.nintendo_snes is a frame, not 224"):
         StoredCore("snes9x", CoreSource("u", "master", "c"), "Snes9x", {"nintendo_snes": 224})
     with pytest.raises(ValueError, match="native: a system id is non-empty text, not ''"):
-        StoredCore("snes9x", CoreSource("u", "master", "c"), "Snes9x", {"": None})
+        StoredCore("snes9x", CoreSource("u", "master", "c"), "Snes9x", {"": CoreFrame()})
     assert '  "native": {},\n' in dump_core(StoredCore("snes9x", CoreSource("u", "master", "c"), "Snes9x"))
+
+
+def test_a_frame_holds_the_options_it_was_read_at_each_at_its_default(tmp_path):
+    source, off_on = CoreSource("u", "master", "c"), (("off", None), ("on", None))
+    options = {"gx_overscan": CoreOption("Borders", "off", off_on), "gx_aspect": CoreOption("Aspect", "off", off_on)}
+    at = {"gx_overscan": "off", "gx_aspect": "off"}
+    core = StoredCore("gx", source, "GX", {"md": CoreFrame(Native((320, 224), 1.306), at), "saturn": CoreFrame(None, {"gx_aspect": "off"})}, options)
+    save_core(tmp_path, core)
+    assert load_core(tmp_path, "gx") == core
+    assert (
+        '    "md": {"size": [320, 224], "aspect": 1.306, "at": {"gx_aspect": "off", "gx_overscan": "off"}},\n'
+        '    "saturn": {"size": null, "aspect": null, "at": {"gx_aspect": "off"}}\n'
+    ) in dump_core(core)
+    for wrong in ({"gx_overscan": "on"}, {"gx_border": "off"}):  # another value than the default, and no option of the core's
+        with pytest.raises(ValueError, match=r"native\.md\.at: 'o\w+' isn't the default of an option gx_"):
+            StoredCore("gx", source, "GX", {"md": CoreFrame(None, wrong)}, options)
+    with pytest.raises(ValueError, match="a frame's at is for a core whose options are read"):
+        StoredCore("gx", source, "GX", {"md": CoreFrame(None, at)})
+    with pytest.raises(ValueError, match="at is a map of options, each with its value"):
+        CoreFrame(None, {"gx_overscan": True})
+    text = (tmp_path / "gx.scan.json").read_text()
+    (tmp_path / "gx.scan.json").write_text(text.replace('{"size": null, "aspect": null,', '{"size": null, "aspect": 1.3,'))
+    with pytest.raises(ConfigError, match=r"native\.saturn: size is a width and a height"):
+        load_core(tmp_path, "gx")
 
 
 def test_a_cores_options_round_trip_one_per_line(tmp_path):
