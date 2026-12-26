@@ -12,6 +12,7 @@ from reap.config.builtin import load_builtin
 from reap.config.resolve import Resolved
 from reap.config.settings import InEffect, effective
 from reap.settings.encoders import HANDLERS, Unencodable
+from reap.settings.raw import raw_wanted
 from reap.settings.rules import Fit
 from reap.settings.wanted import (
     SWAP, Instruction, KeyChange, Note, Scoped, app_wanted, arrangement_for, frontend_changes,
@@ -462,3 +463,18 @@ def test_frontend_changes_take_the_preferred_label_among_several():
     elsewhere = dataclasses.replace(ESDE, emulator=dataclasses.replace(ESDE.emulator, prefer={"aps3e": "Snes9x - Current"}))
     got = frontend(ps3, {"aps3e": "aenu.aps3e"}, mapping=elsewhere)  # a label of another system's: ignored
     assert [g.value for g in got if isinstance(g, KeyChange)] == [PS3[0]] and len(notes(got)) == 1
+
+
+def test_an_instruction_that_names_a_key_says_the_value_there_and_whether_it_is_yours():
+    values = {**eff(**{"display.aspect": "4:3"}), "display.filter": InEffect("nearest", "settings", False)}
+    got = {item.label: item for item in wanted("armsx2", values) if isinstance(item, Instruction)}
+    assert (got["display.aspect"].value, got["display.aspect"].yours) == ("2", True)  # as ARMSX2 holds it
+    assert (got["display.filter"].value, got["display.filter"].yours) == ("0", False)
+    assert got["hotkeys.menu"].ref is None and got["hotkeys.menu"].value is None
+
+
+def test_a_raw_key_over_a_built_in_setting_is_yours_with_its_own_value():
+    raw = raw_wanted("armsx2", {"ARMSX2.xml": {"config.global": {"displayBilinear": 2}}}, apps.stored("armsx2"))
+    values = {**eff(), "display.filter": InEffect("nearest", "settings", False)}
+    (item,) = [item for item in wanted("armsx2", values, raw=raw) if isinstance(item, Instruction) and item.label == "display.filter"]
+    assert (item.value, item.yours) == ("2", True)

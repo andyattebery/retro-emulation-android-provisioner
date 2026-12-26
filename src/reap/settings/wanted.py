@@ -74,9 +74,11 @@ class KeyChange:
 class Instruction:
     """Something to do in the app by hand, listed once for each text. `folder` is a folder reap creates before listing
     it (a picker move). `repeats` is for one reap can see isn't done: it is listed on every run until it is. `has` names
-    the folders the app holds instead: `plan` prints them after the text, and the text alone is recorded and compared.
-    `is_default` is for a value the app starts with, by its stored scan: it is listed only to undo one listed before.
-    `ref` is the key it sets, by file and key path, where the mapping or the config names one."""
+    what the app has instead, folders or a value: `plan` prints it after the text, and the text alone is recorded and
+    compared. `is_default` is for a value the app starts with, by its stored scan: it is listed only to undo one listed
+    before. `ref` is the key it sets, by file and key path, where the mapping or the config names one, `value` what it asks for
+    there, as the app holds it, for the step to compare with a settings copy, and `yours` whether your config set that
+    value."""
 
     label: str
     text: str
@@ -85,6 +87,8 @@ class Instruction:
     has: str | None = None
     is_default: bool = False
     ref: tuple[str, tuple[str, ...]] | None = None
+    value: str | None = None
+    yours: bool = True
 
 
 @dataclass(frozen=True)
@@ -220,7 +224,7 @@ def _route(
         shown = dict(key.values or ()).get(theirs) or theirs
         where = " > ".join(key.menu_path) if key.menu_path is not None else route.where
         return Instruction(name, f"{name}: {where}: {key.label} = {shown}", is_default=theirs == key.default,
-                           ref=(route.file, route.key))
+                           ref=(route.file, route.key), value=theirs)
     if route.route == "by_hand":
         shown = encode("text", value, values=route.values, unbound=None, arrangement=None)
         if chord is not None and text(value) != "none":  # a hotkey set to none names no chord
@@ -496,7 +500,11 @@ def app_wanted(
                 continue
             value, why = derived.value, derived.why
         change = _route(app, settings[name], route, value, mapping, stored, arrangement, chord)
-        got.append(replace(change, why=why) if isinstance(change, KeyChange) else change)
+        if isinstance(change, KeyChange):
+            change = replace(change, why=why)
+        elif isinstance(change, Instruction):
+            change = replace(change, yours=effective[name].yours)
+        got.append(change)
     got += _no_key_notes(app, mapping, settings, effective, shape)
     raws = frozenset(ref for item in raw or [] if (ref := _ref(item)) is not None)
     got += _binds(app, mapping, stored, effective, arrangement, raws)

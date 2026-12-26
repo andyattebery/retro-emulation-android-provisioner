@@ -13,11 +13,12 @@ import pytest
 from reap.access import LEGACY, Access
 from reap.apk.inspect import inspect_apk
 from reap.appdata import (
-    Alternative, Apps, Build, Facts, Input, Key, ListRule, Mover, Place, Source, StoredScan, data_dir, save_stored,
+    Alternative, Apps, Build, Condition, Facts, Input, Key, ListRule, Mover, Place, Source, StoredScan, Written, data_dir, save_stored,
 )
 from reap.commands.common import load_configs
 from reap.config.resolve import resolve
 from reap.context import Context
+from reap.device.adb import MissingFile
 from reap.device.facts import installed_packages, read_facts
 from reap.errors import DeviceError
 from reap.install.apply import NOT_ATTEMPTED
@@ -2272,3 +2273,193 @@ def test_on_screen_controls_are_left_alone_until_set_and_one_system_can_keep_its
     b.step.apply(b.run, plan, b.earlier)
     assert b'input_overlay_enable = "false"\n' in b.dev.remote_files[CFG_PATH]
     assert set_lines(b.step.plan(b.run, b.earlier)) == []
+
+
+PS2 = "systems: {sony_playstation_2: {enabled: true}}\n"
+ARMSX2_DATA = f"{STORAGE}/Android/data/org.example.armsx2/files"
+ASPECT = "display.aspect: Settings > Renderer > Display & Resolution: Display Mode = "
+
+
+def copy_bench(tmp_path, display="aspect: '4:3'", extra="", copy=None, grants=()):
+    """ARMSX2 from its shipped facts, with these `display` settings and its settings copy holding `copy`."""
+    config = PS2 + f"apps: {{armsx2: {{install: true, settings: {{display: {{{display}}}}}{extra}}}}}\n"
+    b = rom_bench(tmp_path, "armsx2", config, grants=grants)
+    copied(b, copy)
+    return b
+
+
+def copied(b, copy, folder=ARMSX2_DATA):
+    """The app's settings copy now holds `copy`: bytes as they are, anything else as JSON, None for no file."""
+    path = f"{folder}/armsx2-settings.json"
+    if copy is None:
+        b.dev.remote_files.pop(path, None)
+    else:
+        b.dev.remote_files[path] = copy if isinstance(copy, bytes) else json.dumps(copy).encode()
+
+
+def display_run(b, apply=True):
+    """A plan's by-hand lines for a display setting, and what `reap by-hand` asks for one, as (text, unseen, told); then,
+    by default, its apply."""
+    plan = b.step.plan(b.run, b.earlier)
+    assert not plan.problems and not plan.failed
+    asked = [(each.text, each.unseen, each.told) for each in plan.asked if each.text.startswith("display.")]
+    if apply:
+        b.step.apply(b.run, plan, b.earlier)
+    return [line[34:] for line in plan.lines if line[34:].startswith("display.")], asked
+
+
+def built_in(monkeypatch):
+    """Every value in effect as one reap ships."""
+    real = step_module.effective
+    monkeypatch.setattr(
+        step_module, "effective",
+        lambda *args, **kwargs: {name: each._replace(yours=False) for name, each in real(*args, **kwargs).items()},
+    )
+
+
+def test_with_no_settings_copy_a_step_is_listed_once_and_nothing_is_said_of_the_copy(tmp_path):
+    b = copy_bench(tmp_path)
+    assert not [note for note in b.step.plan(b.run, b.earlier).notes if "own copy" in note]
+    assert display_run(b) == ([ASPECT + "4:3"], [(ASPECT + "4:3", True, False)])
+    assert display_run(b) == ([], [(ASPECT + "4:3", True, True)])
+
+
+@pytest.mark.parametrize("yours", [True, False])
+def test_a_step_the_settings_copy_shows_done_is_neither_listed_nor_asked_and_stays_on_record(tmp_path, monkeypatch, yours):
+    if not yours:
+        built_in(monkeypatch)
+    assert display_run(copy_bench(tmp_path / "never told", copy={"global": {"aspectRatio": 2}})) == ([], [])
+    b = copy_bench(tmp_path / "told")
+    display_run(b)
+    copied(b, {"global": {"aspectRatio": 2}})
+    assert display_run(b) == ([], [])
+    assert b.run.state.listed("armsx2")["display.aspect"] == ASPECT + "4:3"
+
+
+@pytest.mark.parametrize("copy, has", [
+    ({"global": {"aspectRatio": 3}}, "16:9"),
+    ({"global": {}}, "Auto"), ({}, "Auto"),  # the key isn't there: what ARMSX2 starts with
+    ({"global": {"aspectRatio": ""}}, "(empty)"), ({"global": {"aspectRatio": 99}}, "99"),
+])
+def test_a_step_of_yours_the_settings_copy_shows_undone_is_listed_on_every_run_with_what_the_app_has(tmp_path, copy, has):
+    b = copy_bench(tmp_path, copy=copy)
+    line = f"{ASPECT}4:3 (it has {has})"
+    for _run in range(2):
+        plan = b.step.plan(b.run, b.earlier)
+        assert display_run(b, apply=False) == ([line], [(line, False, False)])
+        assert Outcome(True, f"armsx2: {ASPECT}4:3", pending=True) in b.step.apply(b.run, plan, b.earlier)
+        assert b.run.state.listed("armsx2")["display.aspect"] == ASPECT + "4:3"  # without what the app has
+    copied(b, {"global": {"aspectRatio": 2}})
+    assert display_run(b) == ([], [])
+
+
+def test_a_value_of_yours_that_the_app_starts_with_is_listed_once_the_app_no_longer_has_it(tmp_path):
+    b = copy_bench(tmp_path, display="aspect: original")
+    for copy in (None, {"global": {}}, {"global": {"aspectRatio": 1}}):
+        copied(b, copy)
+        assert display_run(b) == ([], [])
+    copied(b, {"global": {"aspectRatio": 2}})
+    line = ASPECT + "Auto (it has 4:3)"
+    assert display_run(b) == display_run(b) == ([line], [(line, False, False)])
+
+
+def test_a_built_in_value_the_settings_copy_shows_undone_is_listed_as_if_there_were_no_copy(tmp_path, monkeypatch):
+    built_in(monkeypatch)
+    starts = copy_bench(tmp_path / "starts with it", display="aspect: original", copy={"global": {"aspectRatio": 2}})
+    assert display_run(starts) == ([], [])
+    b = copy_bench(tmp_path / "another", copy={"global": {"aspectRatio": 3}})
+    assert display_run(b) == ([ASPECT + "4:3"], [(ASPECT + "4:3", True, False)])
+    assert display_run(b) == ([], [(ASPECT + "4:3", True, True)])
+
+
+@pytest.mark.parametrize("copy", [
+    *({"global": {"aspectRatio": value}} for value in ({"x": 1}, {}, [2], None)),  # at the key, but no one value
+    {"global": 5}, {"global": "2"},  # and above it
+])
+def test_a_settings_copy_with_no_one_value_for_the_key_says_nothing(tmp_path, copy):
+    b = copy_bench(tmp_path, copy=copy)
+    assert display_run(b) == ([ASPECT + "4:3"], [(ASPECT + "4:3", True, False)])
+    assert display_run(b) == ([], [(ASPECT + "4:3", True, True)])
+
+
+def with_facts(monkeypatch, change):
+    """ARMSX2's stored scan as `change` makes its facts."""
+    stored = Apps().stored("armsx2")
+    monkeypatch.setattr(Apps, "stored", lambda self, app: replace(stored, facts=change(stored.facts)))
+
+
+def test_a_key_with_no_stored_default_that_the_settings_copy_lacks_says_nothing(tmp_path, monkeypatch):
+    with_facts(monkeypatch, lambda facts: replace(facts, keys=tuple(
+        replace(key, default=None) if key.key[-1] == "aspectRatio" else key for key in facts.keys
+    )))
+    b = copy_bench(tmp_path, copy={"global": {}})
+    assert display_run(b) == ([ASPECT + "4:3"], [(ASPECT + "4:3", True, False)])
+
+
+@pytest.mark.parametrize("value", [2, 3])
+def test_a_settings_copy_written_only_under_conditions_isnt_read_back(tmp_path, monkeypatch, value):
+    written = Written("key", (Condition("ARMSX2.xml", ("bios",), "x"),))
+    with_facts(monkeypatch, lambda facts: replace(facts, places={
+        name: replace(place, written=written) if place.written is not None else place for name, place in facts.places.items()
+    }))
+    b = copy_bench(tmp_path, copy={"global": {"aspectRatio": value}})
+    assert display_run(b) == ([ASPECT + "4:3"], [(ASPECT + "4:3", True, False)])
+    assert not [command for command in b.dev.commands if "armsx2-settings.json" in command]
+
+
+@pytest.mark.parametrize("unreadable, why", [(False, "armsx2-settings.json: not JSON ("), (True, "but reap can't read it")])
+def test_a_settings_copy_reap_cant_read_is_one_note_and_no_problem(tmp_path, monkeypatch, unreadable, why):
+    b = copy_bench(tmp_path, display="aspect: '4:3', filter: nearest", copy=b"{nope")
+    if unreadable:
+        real = b.dev.read
+
+        def refused(path):
+            if path.endswith("armsx2-settings.json"):
+                raise MissingFile(path)
+            return real(path)
+
+        monkeypatch.setattr(b.dev, "read", refused)
+    plan = b.step.plan(b.run, b.earlier)
+    (note,) = [note for note in plan.notes if "armsx2-settings.json" in note]
+    assert note.startswith("armsx2: armsx2-settings.json") and why in note
+    assert note.endswith("; it is armsx2's own copy of its settings, so what is by hand is listed as if it weren't there")
+    listed, _asked = display_run(b)
+    assert len(listed) == 2 and not any("it has" in line for line in listed)
+    assert display_run(b)[0] == []
+
+
+def test_a_number_in_the_settings_copy_is_compared_as_the_app_holds_it(tmp_path):
+    b = copy_bench(tmp_path, display="resolution_scale: 2", copy={"global": {"upscaleFloat": 2.0}})
+    assert display_run(b) == ([], [])
+    copied(b, {"global": {"upscaleFloat": 1.0}})
+    assert display_run(b)[0] == ["display.resolution_scale: Settings > Renderer > Display & Resolution: Upscale = 2x (it has Native)"]
+
+
+def test_the_settings_copy_is_read_from_the_data_folder_the_app_holds(tmp_path):
+    extra = ", data_folder: Emulators/ARMSX2"
+    folder = f"{STORAGE}/Emulators/ARMSX2"
+    held = copy_bench(tmp_path / "held", extra=extra, copy={"global": {"aspectRatio": 3}}, grants=["primary%3AEmulators%2FARMSX2"])
+    held.dev.remote_files[f"{folder}/PCSX2-Android.ini"] = b"[Folders]\n"
+    copied(held, {"global": {"aspectRatio": 2}}, folder)
+    plan = held.step.plan(held.run, held.earlier)
+    assert display_run(held) == ([], [])
+    (work,) = plan.data.apps
+    assert work.located["armsx2-settings.json"] == f"{folder}/armsx2-settings.json"
+    assert work.found == held.run.state.places_found("armsx2") == {"data": folder}  # a file is no folder to record
+    assert work.picked == []
+    not_held = copy_bench(tmp_path / "not held", extra=extra, copy={"global": {"aspectRatio": 3}})
+    copied(not_held, {"global": {"aspectRatio": 2}}, folder)
+    assert display_run(not_held)[0] == [ASPECT + "4:3 (it has 16:9)"]
+
+
+def test_apply_goes_by_what_the_settings_copy_shows_then_and_keeps_to_the_plan(tmp_path):
+    def outcomes(b, then):
+        plan = b.step.plan(b.run, b.earlier)
+        copied(b, then)
+        return [outcome for outcome in b.step.apply(b.run, plan, b.earlier) if "display.aspect" in outcome.message]
+
+    done, undone = {"global": {"aspectRatio": 2}}, {"global": {"aspectRatio": 3}}
+    assert outcomes(copy_bench(tmp_path / "done since", copy=undone), done) == []
+    assert outcomes(copy_bench(tmp_path / "undone since", copy=done), undone) == [
+        Outcome(False, f"armsx2: {ASPECT}4:3: not in the plan; run plan again")
+    ]

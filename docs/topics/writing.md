@@ -232,7 +232,7 @@ by-hand line's or one of `apps.<app>.raw`, goes by what the copy shows:
 | another value, and the wanted one is yours | lists the instruction on every run until the copy shows the wanted value, with the one the app has |
 | another value, and the wanted one is built in | lists the instruction as if there were no copy |
 | nothing at the key | goes by the key's stored `default`, as [the file route](#the-file-route) does for a key a file doesn't hold: the rows above say what it lists. With no stored default, as if there were no copy |
-| an object, a list or `null` at the key, which is no one value | lists the instruction as if there were no copy |
+| an object, a list or `null` at the key, which is no one value, or a value above it, where the copy should have an object | lists the instruction as if there were no copy |
 | no copy there, or one reap can't read or parse | lists the instruction [as any by-hand one](#the-other-routes): not where the app starts with the value, else once for each text |
 
 ```
@@ -249,6 +249,8 @@ by-hand line's or one of `apps.<app>.raw`, goes by what the copy shows:
 - **A copy reap can't read or parse** is a note, not a problem, since reap writes nothing to it: `armsx2:
   armsx2-settings.json: not JSON (…); it is armsx2's own copy of its settings, so what is by hand is listed as if it weren't
   there`. A copy that isn't there gets no note.
+- **A copy the app writes only while keys have given values** (its `written` has conditions) isn't read back yet: reap doesn't
+  judge the conditions, so it lists the instruction as if there were no copy.
 - **What isn't read back:** an instruction that names no key, such as a hotkey's; a by-hand button layout; and a folder to pick
   or set, which goes by [where the place is now](#where-a-place-is-now). A raw key the stored scan has no name for keeps its
   note ([An app's own keys](#an-apps-own-keys)).

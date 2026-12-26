@@ -1,6 +1,7 @@
 """An app's own keys from the config, `apps.<app>.raw` (docs/topics/writing.md#an-apps-own-keys), through the settings
 step with the shipped facts."""
 
+import dataclasses
 import json
 
 import pytest
@@ -10,8 +11,8 @@ from reap.run import Outcome
 from reap.settings.formats import parse
 from tests.test_settings_flycast import on, pad_file
 from tests.test_settings_step import (
-    CFG, CFG_PATH, CORE_CFG, OVERRIDES_ON, PSP, RA_CONFIG, READ, RETROARCH, SNES, STORAGE, TREE, WRITE, bench, install, key_of,
-    melonds_bench, nova_bench, nova_device, planned, ppsspp_bench, rom_bench, set_lines,
+    CFG, CFG_PATH, CORE_CFG, OVERRIDES_ON, PS2, PSP, RA_CONFIG, READ, RETROARCH, SNES, STORAGE, TREE, WRITE, bench, copied, install,
+    key_of, melonds_bench, nova_bench, nova_device, planned, ppsspp_bench, rom_bench, set_lines,
 )
 
 
@@ -301,3 +302,70 @@ def test_going_from_a_folder_to_a_raw_preference_and_back_is_a_step_each_time(tm
     (text,) = [each for each in listed if "save_state_location" in each]
     assert text == step if step else text.startswith("raw ")
     assert folder not in asked and folder in melonds_run(tmp_path, dev)[1]
+
+
+SCAN = "raw ARMSX2.xml config.global/autoProgressiveScan: Settings > Renderer > Display & Resolution: Auto Progressive Scan = on"
+MODE = "raw ARMSX2.xml config.global/aspectRatio: Settings > Renderer > Display & Resolution: Display Mode = 4:3"
+
+
+def raw_lines(b):
+    """The lines for a raw key in a plan, which is then applied."""
+    plan = b.step.plan(b.run, b.earlier)
+    b.step.apply(b.run, plan, b.earlier)
+    return [line[34:] for line in plan.lines if line[34:].startswith("raw ")]
+
+
+def test_a_private_raw_key_is_read_back_from_the_settings_copy(tmp_path):
+    keys = {"config.global": {"aspectRatio": 2, "autoProgressiveScan": True}}
+    b = rom_bench(tmp_path, "armsx2", PS2 + raw("armsx2", "ARMSX2.xml", keys))
+    assert raw_lines(b) == [MODE, SCAN] and raw_lines(b) == []  # no copy: once
+    copied(b, {"global": {"aspectRatio": 1, "autoProgressiveScan": False}})
+    assert raw_lines(b) == raw_lines(b) == [f"{MODE} (it has Auto)", f"{SCAN} (it has off)"]
+    copied(b, {"global": {"aspectRatio": 2, "autoProgressiveScan": True}})
+    assert raw_lines(b) == [] and not [each for each in b.step.plan(b.run, b.earlier).asked if each.text.startswith("raw ")]
+
+
+@pytest.mark.parametrize("default, others", [("0", "0"), (None, "0")])  # with no default, spelled as the file's others are
+def test_true_and_false_in_a_settings_copy_are_compared_in_the_keys_own_words(tmp_path, monkeypatch, default, others):
+    stored = Apps().stored("armsx2")
+    keys = tuple(
+        dataclasses.replace(key, default=default if key.key[-1] == "autoProgressiveScan" else others) if key.type == "bool" else key
+        for key in stored.facts.keys
+    )
+    changed = dataclasses.replace(stored, facts=dataclasses.replace(stored.facts, keys=keys))
+    monkeypatch.setattr(Apps, "stored", lambda self, app: changed)
+    b = rom_bench(tmp_path, "armsx2", PS2 + raw("armsx2", "ARMSX2.xml", {"config.global": {"autoProgressiveScan": True}}))
+    copied(b, {"global": {"autoProgressiveScan": False}})
+    assert raw_lines(b) == [f"{SCAN} (it has off)"]
+    copied(b, {"global": {"autoProgressiveScan": True}})
+    assert raw_lines(b) == []
+
+
+def test_a_raw_key_over_a_setting_is_read_back_as_yours_and_recorded_as_the_setting(tmp_path):
+    config = PS2 + "settings: {display: {aspect: '16:9'}}\n" + raw("armsx2", "ARMSX2.xml", {"config.global": {"aspectRatio": 2}})
+    b = rom_bench(tmp_path, "armsx2", config)
+    copied(b, {"global": {"aspectRatio": 3}})  # what the setting asks for, which the raw key beats
+    assert raw_lines(b) == raw_lines(b) == [f"{MODE} (it has 16:9)"]
+    assert b.run.state.listed("armsx2")["display.aspect"] == MODE
+    copied(b, {"global": {"aspectRatio": 2}})
+    assert raw_lines(b) == []
+
+
+def test_a_secret_in_the_settings_copy_is_never_shown(tmp_path, monkeypatch):
+    stored = Apps().stored("armsx2")
+    keys = tuple(dataclasses.replace(key, label="Room code") if key.secret else key for key in stored.facts.keys)
+    changed = dataclasses.replace(stored, facts=dataclasses.replace(stored.facts, keys=keys))
+    monkeypatch.setattr(Apps, "stored", lambda self, app: changed)
+    b = rom_bench(tmp_path, "armsx2", PS2 + raw("armsx2", "ARMSX2.xml", {"config.global": {"localLinkRoomCode": "hunter2"}}))
+    copied(b, {"global": {"localLinkRoomCode": "swordfish"}})
+    plan = b.step.plan(b.run, b.earlier)
+    said = "\n".join([*plan.lines, *plan.notes, *(each.text for each in plan.asked)])
+    assert "= (secret), in armsx2's settings (it has (secret))" in said and "hunter2" not in said and "swordfish" not in said
+
+
+def test_a_raw_key_with_no_name_keeps_its_note_whatever_the_settings_copy_shows(tmp_path):
+    b = rom_bench(tmp_path, "armsx2", PS2 + raw("armsx2", "ARMSX2.xml", {"config.global": {"achievementsBonusSets": True}}))
+    for copy in (None, {"global": {"achievementsBonusSets": True}}, {"global": {"achievementsBonusSets": False}}):
+        copied(b, copy)
+        assert [note for note in b.step.plan(b.run, b.earlier).notes if "config.global/achievementsBonusSets" in note]
+        assert raw_lines(b) == []
