@@ -78,10 +78,12 @@ from reap.appdata.scan import (
     VALUES_FROM,
     VOLUMES,
     WHENS,
+    WRITTEN,
     _LINE_FORMATS,  # tests/test_settings_formats.py compares it with the format handlers
     Alternative,
     BiosFile,
     Build,
+    Carried,
     Command,
     Condition,
     Facts,
@@ -94,6 +96,7 @@ from reap.appdata.scan import (
     Source,
     StoredScan,
     System,
+    Written,
     bool_words,
     check_raw_value,
     command_json,
@@ -114,6 +117,7 @@ from reap.appdata.scan import (
     spelled,
     system_item,
     system_json,
+    written_copies,
     you_pick,
 )
 from reap.appdata.presets import (

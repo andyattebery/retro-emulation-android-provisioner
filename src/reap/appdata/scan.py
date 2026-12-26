@@ -33,7 +33,8 @@ MOVED_BY = ("key", "picker", "preference", "first_run", "launcher")
 KEPT = ("key", "private", "grant")
 SCOPES = ("core", "content_folder", "game", "system")
 LAYERINGS = ("stack", "first")
-KEYS_FROM = ("own", "cores", "shaders")  # or the name of a file place
+KEYS_FROM = ("own", "cores", "shaders", "carried")  # or the name of a file place
+WRITTEN = ("always", "key")  # when an app writes a settings copy
 TAKES = ("all", "per_game")  # of a source's keys: every one, or those marked per_game
 TYPES = ("bool", "int", "float", "hex", "string", "path", "picker_uri", "string_set", "enum", "keyboard_key", "button", "axis", "mouse_button", "binding")
 AUTODETECT = ("by_name", "by_keycode", "by_guid", "none")
@@ -130,6 +131,37 @@ class BiosFile:
 
 
 @dataclass(frozen=True)
+class Carried:
+    """Keys of one of the app's own files that a settings copy holds: the file, the key path there whose keys are carried
+    (every key when empty), and the path they sit under in the copy."""
+
+    file: str
+    under: tuple[str, ...]
+    from_: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "under", tuple(self.under))
+        object.__setattr__(self, "from_", tuple(self.from_))
+        for name, path in (("under", self.under), ("from", self.from_)):
+            if not all(isinstance(part, str) and part for part in path):
+                raise ValueError(f"{name} is a key path, not {path!r}")
+
+
+@dataclass(frozen=True)
+class Written:
+    """When the app writes a settings copy from its own settings: always, or while keys have given values."""
+
+    when: str
+    if_: tuple[Condition, ...] = ()
+
+    def __post_init__(self) -> None:
+        _check("when", self.when, WRITTEN)
+        if (self.when == "key") != bool(self.if_):
+            raise ValueError("written when: key needs its if conditions, and always takes none")
+        object.__setattr__(self, "if_", tuple(self.if_))
+
+
+@dataclass(frozen=True)
 class Place:
     """A folder or file the app uses and reap finds or changes (docs/topics/scanning.md#places)."""
 
@@ -145,6 +177,8 @@ class Place:
     moved_by: tuple[Mover, ...] = ()
     marker: str | None = None
     holds: tuple[BiosFile, ...] | None = None
+    carries: tuple[Carried, ...] = ()
+    written: Written | None = None
 
     def __post_init__(self) -> None:
         _check("kind", self.kind, KINDS)
@@ -165,7 +199,14 @@ class Place:
             raise ValueError("a file has no purpose")
         if self.kind == "file" and (self.format is None) != (self.keys_from is None):
             raise ValueError("a config file has a format and keys_from; a picked file has neither")
-        if (self.keys_from not in (None, "own")) != (self.takes is not None):
+        if (self.keys_from == "carried") != bool(self.carries):
+            raise ValueError("a copy's keys_from is carried, and only a copy says what it carries")
+        if self.carries and (self.kind != "file" or self.format is None or self.scope is not None or self.takes is not None):
+            raise ValueError("a copy is a file with a format, and takes no scope or takes")
+        if self.written is not None and not self.carries:
+            raise ValueError("only a copy says when it is written")
+        object.__setattr__(self, "carries", tuple(self.carries))
+        if (self.keys_from not in (None, "own", "carried")) != (self.takes is not None):
             raise ValueError("a place whose keys_from isn't own says which of its source's keys it takes, and only such a place does")
         if self.takes == "per_game" and self.scope != "game":
             raise ValueError("only a game place takes per_game keys")
@@ -354,6 +395,15 @@ class Facts:
                     raise ValueError(f"place {name}: the first_run mover's to {mover.to} isn't another place or a base with a folder")
             if place.keys_from is not None and place.keys_from not in KEYS_FROM and (place.keys_from not in files or place.keys_from == name):
                 raise ValueError(f"place {name}: keys_from {place.keys_from} isn't another file place")
+            for carried in place.carries:
+                source = self.places.get(carried.file)
+                if source is None or source.kind != "file" or source.keys_from != "own":
+                    raise ValueError(f"place {name}: carries {carried.file}, which isn't a file place with its own keys")
+                if carried.from_ and not any(key.file == carried.file and key.key[: len(carried.from_)] == carried.from_ for key in self.keys):
+                    raise ValueError(f"place {name}: carries {carried.file}'s keys under {'/'.join(carried.from_)}, which has none")
+            for condition in place.written.if_ if place.written is not None else ():
+                if condition.file not in files:
+                    raise ValueError(f"place {name}: written names {condition.file}, which isn't a file place")
         seen: set[tuple[str, tuple[str, ...]]] = set()
         for key in self.keys:
             item = key_item(key.file, key.key)
@@ -427,6 +477,14 @@ def _bios_file_json(h: BiosFile) -> dict[str, Any]:
     return _drop_none([("name", h.name), ("sizes", list(h.sizes) if h.sizes is not None else None)])
 
 
+def _carried_json(c: Carried) -> dict[str, Any]:
+    return _drop_none([("file", c.file), ("from", list(c.from_) if c.from_ else None), ("under", list(c.under))])
+
+
+def _written_json(w: Written) -> dict[str, Any]:
+    return _drop_none([("when", w.when), ("if", [_condition_json(c) for c in w.if_] if w.if_ else None)])
+
+
 def place_json(p: Place) -> dict[str, Any]:
     return _drop_none(
         [
@@ -442,6 +500,8 @@ def place_json(p: Place) -> dict[str, Any]:
             ("moved_by", [_mover_json(c) for c in p.moved_by]),
             ("marker", p.marker),
             ("holds", [_bios_file_json(h) for h in p.holds] if p.holds is not None else None),
+            ("carries", [_carried_json(c) for c in p.carries] if p.carries else None),
+            ("written", _written_json(p.written) if p.written is not None else None),
         ]
     )
 
@@ -541,12 +601,25 @@ def _bios_file_from(data: dict[str, Any]) -> BiosFile:
     return BiosFile(data["name"], tuple(data["sizes"]) if "sizes" in data else None)
 
 
+def _carried_from(data: dict[str, Any]) -> Carried:
+    return Carried(data["file"], tuple(data["under"]), tuple(data.get("from", ())))
+
+
+def _written_from(data: dict[str, Any]) -> Written:
+    return Written(data["when"], tuple(_condition_from(c) for c in data.get("if", [])))
+
+
 def _place_from(data: dict[str, Any]) -> Place:
     data = dict(data)
     at = tuple(_alternative_from(a) for a in data.pop("at", []))
     moved_by = tuple(_mover_from(c) for c in data.pop("moved_by", []))
     holds = data.pop("holds", None)
-    return Place(**data, at=at, moved_by=moved_by, holds=tuple(_bios_file_from(h) for h in holds) if holds is not None else None)
+    carries = tuple(_carried_from(c) for c in data.pop("carries", []))
+    written = data.pop("written", None)
+    return Place(
+        **data, at=at, moved_by=moved_by, holds=tuple(_bios_file_from(h) for h in holds) if holds is not None else None,
+        carries=carries, written=_written_from(written) if written is not None else None,
+    )
 
 
 def _key_from(data: dict[str, Any]) -> Key:
@@ -645,6 +718,20 @@ def find_key(facts: Facts, file: str, key: tuple[str, ...]) -> Key | None:
         ):
             listed = stored
     return listed
+
+
+def written_copies(facts: Facts, file: str, key: tuple[str, ...]) -> list[tuple[str, tuple[str, ...]]]:
+    """Each settings copy the app writes of one of its keys: the copy's place and the key's path there, in the places'
+    order."""
+    key = tuple(key)
+    got = []
+    for name, place in facts.places.items():
+        if place.written is None:
+            continue
+        for carried in place.carries:
+            if carried.file == file and key[: len(carried.from_)] == carried.from_:
+                got.append((name, (*carried.under, *key[len(carried.from_):])))
+    return got
 
 
 # How apps spell true and false in a file. No word is in two pairs, so a key's stored default says which is its own.

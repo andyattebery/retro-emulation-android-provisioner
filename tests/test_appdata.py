@@ -13,6 +13,7 @@ from reap.appdata import (
     Apps,
     BiosFile,
     Build,
+    Carried,
     Chords,
     Command,
     CoreSource,
@@ -41,6 +42,7 @@ from reap.appdata import (
     System,
     SystemFeed,
     SystemFiles,
+    Written,
     check_mapping,
     check_raw_value,
     controller_from,
@@ -69,6 +71,7 @@ from reap.appdata import (
     stored_rate,
     system_item,
     text,
+    written_copies,
 )
 from reap.config.builtin import load_builtin
 from reap.errors import ConfigError
@@ -490,6 +493,79 @@ def test_a_bios_folder_may_say_what_it_holds():
         BiosFile("")
     text = dump_stored(StoredScan("retroarch", SOURCE, Facts(FACTS.build, "1", {"bios_ds": place}, None, ())))
     assert '"holds": [{"name": "bios7.bin", "sizes": [16384]}, {"name": "firmware.bin", "sizes": [131072, 262144, 524288]}, {"name": "nand.bin"}]' in text
+
+
+SETTINGS_XML = "app.xml"
+CARRIED = Carried(SETTINGS_XML, ("global",), ("config.global",))
+
+
+def settings_copy(carries=(CARRIED,), written=Written("always"), **fields):
+    fields = {"format": "json", "keys_from": "carried", "at": (Alternative("app_external", "copy.json"),), **fields}
+    return Place("file", carries=carries, written=written, **fields)
+
+
+def with_copies(**copies):
+    """The facts of an app that keeps its keys in private storage, with the settings copies given."""
+    places = {SETTINGS_XML: Place("file", format="preferences", keys_from="own", at=(Alternative("private", SETTINGS_XML),)), **copies}
+    keys = (Key(SETTINGS_XML, ("config.global", "aspect"), "int", "1"), Key(SETTINGS_XML, ("pad",), "int"))
+    return Facts(FACTS.build, "1", places, None, keys)
+
+
+def test_a_settings_copy_says_what_it_carries_and_when_it_is_written(tmp_path):
+    switched = Written("key", (Condition(SETTINGS_XML, ("pad",), "1"),))
+    whole = settings_copy((Carried(SETTINGS_XML, ("all",)),), switched, at=(Alternative("app_external", "whole.json"),))
+    unwritten = settings_copy(written=None, at=(Alternative("app_external", "read.json"),))
+    stored = StoredScan("app", SOURCE, with_copies(copy=settings_copy(), read=unwritten, whole=whole))
+    text = dump_stored(stored)
+    assert '"moved_by": [], "carries": [{"file": "app.xml", "from": ["config.global"], "under": ["global"]}], "written": {"when": "always"}}' in text
+    assert '"carries": [{"file": "app.xml", "under": ["all"]}], "written": {"when": "key", "if": [{"file": "app.xml", "key": ["pad"], "is": "1"}]}}' in text
+    assert "written" not in place_json(unwritten) and not {"carries", "written"} & set(place_json(PLACES[CFG]))
+    (tmp_path / "app.scan.json").write_text(text, encoding="utf-8")
+    assert load_stored(tmp_path, "app") == stored
+
+
+def test_a_settings_copys_shape_is_checked():
+    carries = "a copy's keys_from is carried, and only a copy says what it carries"
+    with pytest.raises(ValueError, match=carries):
+        settings_copy(carries=(), written=None)
+    with pytest.raises(ValueError, match=carries):
+        settings_copy(keys_from="own")
+    for fields in ({"takes": "all"}, {"scope": "game", "layering": "first", "at": (Alternative("data", "{game_id}.json"),)}):
+        with pytest.raises(ValueError, match="a copy is a file with a format, and takes no scope or takes"):
+            settings_copy(**fields)
+    with pytest.raises(ValueError, match="only a copy says when it is written"):
+        settings_copy(carries=(), keys_from="own")
+    for when, conditions in (("key", ()), ("always", (Condition(SETTINGS_XML, ("pad",), "1"),))):
+        with pytest.raises(ValueError, match="written when: key needs its if conditions, and always takes none"):
+            Written(when, conditions)
+    with pytest.raises(ValueError, match="when must be one of always, key"):
+        Written("sometimes")
+    for under, from_, name in ((("",), (), "under"), (("global",), (1,), "from")):
+        with pytest.raises(ValueError, match=f"{name} is a key path"):
+            Carried(SETTINGS_XML, under, from_)
+
+
+def test_a_settings_copy_carries_keys_the_app_has():
+    for file in ("nowhere.xml", "copy"):  # no place, and a file that lists no keys of its own
+        with pytest.raises(ValueError, match=f"place copy: carries {file}, which isn't a file place with its own keys"):
+            with_copies(copy=settings_copy((Carried(file, ("global",)),)))
+    with pytest.raises(ValueError, match="place copy: carries app.xml's keys under config.game, which has none"):
+        with_copies(copy=settings_copy((Carried(SETTINGS_XML, ("game",), ("config.game",)),)))
+    with pytest.raises(ValueError, match="place copy: written names nowhere.xml, which isn't a file place"):
+        with_copies(copy=settings_copy(written=Written("key", (Condition("nowhere.xml", ("pad",), "1"),))))
+    facts = with_copies(copy=settings_copy())
+    with pytest.raises(ValueError, match="takes copy's keys from carried"):
+        Facts(facts.build, "1", facts.places, None, (*facts.keys, Key("copy", ("global", "aspect"), "int")))
+
+
+def test_written_copies_finds_a_key_in_each_copy_the_app_writes():
+    aspect = (SETTINGS_XML, ("config.global", "aspect"))
+    whole = settings_copy((Carried(SETTINGS_XML, ("all",)),), at=(Alternative("app_external", "whole.json"),))
+    facts = with_copies(copy=settings_copy(), whole=whole)
+    assert written_copies(facts, *aspect) == [("copy", ("global", "aspect")), ("whole", ("all", "config.global", "aspect"))]
+    assert written_copies(facts, SETTINGS_XML, ("pad",)) == [("whole", ("all", "pad"))]  # outside the first one's from
+    assert written_copies(facts, "other.xml", ("config.global", "aspect")) == []
+    assert written_copies(with_copies(copy=settings_copy(written=None)), *aspect) == []  # one the app only reads
 
 
 def test_cross_references_are_checked():
