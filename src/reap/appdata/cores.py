@@ -3,17 +3,28 @@ own options, written and refused the way the stored scan is."""
 
 from __future__ import annotations
 
+import difflib
 import json
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from reap.appdata.common import _built, _json, _lines, _record, _text_field, _write_atomic
+import yaml
+
+from reap.appdata.common import _QUOTE_IT, _built, _json, _lines, _record, _text_field, _write_atomic
 from reap.appdata.native import Native, native_from, native_json
 from reap.errors import ConfigError
 
 # A core's stored facts, in data/cores/<core>.scan.json, read from its source by reap-scan cores.
 CORE_FORMAT = 1
+
+# The words a core's choices use for yes and no, in any case: what YAML's true and false are matched to.
+_YES = ("enabled", "on", "true", "yes")
+_NO = ("disabled", "off", "false", "no")
+_NUMBER = re.compile(r"[+-]?(\d+(\.\d*)?|\.\d+)", re.ASCII)
+_UNWRITABLE = re.compile(r'["\r\n]')  # what a value in one of RetroArch's options files can't hold, as in retroarch.cfg
+_LISTED = 800  # the most characters of choices an error lists; a longer list is for `reap config options` to give
 
 
 @dataclass(frozen=True)
@@ -55,6 +66,56 @@ class CoreOption:
             raise ValueError("a choice is listed twice")
         if not self.open and (len(names) < 2 or self.default not in names):
             raise ValueError("an option that isn't open has two choices or more, its default among them")
+
+    def choice(self, value: Any) -> str | None:
+        """The choice a config's value means, in the core's own word, or None where it means none
+        (docs/topics/settings.md#a-cores-options): text as it is, a number the one choice that reads as that number, and
+        true or false the one choice that is a word for yes or for no. An open option takes any text its file can hold."""
+        names = [name for name, _label in self.values]
+        if isinstance(value, str):
+            return value if value in names or (self.open and not _UNWRITABLE.search(value)) else None
+        if isinstance(value, bool):
+            found = [name for name in names if name.lower() in (_YES if value else _NO)]
+        elif isinstance(value, (int, float)):
+            found = [name for name in names if _NUMBER.fullmatch(name) and float(name) == value]
+        else:
+            return None
+        return found[0] if len(found) == 1 else None
+
+    def check(self, value: Any) -> str | None:
+        """What is wrong with a config's value for this option, or None when it means one of the choices."""
+        if self.choice(value) is not None:
+            return None
+        quote = _QUOTE_IT if isinstance(value, (bool, int, float)) else ""
+        if self.open and isinstance(value, str):
+            return "a value in RetroArch's options file can't hold a line break or a double quote"
+        if self.open:
+            return f"the core makes its choices when it runs, so reap takes any text, not {value!r}{quote}"
+        hint = f" (did you mean `{self.typed(meant)}`?)" if isinstance(value, str) and (meant := self._meant(value)) else ""
+        listed = ", ".join(self.typed(name) for name, _label in self.values)
+        if len(listed) > _LISTED:
+            listed = f"its {len(self.values)} choices, which `reap config options <core>` lists"
+        return f"expected one of {listed}, not {value!r}{hint}{quote}"
+
+    def _meant(self, value: str) -> str | None:
+        """The choice a text that is none was likely meant for: one in another case, one by the menu's word for it, or the
+        closest spelling."""
+        for name, label in self.values:
+            if value.casefold() in (name.casefold(), (label or name).casefold()):
+                return name
+        return next(iter(difflib.get_close_matches(value, [name for name, _label in self.values], n=1, cutoff=0.6)), None)
+
+    def typed(self, choice: str) -> str:
+        """A choice as you'd type it in config.yaml: quoted where YAML would read the bare word as something this option
+        doesn't match to it, such as '4:3', or would drop part of it, such as a space at its end; and quoted where it holds a
+        bracket, so that nobody takes 'mame (ym2612)' for a choice `mame` and a remark."""
+        style = "'" if "(" in choice else None
+        dumped = yaml.safe_dump([choice], default_style=style, default_flow_style=True, allow_unicode=True, width=float("inf")).strip()[1:-1]
+        try:
+            bare = yaml.safe_load(choice)
+        except yaml.YAMLError:  # such as *x: only quoted is it a text
+            return dumped
+        return choice if isinstance(bare, (bool, int, float)) and self.choice(bare) == choice else dumped
 
 
 def option_json(option: CoreOption) -> dict[str, Any]:
