@@ -6,6 +6,7 @@ controller facts in the arrangement device.controller_mode sets. Folders reach a
 from __future__ import annotations
 
 import re
+from collections.abc import Collection
 from dataclasses import dataclass, replace
 from typing import Any, Iterator
 
@@ -262,16 +263,16 @@ def _unrouted(mapping: Mapping, settings: dict[str, Setting], shape: str) -> Ite
 
 
 def _no_key_notes(
-    app: str, mapping: Mapping, settings: dict[str, Setting], effective: _Effective, shape: str
+    app: str, mapping: Mapping, settings: dict[str, Setting], effective: _Effective, shape: str, passed: Collection[str]
 ) -> list[Note]:
     """A note for each setting the app has no route for, where the value in effect is one you set: a built-in one the app
-    can't take is passed over. An app that routes no hotkey at all gets one note for its hotkeys instead
+    can't take is passed over, and so is one that is `passed` on to a core. An app that routes no hotkey at all gets one note for its hotkeys instead
     (docs/topics/writing.md#a-setting-an-app-cant-express)."""
     no_hotkeys = not any(name.startswith("hotkeys.") for name in mapping.settings)
     got: list[Note] = []
     hotkeys_noted = False
     for name in _unrouted(mapping, settings, shape):
-        if name not in effective or not effective[name].yours:
+        if name not in effective or not effective[name].yours or name in passed:
             continue
         if settings[name].type == "shader" and effective[name].value == NO_SHADER:  # no shader is what it has already
             continue
@@ -451,13 +452,15 @@ def app_wanted(
     fit: Fit = Fit(),
     raw: list[KeyChange | Instruction | Note] | None = None,
     level: bool = False,
+    passed: Collection[str] = (),
 ) -> list[KeyChange | Instruction | Note]:
     """What `app` should hold for the values in `effective`, in this order: each route in the mapping's order, a note
     for each setting of yours it has no route for (one for all its hotkeys when it routes none), then its binds. A setting
     with no value is left alone. A mapping's `by_hand` block gives one instruction per setting instead, its folders on
     `storage`, and its ROM and system-files folders the ones in `roms` and `system_files`, where there are any. A derived
     value goes through its rule first, by `fit`: one the rule can't work out leaves its setting alone. `raw` is what the app's own keys in the
-    config ask for (reap.settings.raw), which go over the settings; `level` is for a core's or a system's values."""
+    config ask for (reap.settings.raw), which go over the settings; `level` is for a core's or a system's values. `passed` are the settings that reach a core as one of its
+    own options (reap.settings.mapped), so that no note says there is no key for them."""
     if mapping.by_hand is not None:
         return _by_hand(app, mapping.by_hand, settings, effective, storage, roms or [], system_files or [], fit)
     shape = _shape(mapping, stored)
@@ -505,7 +508,7 @@ def app_wanted(
         elif isinstance(change, Instruction):
             change = replace(change, yours=effective[name].yours)
         got.append(change)
-    got += _no_key_notes(app, mapping, settings, effective, shape)
+    got += _no_key_notes(app, mapping, settings, effective, shape, passed)
     got += _binds(app, mapping, stored, effective, arrangement)
     got = _with_pad_names(mapping, settings, got, arrangement)
     got = _with_raw(app, mapping, got, raw or [], effective, level)

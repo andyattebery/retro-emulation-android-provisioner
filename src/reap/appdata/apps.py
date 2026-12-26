@@ -1,11 +1,12 @@
-"""Apps: each app's stored scan and checked mapping, the folder table, the cores' facts and the shader facts, each
-loaded once."""
+"""Apps: each app's stored scan and checked mapping, the folder table, the cores' facts and checked mappings, and the shader
+facts, each loaded once."""
 
 from __future__ import annotations
 
 from pathlib import Path
 
 from reap.appdata.common import data_dir
+from reap.appdata.coremap import CoreMapping, core_mapping_problems, load_core_mapping
 from reap.appdata.cores import StoredCore, load_core
 from reap.appdata.folders import load_folders
 from reap.appdata.mapping import Mapping, check_mapping, load_mapping
@@ -30,6 +31,7 @@ class Apps:
         self._mappings: dict[str, Mapping | None] = {}
         self._folders: dict[str, str] | None = None
         self._cores: dict[str, StoredCore | None] = {}
+        self._core_mappings: dict[str, CoreMapping | None] = {}
         self._pack: object = _UNREAD
 
     @property
@@ -65,6 +67,17 @@ class Apps:
             # by the list, not by whether the file opens: where the file system ignores case, Gambatte's would
             self._cores[core] = load_core(self.apps_dir.parent / "cores", core) if core in self.cores() else None
         return self._cores[core]
+
+    def core_mapping(self, core: str) -> CoreMapping | None:
+        """A core's mapping, from cores/<core>.yaml beside `apps_dir`; None when it has none. It is checked against the core's stored
+        facts and the settings list when it is loaded; one that fails raises its ConfigError every time it is asked for."""
+        if core not in self._core_mappings:
+            stored = self.core(core)
+            mapping = load_core_mapping(self.apps_dir.parent / "cores", core) if stored is not None else None
+            if mapping is not None and (problems := core_mapping_problems(mapping, stored.options, stored.native, self.settings)):
+                raise ConfigError(f"{core}.yaml:\n  " + "\n  ".join(problems))
+            self._core_mappings[core] = mapping
+        return self._core_mappings[core]
 
     def cores(self) -> list[str]:
         """Every core reap has stored facts of, by its name."""

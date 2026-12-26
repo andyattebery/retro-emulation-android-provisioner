@@ -1,0 +1,3 @@
+# virtualjaguar's mapping (docs/topics/scanning.md#a-cores-mapping).
+settings:
+  display.resolution_scale: {option: virtualjaguar_internal_resolution, values: {1: 1x, 2: 2x}}

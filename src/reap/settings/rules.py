@@ -9,7 +9,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 from typing import Any
 
-from reap.appdata import Apps, Native, Route, Screen, Setting, StoredScan, find_key, screen_from
+from reap.appdata import Apps, Native, Route, Screen, Setting, StoredCore, StoredScan, find_key, screen_from
 from reap.config.resolve import Resolved
 from reap.config.settings import effective
 from reap.install.wanted import wanted_keys
@@ -22,13 +22,15 @@ class Fit:
     """What a rule goes by besides the settings: the `screen` apps open on, None where the model's hasn't been read, and
     the `native` size the picture is drawn at. That is None where there is no one size: an app that runs many systems, or,
     with `per_game`, one system whose games each have their own. `missing` says why, where reap should know the size and
-    doesn't. `largest` is the most the app's own setting goes up to, where its stored scan lists what it takes."""
+    doesn't. `largest` is the most the app's own setting goes up to, where its stored scan lists what it takes, and `scales` are
+    the ones a core has, lowest first, by its mapping."""
 
     screen: Screen | None = None
     native: Native | None = None
     missing: str | None = None
     largest: int | None = None
     per_game: bool = False
+    scales: tuple[int, ...] | None = None
 
 
 def screen_of(values: dict[str, Any]) -> Screen | None:
@@ -40,6 +42,22 @@ def screen_of(values: dict[str, Any]) -> Screen | None:
 def app_fit(screen: Screen | None, stored: StoredScan | None) -> Fit:
     """What a rule goes by for an app: its 1x size, from its stored scan. An app without one has a size reap doesn't know."""
     return Fit(screen, missing="its 1x size isn't known") if stored is None else Fit(screen, stored.facts.native)
+
+
+def scaled(native: Native, scale: int, start: int) -> Native:
+    """A core's frame at a `scale` of its mapping, from the one it draws at the scale it starts at."""
+    width, height = native.size
+    return Native((width // start * scale, height // start * scale), native.aspect)
+
+
+def core_fit(screen: Screen | None, stored: StoredCore, option: str, scales: dict[str, int]) -> Fit:
+    """What a rule goes by for a core: its 1x size, from the frame its systems share, and the `scales` its `option` has, by choice.
+    A core whose systems have no one size between them has none."""
+    sizes = {frame.native for frame in stored.native.values()}
+    native = sizes.pop() if len(sizes) == 1 else None
+    if native is not None:
+        native = scaled(native, 1, scales[stored.options[option].default])
+    return Fit(screen, native, scales=tuple(sorted(scales.values())))
 
 
 def for_route(fit: Fit, route: Route, stored: StoredScan | None) -> Fit:
@@ -88,7 +106,7 @@ def _integer_fit(fit: Fit, values: dict[str, Any]) -> Derived:
 def _resolution_fit(fit: Fit, values: dict[str, Any]) -> Derived:
     """The smallest whole multiple of the app's 1x height that reaches display.resolution_target of the height its picture
     is shown at, up to display.resolution_scale_max and to what the app has. Its picture is as high as the screen, or less where the screen is too
-    narrow for the app's shape."""
+    narrow for the app's shape. For a core, of the scales it has up to the ceiling: the lowest that reaches it, else the highest."""
     if fit.native is None:
         return Derived(None)
     width, height = fit.screen.held
@@ -97,7 +115,21 @@ def _resolution_fit(fit: Fit, values: dict[str, Any]) -> Derived:
     most = most if fit.largest is None else min(most, fit.largest)
     reaches = max(1, math.ceil(target * shown / fit.native.size[1]))
     why = f"{reaches} reaches {target} of {round(shown)} lines"
+    if fit.scales is not None:
+        return _of_scales(fit.scales, reaches, most, why)
     return Derived(min(reaches, most), why if reaches <= most else f"{why}; ceiling {most}")
+
+
+def _of_scales(scales: tuple[int, ...], reaches: int, most: int, why: str) -> Derived:
+    fitting = [scale for scale in scales if scale <= most]
+    if not fitting:
+        return Derived(None)
+    scale = next((each for each in fitting if each >= reaches), fitting[-1])
+    if scale > reaches:
+        why = f"{why}; the next it has is {scale}"
+    elif scale < reaches:
+        why = f"{why}; ceiling {most}" if scale == most or scales[-1] > most else f"{why}; it goes up to {scale}"
+    return Derived(scale, why)
 
 
 HANDLERS: dict[str, Callable[[Fit, dict[str, Any]], Derived]] = {"integer_fit": _integer_fit, "resolution_fit": _resolution_fit}

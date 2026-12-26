@@ -1,0 +1,6 @@
+# mupen64plus_next's mapping (docs/topics/scanning.md#a-cores-mapping).
+settings:
+  display.resolution_scale:  # the size of a 4:3 picture; the core's 16:9 picture has an option of its own
+    option: mupen64plus-43screensize
+    values: {1: 320x240, 2: 640x480, 3: 960x720, 4: 1280x960, 5: 1600x1200, 6: 1920x1440, 7: 2240x1680, 8: 2560x1920}
+    others: [1440x1080, 2880x2160, 3200x2400, 3520x2640, 3840x2880]  # four and a half times, and 9 to 12

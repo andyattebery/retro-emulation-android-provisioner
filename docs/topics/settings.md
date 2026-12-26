@@ -66,7 +66,7 @@ shaders:                      # the looks display.shader names
 | `display.integer_scale_share` | a number from 0 to 1 | how much of the picture that fills the screen whole steps must reach to be used; 0 uses them wherever one step fits |
 | `display.filter` | `nearest`, `bilinear` | how pixels are smoothed when the picture is scaled |
 | `display.backend` | `opengl`, `vulkan` | what the app draws with |
-| `display.resolution_scale` | a whole number from 1 to 8, or `auto` | how many times its own resolution an app draws at; `auto` fits it to the screen |
+| `display.resolution_scale` | a whole number from 1 to 8, or `auto` | how many times its own resolution an app or a core draws at; `auto` fits it to the screen |
 | `display.resolution_target` | a number from 0.5 to 2 | the height `auto` reaches, as a share of the height the picture is shown at. Above 1, the picture is drawn larger and scaled down |
 | `display.resolution_scale_max` | a whole number from 1 to 8 | the most `auto` gives |
 | `display.shader` | a look's name, or `none` | the shader: a look from the table of names ([Shaders](#shaders)); `none` is no shader |
@@ -212,14 +212,14 @@ What each app allows is in its stored scan and mapping ([scanning.md](scanning.m
   filter, the backend and the scale; Flycast the filter, the backend and the scale. melonDS and WatermelonDS take the
   filter, the backend and a scale of your own, by hand; ARMSX2 the shape, the filter, the backend and the scale, and hakuX
   the shape, the filter (`bilinear` alone) and the scale, by hand too. DuckStation and NetherSX2, whose every setting is by
-  hand, are listed every value but one worked out. A RetroArch core's own resolution is one of its options, which reap
-  doesn't write yet.
+  hand, are listed every value but one worked out. The scale reaches three RetroArch cores, each as one of the core's own options: the
+  Nintendo 64's, the Jaguar's and the Saturn's ([below](#a-setting-that-reaches-a-cores-option)).
 - **`filter`, `backend` and `resolution_scale` have no built-in default,** and `shader` has one only for thirteen systems: each app keeps its own until you set one
   ([A setting with no default](#a-setting-with-no-default)). On the two known chipsets a built-in profile sets the scale to
   `auto`, and on the Snapdragon 865 RetroArch's backend to `vulkan` ([defaults.md](defaults.md#chipset-profiles)).
 - **`integer_scale: true` and `resolution_scale: auto`** are worked out for each system and each app
   ([Values reap works out](#values-reap-works-out)). The share, the target and the most are what those go by, so you can
-  set each for one app too, and the share for one system.
+  set each for one app, one core or one system too.
 - **PPSSPP in portrait** has a layout of its own, which reap doesn't write.
 
 ### An app's data folder
@@ -462,6 +462,47 @@ RetroArch's menu since, and says what differs ([writing.md](writing.md#retroarch
   cards, and MAME 2003-Plus's clock scales ([scanning.md](scanning.md#keys-made-when-the-core-runs)). Each belongs to one game, and reap writes no file for one game.
 - **A core reap knows no options of is refused, with why,** such as one you added yourself.
 
+### A setting that reaches a core's option
+
+A core's mapping says which of its options one of reap's settings sets ([scanning.md](scanning.md#a-cores-mapping)). Three cores have
+one, each for `display.resolution_scale`:
+
+| core | the option | the scales it has |
+|---|---|---|
+| `mupen64plus_next` | `mupen64plus-43screensize` | 1 to 8: `320x240` to `2560x1920`. It starts at `640x480`, which is 2 |
+| `virtualjaguar` | `virtualjaguar_internal_resolution` | 1 and 2 |
+| `yabasanshiro` | `yabasanshiro_resolution_mode` | 1, 2 and 4 |
+
+So one line covers the apps and these cores, and the core's own options stay yours to name:
+
+```yaml
+settings: {display: {resolution_scale: auto}}                                # every app and core that has a size to go by
+cores:
+  mupen64plus_next: {settings: {display: {resolution_scale: 3}}}             # 960x720
+  virtualjaguar:    {settings: {display: {resolution_scale_max: 1}}}         # the most `auto` gives this core
+  yabasanshiro:     {options: {yabasanshiro_resolution_mode: 1080p}}         # a choice that is no scale
+```
+
+- **Which wins,** for one option of one system, most specific first:
+  1. `systems.<system>.options`;
+  2. the setting, under `systems.<system>.settings`;
+  3. `cores.<core>.options`;
+  4. the setting, for the core, for RetroArch or under `settings:`.
+
+  Any of yours beats a built-in one, as for every setting. Where an option you named beats a setting you also set, `plan` names both on
+  every run: `retroarch (cores.virtualjaguar) display.resolution_scale: cores.virtualjaguar.options sets virtualjaguar_internal_resolution instead`.
+- **A scale the core hasn't got** is written as nothing, and `plan` notes it where the number is yours: `retroarch (cores.virtualjaguar)
+  display.resolution_scale: it has no 3`. An option you named less specifically then stands.
+- **`auto`** is worked out from the core's own size ([Values reap works out](#values-reap-works-out)). The Saturn core has no one size, since each game has
+  its own, so `auto` gives it nothing. A number you set is still written.
+- **A core with no mapping** keeps its own resolution, and `plan` says so only for a value you set for that core or one of its systems:
+  `retroarch (cores.snes9x) display.resolution_scale: no key for it`. Where no enabled system runs on a core with a mapping, a value you set for every app
+  reaches nothing of RetroArch's, and one note says that: `retroarch display.resolution_scale: no key for it`.
+- **It is written as any option is** ([writing.md](writing.md#retroarchs-core-options-files)): a number of yours the first time and whenever you change it, and
+  what `auto` comes to only over the option's default or reap's own last value, never over another size chosen on the device. The default itself counts as a choice only
+  while reap has a record of writing there: without one, as after RetroArch is reinstalled, nothing tells it from a size nobody chose.
+- **One option for each setting.** The Nintendo 64 core has a second size for a 16:9 picture, and other ways to scale: name those options yourself.
+
 ## How a setting is defined
 
 The settings are data, not code. `src/reap/data/settings.json` lists each setting by its name,
@@ -525,6 +566,13 @@ picture is drawn at ([scanning.md](scanning.md#native-sizes)), and the settings 
   the app has, where its stored scan lists them (hakuX stops at 4). The ceiling
   bounds this answer only: a number you write is written as you wrote it.
 
+  For a core with [a mapping](#a-setting-that-reaches-a-cores-option) it goes the same way, but for this:
+  1. the core's 1x height is its stored frame's over the scale its option starts at. The Nintendo 64 core's frame is 640x480 and its option starts at 2, so
+     1x is 240 lines;
+  2. the scale wanted is the smallest whose multiple of that reaches the target;
+  3. of the scales the core has that are no higher than the ceiling, the answer is the lowest that is at least the one wanted, else the highest;
+  4. a core with no one size gets no answer.
+
 A system on a core whose frame size reap doesn't know gets false from `integer_fit`, with a note, unless the share is 0 or the
 picture is stretched, which need no size. There are three such cases:
 
@@ -534,7 +582,8 @@ picture is stretched, which need no size. There are three such cases:
   ([writing.md](writing.md#retroarchs-core-options-files)), else the core's default. So Genesis Plus GX's borders turned on in RetroArch's menu count
   as they do in your config, and an option reap leaves as you changed it on the device counts as the device has it. A game's own options file
   isn't looked at. Any value but the one the size was read at counts, one that wouldn't change the size included, and one reap doesn't have among the option's
-  choices, which a newer core may have;
+  choices, which a newer core may have. The option a core's resolution is set by is the exception: at each scale its mapping gives, the frame is the 1x frame
+  times the scale, so the Nintendo 64 core at `1280x960` draws 1280x960. At a choice that is no scale, `1440x1080`, reap doesn't know the size;
 - **reap can't read the options file that would say.**
 
 Otherwise, where a rule has nothing to go by, the setting is left alone:

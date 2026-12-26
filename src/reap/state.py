@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import os
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -31,21 +31,25 @@ def write_json_atomic(path: Path, data, *, indent: int | None = 2) -> None:
 @dataclass(frozen=True)
 class OptionsRecord:
     """What reap knows of one core options file: `values`, by option, the value it last wrote there or found there as wanted; `made`,
-    whether it made the file; `there`, whether the file was there then, since a value can be right without one; `begun`, each option of a write it never saw finished, with the value before and the one to come; and
-    `dropped`, the value of each that your config has stopped naming: what tells a value of reap's own, and not one to hold you to."""
+    whether it made the file; `there`, whether the file was there then, since a value can be right without one; `begun`, each option of a write it never saw finished, with the value before, the one to come and whether you typed that; and
+    `untyped`, the value of each that nobody typed for that file, or that your config has stopped naming: what tells a value of reap's
+    own, and not one to hold you to."""
 
     values: dict[str, str] = field(default_factory=dict)
     made: bool = False
-    begun: dict[str, tuple[str | None, str]] = field(default_factory=dict)
-    dropped: dict[str, str] = field(default_factory=dict)
+    begun: dict[str, tuple[str | None, str, bool]] = field(default_factory=dict)
+    untyped: dict[str, str] = field(default_factory=dict)
     there: bool = True
 
     def known(self, held: Callable[[str], str | None], typed: bool) -> dict[str, str]:
         """What counts as on record for a value you `typed`, or for one nobody did: `values`, with each option of an unfinished write
         that the file, by what it `held`, has another value for than before it: that write landed, whatever the value is now. For a
-        value nobody typed, `dropped` too."""
-        landed = {name: new for name, (old, new) in self.begun.items() if (now := held(name)) is not None and now != old}
-        return {**({} if typed else self.dropped), **self.values, **landed}
+        value nobody typed, `untyped` too."""
+        landed = {
+            name: new for name, (old, new, was_typed) in self.begun.items()
+            if (was_typed or not typed) and (now := held(name)) is not None and now != old
+        }
+        return {**({} if typed else self.untyped), **self.values, **landed}
 
 
 class DeviceState:
@@ -172,8 +176,8 @@ class DeviceState:
             return {}
         return {
             path: OptionsRecord(
-                dict(record["values"]), record["made"], {name: (old, new) for name, (old, new) in record.get("begun", {}).items()},
-                dict(record.get("dropped", {})), record["there"],
+                dict(record["values"]), record["made"], {name: tuple(each) for name, each in record.get("begun", {}).items()},
+                dict(record.get("untyped", {})), record["there"],
             )
             for path, record in entry.get("files", {}).items()
         }
@@ -190,38 +194,40 @@ class DeviceState:
         return files[path]
 
     def begin_options(
-        self, app: str, path: str, changes: dict[str, tuple[str | None, str]], first_install_time: str | None, made: bool
+        self, app: str, path: str, changes: dict[str, tuple[str | None, str, bool]], first_install_time: str | None, made: bool
     ) -> None:
-        """Options reap is about to write, each with the value before and the one to come: on record until record_options says they're
+        """Options reap is about to write, each with the value before, the one to come and whether you typed that: on record until record_options says they're
         written."""
         begun = self._options(app, path, first_install_time, made).setdefault("begun", {})
         begun.update({name: list(change) for name, change in changes.items()})
 
     def record_options(
-        self, app: str, path: str, values: dict[str, str], first_install_time: str | None, made: bool = False, there: bool = True
+        self, app: str, path: str, values: dict[str, str], typed: Collection[str], first_install_time: str | None, made: bool = False,
+        there: bool = True,
     ) -> None:
-        """The options reap wrote in a file, or found as wanted, over those on record; not `there`, they are right with no file, and
-        what a file had before is forgotten."""
+        """The options reap wrote in a file, or found as wanted, over those on record, with which of them somebody `typed` for it; not
+        `there`, they are right with no file, and what a file had before is forgotten."""
         record = self._options(app, path, first_install_time, made)
         if record["there"] and not there:
             record = self._options(app, path, first_install_time, made=True)  # a new record
-        record["values"].update(values)
         record.update({"at": now(), "there": there, "made": record["made"] and there})
-        for name in values:
-            for past in ("begun", "dropped"):
+        for name, value in values.items():
+            for past in ("values", "untyped", "begun"):
                 record.get(past, {}).pop(name, None)
+            (record["values"] if name in typed else record.setdefault("untyped", {}))[name] = value
 
-    def keep_options(self, app: str, in_effect: dict[str, frozenset[str]], first_install_time: str | None) -> None:
-        """Of each file in `in_effect`, only the options named there stay in the record's `values`: one taken out of the config is new when
-        you put it back, whatever became of a write of it."""
+    def keep_options(self, app: str, in_effect: dict[str, dict[str, bool]], first_install_time: str | None) -> None:
+        """Of each file in `in_effect`, only the options you typed there, those with true, stay in the record's `values`: one taken out of the
+        config is new when you put it back, whatever became of a write of it."""
         entry = self.data["options"].get(app) or {}
         for path, names in in_effect.items() if entry.get("first_install_time") == first_install_time else ():
             if path in entry.get("files", {}):
                 record = entry["files"][path]
-                for name in [name for name in record["values"] if name not in names]:
-                    record.setdefault("dropped", {})[name] = record["values"].pop(name)
-                for name in [name for name in record.get("begun", {}) if name not in names]:
-                    del record["begun"][name]
+                for name in [name for name in record["values"] if not names.get(name)]:
+                    record.setdefault("untyped", {})[name] = record["values"].pop(name)
+                record["begun"] = {
+                    name: [old, new, was_typed and names[name]] for name, (old, new, was_typed) in record.get("begun", {}).items() if name in names
+                }
 
     def save(self) -> None:
         write_json_atomic(self.path, self.data)

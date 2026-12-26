@@ -323,9 +323,22 @@ What a chip can draw is a matter of the chip too, so `display.resolution_scale` 
 | snapdragon-865 | `0.95` | `2`; `1` for Dolphin, ARMSX2 and hakuX |
 | snapdragon-8-gen-2 | `1.5` | `4`; `2` for ARMSX2 and hakuX |
 
-- **The targets and ceilings are the user's choice, and unmeasured:** no check says that a chip keeps up at them.
+It reaches three RetroArch cores too ([settings.md](settings.md#a-setting-that-reaches-a-cores-option)):
+
+| core | on the 865 | on the 8 Gen 2 |
+|---|---|---|
+| mupen64plus_next | `640x480`, its own default: nothing is written | `1280x960` on a picture of 960 or 1080 lines |
+| virtualjaguar | `2x` | `2x`, the most it has |
+| yabasanshiro | nothing: each game has its own size | nothing |
+
+- **The targets and ceilings are the user's choice, and unmeasured:** no check says that a chip keeps up at them. The Jaguar core's `2x` is the least sure: its games
+  set their own size, and the core doubles a few already (checks 68 and 69 in [devices.md](devices.md#open-checks)). A ceiling for one core is one line in a
+  profile: `cores: {virtualjaguar: {settings: {display: {resolution_scale_max: 1}}}}`.
+- **None of it goes over a size you chose in the core's menu,** but for the core's default while reap has no record of writing there, which nothing tells from no choice
+  ([writing.md](writing.md#retroarchs-core-options-files)).
+- **No core option has a built-in value of its own:** a core keeps its own defaults, and a value tuned on one model belongs in that model's profile.
 - **ARMSX2 and hakuX** are set by hand, so `plan` lists the scale only where it isn't the 1x each starts at, or to go back to that.
-- **A model whose screen reap hasn't read** gets no scale from `auto`, whatever its chip: each app keeps its own. Which models
+- **A model whose screen reap hasn't read** gets no scale from `auto`, whatever its chip: each app and core keeps its own. Which models
   have screen facts is in [devices.md](devices.md#screens).
 - **On a device in no family,** no app's scale is set. With `display.resolution_scale: auto` in your config and a `screen:` block in
   a profile of yours for the model ([configuration.md](configuration.md#validation)), an app's scale reaches the height its picture

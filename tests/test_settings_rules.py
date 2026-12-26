@@ -2,8 +2,8 @@
 
 import pytest
 
-from reap.appdata import RULES, Native, Screen
-from reap.settings.rules import HANDLERS, Derived, Fit, work_out
+from reap.appdata import RULES, CoreFrame, CoreOption, CoreSource, Native, Screen, StoredCore
+from reap.settings.rules import HANDLERS, Derived, Fit, core_fit, work_out
 
 
 def screen(width, height):
@@ -83,3 +83,32 @@ def test_nothing_is_worked_out_without_a_screen(rule):
 
 def test_an_app_with_no_one_size_gets_no_scale():
     assert resolution(None) == Derived(None)
+
+
+def of_scales(scales, on=WIDE, target=1.0, most=8):
+    """A core of 240 lines at 1x, with these scales."""
+    fit = Fit(on, Native((320, 240), 4 / 3), scales=scales)
+    return work_out("resolution_fit", fit, {"display.resolution_target": target, "display.resolution_scale_max": most})
+
+
+def test_a_cores_scale_is_one_it_has():
+    every = (1, 2, 3, 4, 5, 6, 7, 8)
+    assert of_scales(every) == Derived(5, "5 reaches 1.0 of 1080 lines")
+    assert of_scales(every, most=3) == Derived(3, "5 reaches 1.0 of 1080 lines; ceiling 3")
+    assert of_scales((1, 2)) == of_scales((1, 2), most=3) == Derived(2, "5 reaches 1.0 of 1080 lines; it goes up to 2")
+    assert of_scales((1, 2), most=2) == Derived(2, "5 reaches 1.0 of 1080 lines; ceiling 2")
+    assert of_scales((1, 2, 4), target=0.6) == Derived(4, "3 reaches 0.6 of 1080 lines; the next it has is 4")
+    assert of_scales((1, 2, 4), target=0.6, most=3) == Derived(2, "3 reaches 0.6 of 1080 lines; ceiling 3")
+    assert of_scales((2, 4), most=1) == Derived(None)
+
+
+def test_a_cores_1x_size_is_its_frame_over_the_scale_it_starts_at():
+    option = CoreOption("Size", "2x", (("1x", None), ("2x", None)))
+
+    def fit(**native):
+        stored = StoredCore("a", CoreSource("u", "b", "c"), "A", {name: CoreFrame(size, {"size": "2x"}) for name, size in native.items()}, {"size": option})
+        return core_fit(WIDE, stored, "size", {"1x": 1, "2x": 2})
+
+    double, other = Native((640, 480), 4 / 3), Native((512, 480), 4 / 3)
+    assert fit(gb=double, gbc=double) == Fit(WIDE, Native((320, 240), 4 / 3), scales=(1, 2))
+    assert fit(gb=double, gbc=other).native is None is fit(gb=None).native  # no one size between them

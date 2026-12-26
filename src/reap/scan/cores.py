@@ -15,10 +15,11 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass, field
+from typing import Any
 
-from reap.appdata import CoreFrame, StoredCore, option_json
+from reap.appdata import CoreFrame, CoreMapping, CoreOption, Setting, StoredCore, core_mapping_problems, option_json
 from reap.errors import ScanError
 from reap.scan.apps.cpp import find, strip_comment
 from reap.scan.apps.native import Reading
@@ -128,21 +129,74 @@ def options(tree: Tree, spec: Spec) -> OptionsReading | None:
 
 
 def off_default(core: str, natives: Mapping[str, Reading], read: OptionsReading | None) -> list[str]:
-    """What is wrong with the options the frames were read at, one line for each option: each has to be one of the core's, at its
-    default. With another default, or the option gone, the core draws another size than the Spec says, and nothing else would show
-    it."""
+    """What is wrong with the options the frames were read at, one line for each option: each has to be at its default. With another
+    the core draws another size than the Spec says, and nothing else would show it. An option or a value that has gone is Broken
+    (`gone_from_frames`), not a problem of the scanner's."""
+    options = read.options if read is not None else {}
+    return [
+        f"{_drawn(core, drawn, key, value)}, and its default is {_json(options[key].default)} now ({read.where[key]}): {_READ_AGAIN}"
+        for (key, value), drawn in _read_at(natives) if key in options and _has(options, key, value) and options[key].default != value
+    ]
+
+
+_READ_AGAIN = "read the size again, and fix its Frame and the Frame's `at`"
+
+
+def _read_at(natives: Mapping[str, Reading]) -> list[tuple[tuple[str, str], list[str]]]:
+    """Each option a frame was read at, with its value there, and the systems whose frames were."""
     systems: dict[tuple[str, str], list[str]] = {}
     for system, reading in natives.items():
         for option in reading.at.items():
             systems.setdefault(option, []).append(system)
+    return sorted(systems.items())
+
+
+def _drawn(core: str, systems: list[str], key: str, value: str) -> str:
+    return f"the size {core} draws {', '.join(sorted(systems))} at is the one with {key} at {_json(value)}"
+
+
+def _has(options: Mapping[str, CoreOption], key: str, value: Any) -> bool:
+    return key in options and options[key].choice(value) is not None
+
+
+@dataclass(frozen=True)
+class BuiltIn:
+    """A built-in value of an option, as defaults.yaml or a built-in profile gives it: `where` it is, the option's `key`, and whether it's
+    for a system, which may run on another core."""
+
+    where: str
+    key: str
+    value: Any
+    of_a_system: bool = False
+
+
+def gone_from_frames(core: str, natives: Mapping[str, Reading], read: OptionsReading | None) -> list[str]:
+    """Each option a frame was read at that the core no longer has, or no longer with that choice: Broken, one line each."""
     options = read.options if read is not None else {}
-    problems = []
-    for (key, value), drawn in sorted(systems.items()):
-        if key in options and options[key].default == value:
+    return [
+        f"{_drawn(core, drawn, key, value)}, and {'it has no such choice' if key in options else 'the core has no such option'} now: {_READ_AGAIN}"
+        for (key, value), drawn in _read_at(natives) if not _has(options, key, value)
+    ]
+
+
+def broken(
+    stored: StoredCore | None, natives: Mapping[str, Reading], read: OptionsReading | None, mapping: CoreMapping | None,
+    settings: Mapping[str, Setting], built_in: Collection[BuiltIn],
+) -> list[str]:
+    """What is wrong with what else reap's own data uses of the core's options, against the ones just `read`: its mapping, with the
+    frames in `natives`, and the built-in values."""
+    options = read.options if read is not None else {}
+    before = (stored.options if stored is not None else None) or {}
+    lines = []
+    if mapping is not None:
+        frames = {system: CoreFrame(reading.native, reading.at) for system, reading in natives.items()}
+        lines += [f"{mapping.core}.yaml: {problem}" for problem in core_mapping_problems(mapping, options, frames, settings)]
+    for use in built_in:
+        if use.of_a_system and use.key not in options and use.key not in before:  # another core's
             continue
-        now = f"its default is {_json(options[key].default)} now ({read.where[key]})" if key in options else "the core has no such option now"
-        problems.append(f"the size {core} draws {', '.join(sorted(drawn))} at is the one with {key} at {_json(value)}, and {now}: read the size again, and fix its Frame and the Frame's `at`")
-    return problems
+        if not _has(options, use.key, use.value):
+            lines.append(f"{use.where}: {use.key} {f'has no choice {_json(use.value)}' if use.key in options else 'is gone'}")
+    return lines
 
 
 @dataclass
@@ -172,8 +226,8 @@ def compare(
     read: OptionsReading | None = None,
 ) -> CoreReport:
     """The name, the frames and the options read at the branch's head against the stored ones. A difference is New, Gone or
-    Changed, never Broken: reap goes by the stored facts until the new ones are accepted. `natives` or `read` is None where
-    they can't be read, or no reader reads them: nothing is said of those."""
+    Changed: reap goes by the stored facts until the new ones are accepted. What reap's own data uses and has gone is
+    for `broken` and `gone_from_frames` to say. `natives` or `read` is None where they can't be read, or no reader reads them: nothing is said of those."""
     report = CoreReport(
         core, release.name, release.commit, stored.source.commit if stored else None, systems=len(natives or {}), name=name, options=len(read.options) if read else 0,
     )
