@@ -7,6 +7,7 @@
 - `folders`: the folder table, data/folders.json;
 - `native`: a native size, a core's for one system or an app's;
 - `cores`: a core's stored facts, data/cores/<core>.scan.json;
+- `coremap`: a core's mapping, data/cores/<core>.yaml, and its check against the core's options and the settings list;
 - `shaders`: an app's shader facts, data/shaders/<app>.json, and a preset as RetroArch loads it;
 - `presets`: a shader preset file on a device, by what RetroArch would load from it;
 - `apps`: Apps, which loads each of an app's files once;
@@ -31,6 +32,7 @@ from reap.appdata.controller import (
     controller_from,
     controller_json,
 )
+from reap.appdata.coremap import CoreMapping, MappedOption, core_mapping_problems, load_core_mapping, scales
 from reap.appdata.cores import CORE_FORMAT, CoreFrame, CoreOption, CoreSource, StoredCore, dump_core, load_core, option_json, save_core
 from reap.appdata.folders import FOLDERS_FORMAT, Folders, dump_folders, load_folders, save_folders
 from reap.appdata.mapping import (
