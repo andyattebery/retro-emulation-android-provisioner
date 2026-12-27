@@ -20,6 +20,8 @@ card, so one config serves several handhelds.
 - **The card is asked for only when the config uses `card:`** (`sm list-volumes public`), so a config without it sends the device the same commands.
 - **The card is the one mounted removable volume.** None, or more than one, stops that device's plan with the keys named. A USB
   stick with no card in is taken for the card: Android lists both alike, and the resolved path is in `plan`.
+- **One reader of the card, shared with piece 5** (`local_bfa4008d-…`), whose `library.artwork: card` needs the card's root too: `card_root` in
+  `reap.config.card`, owned here. It raises for none or two, so neither piece can guess.
 - **`plan` and `by-hand` say it in a note for each such folder,** not on every line that prints the path: a pick's text is what reap records and compares.
 - **`reap pack` leaves `card:` as it is:** it uses no folder, so it needs no card.
 
@@ -32,6 +34,9 @@ card, so one config serves several handhelds.
 - 2026-12-27 00:41 CST: the pre-flight's backlog lines that touch the same files, none of them settled or made worse here: `data_folder: none` (`_check_data_folder`), the
   `PSP` folder in any case (same place), folders per core (`_check_settings`), a pick on a card whose id isn't `XXXX-XXXX`
   (`uri_to_path`): `card:` finds such a card, but the pick still can't be read back. No line names piece 6 or `card:`.
+- 2026-12-27 00:46 CST: an Opus subagent built the three tasks as the plan has them (`13d419c`, `1e5b179`, `7f9a265`), each task's tests failing first, and
+  `card_root` for piece 5 (`ff9db24`). Its totals on both Pythons: 3,603 passed, 1 skipped. By hand it tried profiles, YAML mistakes, long volume
+  ids, adopted storage and three devices at once, and found nothing to fix.
 
 ## Open / blocked
 - No handheld here: that `sm list-volumes public` prints what reap reads is from Android's source as known, not seen on a device.

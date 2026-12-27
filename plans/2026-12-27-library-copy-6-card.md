@@ -22,7 +22,7 @@ first; the code follows it); `tasks/2026-12-27-library-copy-6-card.md` for the c
 
 ## Review focus
 
-- No card, or two volumes: no guess, nothing applied, both keys named (`test_no_one_card_is_a_problem_that_names_each_key`).
+- No card, or two volumes: no guess, nothing applied, both keys named (`test_no_one_card_is_a_problem_that_names_who_asked_and_what_else_to_do`).
 - One device of several without a card, under `--all`: the others go on (`test_one_config_for_every_device_…`).
 - A card in the slot that Android hasn't mounted: the problem says so, not "no card".
 - A profile that takes the folders off the card for one device: that device isn't asked for a card.
@@ -773,3 +773,8 @@ index 47e72be..98091f9 100644
  
  
 `````
+
+### Task 4: one reader of the card, added while building
+
+Piece 5's `library.artwork: card` needs the card's root too. `card_root(device, keys, instead) -> str` in `reap.config.card` takes the place of
+Task 2's private `_card`: the root, or a ConfigError that starts with who asked (`keys`) and ends with what else they can write (`instead`). Built in `ff9db24`.
