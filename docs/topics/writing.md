@@ -80,7 +80,8 @@ What `plan` prints for the step, in the column style of every step (an action, t
   `ControlMapping/Pause`), and the value in the file, or `(absent)`, then the wanted value. A secret key
   prints `(secret)` on both sides. A file of a core, a folder or a system shows as the last two parts of its
   path, which tell it from the others of its kind: `Snes9x/Snes9x.cfg`, `psx/gamelist.xml`. A value a rule worked out has
-  the rule's reason after it: `'false' -> 'true'   (4x is 93.4% of the screen)`. A shader preset's lines are in
+  the rule's reason after it: `'false' -> 'true'   (4x is 93.4% of the screen)`, and one that isn't a setting's the line of your config it is from:
+  `(apps.retroarch.raw)`, `(library.artwork)`. A shader preset's lines are in
   [RetroArch's shader presets](#retroarchs-shader-presets), and a core's options' in [RetroArch's core options
   files](#retroarchs-core-options-files).
 - **`move`:** with `--move-files`, the items `apply` moves from a folder a place leaves to the new one
@@ -1067,6 +1068,8 @@ same with `--move-files` or without:
 ```
   warning          esde           2 items in /storage/emulated/0/ROMs won't be seen after the change; reap never moves ROMs
 ```
+
+ES-DE's artwork isn't moved either, when `library.artwork` points ES-DE at another storage ([library.md](library.md#where-the-artwork-goes)).
 
 - **By default, reap warns.** `plan` names the old folder and how many items it holds (a file or a folder
   directly in it, each counting as one), and that the app won't see them after the change:

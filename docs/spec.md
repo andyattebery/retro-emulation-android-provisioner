@@ -6,7 +6,7 @@ change it here first and then in its topic doc. Every fact lives in exactly one 
 only summarises. How the code is organised is in [architecture.md](architecture.md).
 
 **Status:** revision 1 covers installation (features 1–11). Revision 2, app settings (features 12–14), is specified and
-partly built, and so is copying your library (feature 15). Updated 2026-12-26.
+partly built, and so is copying your library (feature 15). Updated 2026-12-27.
 
 - **Declaring settings (12) is built:** `settings.json`, the default scheme, validation of settings, overrides, an app's own
   keys, a core's options and `data_folder`, `reap config show` and `reap config options`.
@@ -32,11 +32,10 @@ partly built, and so is copying your library (feature 15). Updated 2026-12-26.
     DuckStation, with a warning where one of these apps can't run a system without a file you don't have;
   - an app's first run, where it needs no taps, and `plan`'s warning about files left in an old folder, with `reap apply
     --move-files`.
-- **Copying your library (15) is built, but for sets and moving the artwork:** reap asks your copy tool what is left to copy, checks that the two agree on the
+- **Copying your library (15) is built:** reap asks your copy tool what is left to copy, checks that the two agree on the
   folders, and says what fits. `apply` has the tool copy the system files before it sets the apps up, and `plan` counts on them; the
   games and the artwork are copied at the end.
 - **Not built yet:**
-  - choosing a set of a system's games, and moving ES-DE's artwork to another storage;
   - core options where RetroArch keeps every core's in one file (`global_core_options`): `plan` says which it leaves out;
   - the import and automation routes;
   - writing a folder into a key that holds a list of them;
@@ -396,10 +395,14 @@ checked, and on which device.
 - **How:**
   - `library:` in your config names the command that starts your own copy tool, such as copy-library, which kinds it copies
     (games, system files, ES-DE's artwork) and how much to leave free on each storage. Without it nothing is asked or copied.
+  - `systems.<system>.library.set` picks which of your library's sets of a system's games to copy, or `none` of them.
   - reap asks the tool for a report on the systems enabled for the device: where each folder goes, its size, and what is still
     to send. It asks twice in a run: about the system files before the settings step, and about the games and the artwork last.
   - It checks that the tool and reap mean the same folders, and works out from the report whether each kind fits. Where
-    they differ, or a kind doesn't fit, `plan` says what to change, and that kind isn't copied.
+    they differ, or a kind doesn't fit, `plan` says what to change, and that kind isn't copied. For games that is the largest systems with the size of
+    each of their sets.
+  - The artwork goes where ES-DE looks for it, on a device that has ES-DE. `library.artwork: card` (or `internal`) points ES-DE at a folder on that
+    storage and has the artwork copied there; where it doesn't fit, `plan` says whether that line would help.
   - `plan` lists the copies. `apply` starts the tool for the system files before the settings step, and for the games and then the artwork as
     its last step, with the terminal handed to it, and takes what happened from its exit code and a new report.
   - `plan` sets the apps up as if the system files were there already: the report names each one with its size, and the settings step goes
@@ -416,6 +419,7 @@ checked, and on which device.
   - the system files are small and some apps can't be set up without them, so they go first and don't wait for room for the games;
   - `apply` makes no copy that `plan` didn't list, so `plan` has to know the files that are on their way;
   - the games take hours and nothing else in a run needs them, so they go last and you make the apps' picks meanwhile;
+  - what is left out for room, and where tens of thousands of pictures land, is yours to choose, so reap names the choices and makes none;
   - reap never learns where your library is: that stays in the tool's own config.
 - **Details:** [library.md](topics/library.md)
 
