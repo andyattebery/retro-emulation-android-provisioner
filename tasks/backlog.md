@@ -193,9 +193,9 @@ From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-w
 
 ## Waits on a named plan
 
-- 2026-12-26 library copy 2 → copy-library, its own thread: make the report fast. The user kept decision 2 when a report turned out to take
-  minutes: "Every run, but faster". For the 41 systems it took 57 s and 375 s the first time, 3 s and 254 s right after. If a change
-  to the report's fields comes of it, `format` goes up and reap's closed schema has to follow (src/reap/library/report.py).
+- 2026-12-26 library copy 2 → the user, in copy-library's thread: merging its faster report, `c5cf070` on
+  `claude/reap-copy-interface-c1eb6f`. By that thread's timing, games and artwork for the 41 systems take 12 s, not 253 s, with the
+  same fields, so reap needs no change. Not timed: with that machine's cache cold, and a real handheld's side.
   (tasks/2026-12-26-library-copy-2-plan-lists-copies.md)
 - 2026-12-26 library copy 2 → piece 3 of the library copy, being built: the `library files` step only lists. Copying goes in its `apply`; `NOT_YET`,
   the `by-hand` entry, the pending outcome and `waiting` go then. The helper for a real copy is there (`_LibraryStep._copy`), and the settings

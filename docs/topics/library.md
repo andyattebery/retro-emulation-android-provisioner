@@ -144,9 +144,8 @@ That asks for a report. The copy is the same command for one kind, without `--rs
 - **A report's standard input is empty,** so it can't take the answer meant for reap. ssh asks for a password on the terminal itself.
   A copy has reap's own input and output.
 - **There is no time limit.** The tool prints nothing for a report until it has listed both sides, so reap says on standard error that it is
-  asking. For the 41 systems of `up-to-sixth-gen`, the two reports together took 4 to 7 minutes on one library, nearly all of it for the
-  games, before the time the device takes to list its own files: longest when the library's machine hasn't read those folders lately. A library's machine that doesn't answer
-  takes as long as ssh takes to give up, which can be over a minute.
+  asking. That can take minutes when the library's machine hasn't read those folders lately. A machine that doesn't answer takes
+  as long as ssh takes to give up, which can be over a minute.
 
 reap's words and the tool's differ, and only the caller knows the tool's:
 
