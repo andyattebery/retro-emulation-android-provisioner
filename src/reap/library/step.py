@@ -200,45 +200,50 @@ class _LibraryStep:
         try:
             with record.hold(_folder(run)) as lock:
                 if lock is None:
-                    return [Outcome(True, "library: another run is copying to this device now: left to that one")]
+                    who = record.holder(_folder(run)) or "another run"
+                    return [Outcome(True, f"library: reap is copying to this device now ({who}): left to that run")]
                 for index, copying in enumerate(copies):
                     print(f"  the {WORDS[copying.kind]} copy starts now: {size(copying.bytes)}.{'' if index else aside} Ctrl-C stops it;"
                           f" {GOES_ON}", file=run.ctx.out, flush=True)
-                    outcome, goes_on = self._copy_one(run, plan.data.report, library, copying, lock)
+                    outcome, over = self._copy_one(run, plan.data.report, library, copying, lock)
                     outcomes.append(outcome)
-                    if not goes_on:
-                        outcomes += [Outcome(False, f"library: {later.text} not copied: this run ended with the {WORDS[copying.kind]} copy")
-                                     for later in copies[index + 1 :]]
+                    if over is not None:
+                        outcomes += [Outcome(False, f"library: {later.text} not copied: {over}") for later in copies[index + 1 :]]
                         break
-        except LibraryError as exc:
+        except LibraryError as exc:  # the lock can't be had
             outcomes.append(Outcome(False, f"library: {exc}"))
         return outcomes
 
-    def _copy_one(self, run: DeviceRun, report: Report, library: Library, copying: Copying, lock: int) -> tuple[Outcome, bool]:
+    def _copy_one(self, run: DeviceRun, report: Report, library: Library, copying: Copying, lock: int) -> tuple[Outcome, str | None]:
         """One kind copied, and what a new report says of it: the tool's exit code alone doesn't say what the device has now. Also
-        whether another copy can follow."""
+        why no other copy can follow, or None when one can."""
         kind, what = copying.kind, WORDS[copying.kind]
         on = report.of(kind)[0].storage if kind == "artwork" else None
-        ended = copy(library, run.device.connection_id, kind, _systems(run), on, lock)
+        try:
+            ended = copy(library, run.device.connection_id, kind, _systems(run), on, lock)
+        except LibraryError as exc:
+            return Outcome(False, f"library: {exc}"), "your copy tool didn't start"
         stopped = ended.stopped
         try:
             left = self._left(run, report, library, kind, on, stopped)
         except KeyboardInterrupt:  # you don't want to wait for the answer: the copy itself is over
             left, stopped = None, True
+        over = "you stopped the run" if stopped else None
         how = f"you stopped the {what} copy" if ended.stopped else f"the {what} copy {{}} (exit {ended.code})"
         if left is None:
             fine = ended.code == 0 and not ended.stopped
             how = how.format("ended" if fine else "stopped")
-            return Outcome(fine, f"library: {how} and reap can't ask what is left: run plan", pending=fine, stopped=stopped), False
+            return Outcome(fine, f"library: {how} and reap can't ask what is left: run plan", pending=fine, stopped=stopped), (
+                over or f"reap can't tell what became of the {what} copy")
         sent = copying.bytes - sum(left.values())
         speed = sent / ended.seconds if kind == "games" and sent >= SPEED_FROM and ended.seconds else None
         record.save(_folder(run), {kind: sum(left.values())}, speed)
         if not left:
             text = f"library: {what} for {_count(copying.systems, 'system')} copied in {duration(ended.seconds)}"
-            return Outcome(True, text, stopped=ended.stopped), not ended.stopped
+            return Outcome(True, text, stopped=ended.stopped), over
         still = _names(list(left)) if not ended.stopped else _count(len(left), "system")
         text = f"library: {how.format('ended')} with {size(sum(left.values()))} left for {still}: {GOES_ON}"
-        return Outcome(False, text, stopped=ended.stopped), not ended.stopped
+        return Outcome(False, text, stopped=ended.stopped), over
 
     def _left(
         self, run: DeviceRun, before: Report, library: Library, kind: str, on: str | None, stopped: bool
@@ -279,8 +284,8 @@ class LibraryFilesStep(_LibraryStep):
 
 
 def _something_to_do(earlier: dict[str, StepPlan]) -> bool:
-    """Whether a step before this one lists something for you to do."""
-    return any(not asked.told for step in earlier.values() for asked in step.asked)
+    """Whether a step before this one lists something for you to do. A library reap couldn't see isn't: that waits for a later run."""
+    return any(not asked.told and not (asked.app == "library" and asked.unseen) for step in earlier.values() for asked in step.asked)
 
 
 class LibraryGamesStep(_LibraryStep):
