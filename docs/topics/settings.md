@@ -213,12 +213,14 @@ on the SD card of whichever device the run is for.
 - **Where it can be written:** `folders.roms` and `folders.system_files`, for every app under `settings` or for one app under
   `apps.<app>.settings`. Any case will do, and `card:/ROMs` is the same folder. A folder has to follow it: the card itself can't be one.
 - **Where it is refused:** `folders.saves`, `folders.states` and `apps.<app>.data_folder`, since an app writes there and Android may
-  not let it write to a card ([install.md](install.md#by-volume)); and `device.storage`, which would take the saves and states to the card with
-  everything else. The card's whole path can be written in each of them.
-- **Which card:** the device's one removable volume that is mounted, by Android's own list (`sm list-volumes public`). reap asks for it only when
-  the merged config has a `card:`. A USB stick is a removable volume like a card.
-- **No card, or more than one removable volume,** stops the device's `plan` with a problem that names each such key and changes nothing on the
-  device: reap doesn't guess. For a handheld with no card, give the folders another path in a profile.
+  not let it write to a card ([install.md](install.md#by-volume)); `device.storage`, which would take the saves and states to the card with
+  everything else; and [an app's own keys](#an-apps-own-keys), which are written as they are in the config. The card's whole path can be
+  written in each of them, but for an app whose data folder can't move.
+- **Which card:** the device's one removable volume, by Android's own list (`sm list-volumes public`), once its folder is there. reap asks for it
+  only when the merged config has a `card:`.
+- **No card, one that isn't mounted, or more than one removable volume,** mounted or not, stops the device's `plan` with a problem that names each
+  such key and changes nothing on the device: reap doesn't guess. A USB stick counts as a removable volume. For a handheld with no card, give the
+  folders another path in a profile.
 - **What you see is the path:** the merged config holds `/storage/1234-ABCD/ROMs`, and every line of `plan`, `apply` and `by-hand` prints
   that. `plan` and `by-hand` have a note for each such folder, `settings.folders.roms is /storage/1234-ABCD/ROMs, from card:ROMs`, and
   `reap config show` has both on the folder's row.

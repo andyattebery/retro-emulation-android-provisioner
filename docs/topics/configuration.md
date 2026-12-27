@@ -227,7 +227,7 @@ reap validates each tier and each device's merged result before doing anything:
   - `settings.folders.*` and `apps.<app>.data_folder` are relative to it unless they start with `/`
     ([settings.md](settings.md#folders));
   - `settings.folders.roms` and `settings.folders.system_files` also take `card:` and a folder on the device's SD card, `card:ROMs`; every
-    other path refuses it, with why. On a device with no card, or with more than one removable volume, a merged config that has one is an
+    other path refuses it, with why, and so does an app's own key. On a device with no card, or with more than one removable volume, a merged config that has one is an
     error that names the key ([settings.md](settings.md#a-folder-on-the-sd-card));
   - `roms`, `saves` and `states` under `settings.folders` also take `none` in place of a path, in any case (`None`).
     `system_files` and `data_folder` refuse it: to keep an app's data where it is, leave `data_folder` out;

@@ -15,7 +15,8 @@ first; the code follows it); `tasks/2026-12-27-library-copy-6-card.md` for the c
 
 - Python 3.11 and 3.13. No new dependency. Imports only from a lower layer (`tests/test_architecture.py`).
 - Tests use simulated devices only: one card, none, two. No golden or expected-output files.
-- A config without `card:` sends the device the same commands and prints the same text as before.
+- A config without `card:` sends the device the same commands and prints the same text as before, but for the line that tells you where to put a
+  folder your copy tool has on the card: the design has it say `card:ROMs`.
 - Only `folders.roms` and `folders.system_files` take it, under `settings` or `apps.<app>.settings`.
 - Commits: subject line only, no body, no trailers. Never push, merge or rebase.
 - Not in this piece: `library.artwork`, sets, the space lines (piece 5).
