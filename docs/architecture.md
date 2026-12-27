@@ -36,7 +36,7 @@ pack release ──────fetch──────────────�
 | 1 | `reap.context`, `reap.net`, `reap.device`, `reap.appdata` | what every command gets; the only HTTP client; the only adb code, and device facts; reap's stored facts about apps and models |
 | 2 | `reap.config`, `reap.pack`, `reap.apk`, `reap.buildbot` | the config waterfall; the pack and its resolver; reading APK files; the libretro buildbot's cores |
 | 3 | `reap.run`, `reap.scan`, `reap.access` | the step contract; `reap-scan`, the maintainer command; what an app can reach on a device by path and through its picker |
-| 4 | `reap.install`, `reap.library` | the apps and grants steps; the library's two steps: your copy tool's caller, its report, and the checks on it |
+| 4 | `reap.install`, `reap.library` | the apps and grants steps; the library's two steps: your copy tool's caller, its report, the checks on it, and the record and lock of a copy |
 | 5 | `reap.cores`, `reap.obtainium`, `reap.settings` | the cores and Obtainium-import steps; the settings step: formats, encoders, wanted values, places, the controller mode |
 | 6 | `reap.pipeline` | the ordered step list; planning, applying and printing a device |
 | 7 | `reap.commands` | one module per command |
@@ -172,9 +172,10 @@ The contract lives in `reap/run.py`:
   but first checks that what the plan predicted still holds, because an earlier step may have failed.
   Work whose precondition is gone becomes a failed `Outcome`, not an action. For example, a grant for
   an app whose install failed isn't attempted. It records what it did in `run.state`.
-- **`Outcome(ok, message, pending)`:** one line of `reap apply` output. `pending` means it waits on
+- **`Outcome(ok, message, pending, stopped)`:** one line of `reap apply` output. `pending` means it waits on
   you, for example the Obtainium import tap, and makes the run exit 2
-  ([cli.md](topics/cli.md#exit-codes)).
+  ([cli.md](topics/cli.md#exit-codes)). `stopped` means you pressed Ctrl-C in a step that catches it, as a copy of your library
+  does: no later step runs, and no further device.
 
 The steps, in the order [install.md](topics/install.md#order-of-an-apply) gives and why:
 
@@ -196,6 +197,9 @@ once the apps step has run. They don't work these out from `AppPlan` fields them
 Rules:
 
 - **Order:** the order lives in `pipeline.default_steps` and nowhere else.
+- **Outcomes are printed as each step ends:** `apply_device` hands them to the command's `show`, and also returns them all for the exit code.
+- **State is saved after each step, and written only when it changed** (`DeviceState.save`). `library games` records nothing in it, so a
+  second run beside a long copy never has its `state.json` overwritten. The library's own record and lock are `reap.library.record`'s.
 - **Reading other steps:** a step reads only earlier steps' plans, by name (`earlier["apps"].data`),
   and never a later step.
 - **Flags:** a flag belongs to the step that uses it, for example `CoresStep(reinstall=…)` or
@@ -224,7 +228,7 @@ Rules:
 | network | `Http(transport=…)` | `tests/fakenet.py` (`FakeWeb`, which fails on any URL it doesn't know). The one live test runs only with `REAP_LIVE=1` |
 | time | `reap.state.now`, `reap.cores.sideload.sleep`, `reap.settings.step.sleep` | replaced with `monkeypatch` (the settings step's for every test, in `tests/conftest.py`) |
 | APK files | parsed by `reap.apk` | built by `tests/apkbuild.py` (no Android SDK), with any other members given as `files` |
-| your copy tool | `library.command` in the config | `tests/fakelibrary.py`: a script of a few lines that prints the report a test gave it, and writes down how it was started |
+| your copy tool | `library.command` in the config | `tests/fakelibrary.py`: a script of a few lines that prints the report a test gave it, pretends to copy so that the next report has less left, can be stopped part-way as by Ctrl-C, and writes down how it was started |
 | the CLI | `reap.cli.main(argv, adb=…, http=…, out=…, err=…, ask=…)` | called directly |
 | the maintainer CLI | `reap.scan.cli.main(argv, out=…, err=…, cache=…, scanners=…, data=…, adb=…, ask=…, clock=…, specs=…, http=…)` | called directly in `tests/test_scan_cli.py`, with a fake cache (`FakeCache`), a fake scanner, a temporary `data/`, for `cores` a cache of branch heads (`BranchCache`) and made-up `Spec`s, for `folders` a made-up layout, for `models` a `FakeAdb`, scripted answers and a fixed date, and for `shaders` a made-up APK and a `FakeWeb` |
 | a shader pack | `reap.scan.shaderpack.read_pack(apk)`; `declarations(files, shader)` over a `Files` | `tests/test_scan_shaderpack.py`: a made-up APK from `tests/apkbuild.py` with a few presets, values files and shader files under the pack's folder, never RetroArch's own; a `Files` over a dict for one shader; `tests/test_appdata_shaders.py`: made-up `ShaderFacts` for the resolver and the loader |

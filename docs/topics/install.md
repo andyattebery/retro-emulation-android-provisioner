@@ -122,10 +122,11 @@ this and leaves the choice to you.
    RetroArch, and RetroArch rewrites its config when it exits normally.
 7. The Obtainium import ([obtainium.md](obtainium.md#import)), which needs Obtainium installed. It
    comes after everything else that opens something on the device, so that nothing reap starts afterwards covers its dialog.
-8. Your library's games and artwork ([library.md](library.md)). reap lists what is left to copy, and copies none of it yet. They are the
-   largest, and nothing else in a run needs them.
+8. Your library's games and artwork, which your copy tool copies ([library.md](library.md#the-long-copy)). They can take hours, and nothing else
+   in a run needs them.
 
-State is written after each step that changes something.
+What each step did is printed as it ends. State is written after each step that changes something in it: the last step never does,
+so a second run beside the long copy keeps what it recorded.
 
 A failure stops only the app it belongs to, and anything that needs that app: a grant for an app
 that failed to install isn't attempted. The run carries on and exits with code 1
@@ -294,6 +295,8 @@ var/
     cores/<abi>/<build>-<crc>.so   extracted, CRC-checked cores; only the latest version of each build is kept
     signers/<serial>/<package>-<versionCode>.json   signers of installed copies (signer check)
   devices/<serial>/state.json      what reap did to this device
+  devices/<serial>/library.json    what your copy tool last had left to copy, and its speed (library.md)
+  devices/<serial>/library.lock    held while a copy runs (library.md)
   devices/<serial>/originals/<package>/<path>   files as they were before reap first changed them (writing.md)
   sources/<host>/<owner>/<repo>    bare git caches for reap-scan, on a maintainer's computer only (scanning.md)
   sources/apks/<sha256>.apk        APKs reap-scan shaders downloaded, with index.json, URL → sha256 (scanning.md)

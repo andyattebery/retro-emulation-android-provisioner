@@ -17,6 +17,8 @@ step brings, and says `once copied from your library`. Built against `tasks/2026
 - **A file on its way whose place in the app is taken** is compared by size at once: another size is another file, and gets today's note.
   One of the same size can't be compared yet, and `plan` says so. (The design says only that `apply` compares it.)
 - **Ctrl-C during the system files ends the run there:** going on to write settings after a Ctrl-C would surprise.
+- **A pick in `plan` carries no `once copied …`,** as in the design's example, since `apply` lists it after the copy. `reap by-hand` adds it: whoever
+  reads only that list would open an empty folder.
 - **Shared with piece 4** (`local_0894c54c-…`): it owns the start of a real copy (terminal, Ctrl-C); this piece owns the files step and
   the settings step.
 

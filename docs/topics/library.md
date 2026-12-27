@@ -2,7 +2,7 @@
 
 reap can have your own copy tool copy your library to a device: your games, your system files and ES-DE's artwork, from the
 machine your library is on. `reap plan` lists those copies with their sizes and whether they fit. `reap apply` copies the system
-files, before it sets the apps up. It doesn't copy the games or the artwork yet: it lists them, and you run the tool.
+files before it sets the apps up, and the games and the artwork as the last thing in the run.
 
 reap copies no game itself and doesn't know where your library is. It starts the command you named, for the device you
 chose, and reads the report it prints. The tool is copy-library, or any other that prints [the report](#the-report).
@@ -50,22 +50,22 @@ Each step does this:
 1. It starts the tool for this device and reads the report.
 2. It checks that the tool and reap [agree](#how-the-two-tools-stay-in-step) on the folders.
 3. It works out whether each kind [fits](#space).
-4. It lists a line for each kind that has something left to copy.
+4. It lists a line for each kind that has something left to copy, and `apply` has the tool copy it.
 
 ```
   library          system files   20 systems, 412.3 MB -> /storage/1234-ABCD/BIOS   (fits: 391.6 GB spare, keeping 10)
   library          games          37 systems, 320.2 GB -> /storage/1234-ABCD/ROMs   (fits: 71.4 GB spare, keeping 10)
   library          artwork        23 systems, 18.9 GB -> /storage/emulated/0/ES-DE/downloaded_media   (fits: 76.1 GB spare, keeping 10)
   note             library: no games in your library for microsoft_xbox and sega_naomi
-  note             library: reap doesn't copy games or artwork yet, so `apply` leaves these to you: run your copy tool
+  note             library: `apply` copies the games and artwork last; what is yours to do can be done meanwhile
 ```
 
 - **Part of a kind already there:** `21 systems, 212.4 GB of 395.2 GB still to copy -> …`.
-- **Everything there:** no line. reap asks the tool on every run and keeps no record of its own, so "done" means what the tool
+- **How long the games take** is in their line once reap has copied 1 GB or more of them to this device in one go, at the speed it saw then:
+  `…; about 1 h 19 min at the last copy's 84.1 MB/s)`.
+- **Everything there:** no line. reap asks the tool on every run, so "done" means what the tool
   means by it: every file is there by name and size. New games in your library, and a game you deleted on the device, are both
-  listed. A file of the right size with the wrong contents isn't noticed.
-- **Games and artwork** are yours to copy: `apply` lists each as one that waits for you, and exits 2 ([cli.md](cli.md#exit-codes)).
-  `reap by-hand` lists it under `library` until the report says it's done. A kind that has no room is in `plan` alone.
+  listed, and the next `apply` copies them. A file of the right size with the wrong contents isn't noticed.
 - **When the library couldn't be checked,** `plan` ends with `nothing else to do` where nothing else is left, never with `nothing to
   do`, and `by-hand` lists the library as something to check.
 
@@ -74,11 +74,12 @@ Each step does this:
 `apply` starts your copy tool for the system files of every enabled system, after the cores and before the settings step. They are asked
 for by themselves, so they are copied, and the apps get them, even when the games don't fit.
 
-- **What happened** comes from the tool's exit code and a new report on the system files, never from what the tool prints. They are
-  copied when that report has none left to send. When some are left, the outcome is a failure that names the systems, and the run goes on:
-  the apps get what did arrive. When no report is to be had either, the outcome says only that, and to run `plan`.
+- **What happened,** the terminal and the lock are as in [the long copy](#the-long-copy). When some files are left behind, the outcome is a
+  failure that names the systems, and the run goes on: the apps get what did arrive.
 - **Ctrl-C** ends the run there, before any app is set up.
 - **A second `plan`** lists nothing for them: they are there by name and size.
+- **Wait for this copy before you start another run.** What is safe [beside the long copy](#a-second-run-beside-the-copy) isn't beside
+  this one: the run still has the apps to set up, and `state.json` to write.
 
 **What `plan` counts on.** The settings step works out what each app gets from your system files, and `apply` makes no copy that `plan`
 didn't list. So `plan` goes by your folder as it will be: what is on the device, and every file the step is to bring, by the name and the
@@ -102,6 +103,64 @@ size the report gives. A file that is on the device at another size counts at it
 - **What `plan` can't know:** a file a core looks for only beside its games is judged by the ROM folder, and the report gives games as
   counts, not names. The first `plan` can carry a note for such a file that the `plan` after the games are copied doesn't.
 
+## The long copy
+
+The `library games` step starts your copy tool for the games, then for the artwork. Everything else in the run is done and
+printed by then:
+
+```
+THOR0001:
+  ok    esde: pick /storage/1234-ABCD/ROMs as its ROM folder
+  the games copy starts now: 395.2 GB. What is listed above is yours to do meanwhile. Ctrl-C stops it; the next apply goes on from there
+  [your copy tool's own lines]
+  the artwork copy starts now: 18.9 GB. Ctrl-C stops it; the next apply goes on from there
+  [your copy tool's own lines]
+  ok    library: games for 37 systems copied in 1 h 22 min
+  ok    library: artwork for 23 systems copied in 6 min 4 s
+```
+
+- **The tool has the terminal** while it copies: its lines go straight there, and it can ask you something, such as a password.
+  reap reads none of it.
+- **What happened** comes from the tool's exit code and a new report on the kind that was copied, which takes as long as the one
+  before it. A kind is copied when that report has nothing of it left to send, whatever the exit code. A system that was to be copied and
+  that the new report leaves out counts as left.
+- **Something left** is a failure, and `apply` exits 1. One transfer that fails doesn't stop the others, so the line names the
+  systems: `library: the games copy ended (exit 1) with 4.2 GB left for sony_psp: the next apply goes on from there`.
+- **No report to be had,** as when the cable is out: `library: the games copy stopped (exit 1) and reap can't ask what is left: run
+  plan`. The artwork then isn't started. Where the tool ended with exit 0, that line isn't a failure but something to check.
+- **reap doesn't ask again before it copies:** the tool works out for itself what the device lacks, and looks at the room again.
+
+**Ctrl-C** stops the copy: the tool ends itself, and reap then asks what is left, which a second Ctrl-C leaves out. Every finished
+file stays. The one being written is left short under its own name until a copy sends it again. The run ends there with
+exit 1: no artwork, and under `--all` no further device. reap names what it didn't get to. A cable that comes out ends the copy too, and the
+next `apply` goes on from there the same way.
+
+*Why the whole run:* it is what Ctrl-C does everywhere else, and a run that went on would start the next device's copy.
+
+### A second run beside the copy
+
+Some apps make their files only after you've opened them, and the `apply` after that writes to them. That `apply` can run from
+another terminal while the first is still copying:
+
+- **The copying run holds a lock,** `library.lock` beside the device's `state.json`. A run that finds it held leaves both library
+  steps out, asks the tool nothing, and says so: `library: reap is copying to this device now (process 4711, since 21:40): left out of this run`.
+  So does an `apply` whose plan was made before the copy began, when it gets to the games.
+- **It is the operating system's lock on the file,** which goes when the process does. A run that was killed never blocks the next, and the
+  file itself means nothing: it stays where it is. The tool holds it with reap, so a tool that goes on after reap was killed still counts.
+- **`state.json` isn't written by the copying run** once the copy has begun, so what the second run records there stays.
+
+## What reap records
+
+`library.json`, beside the device's `state.json`: for each kind, how many bytes the last report had left to send and when that was,
+and the speed of the last games copy, in bytes a second.
+
+```json
+{"kinds": {"games": {"asked": "2026-12-25T21:40:03+00:00", "left": 212400000000}}, "speed": 84100000}
+```
+
+It is read for two lines only, the time in `plan` and the note when the library can't be reached. reap never takes it for what is on the
+device. A file reap can't read counts as missing.
+
 ## The command reap runs
 
     <library.command> copy android / <system>,<system>,… --adb --rsync-dry-run --json --only <kind>…
@@ -112,8 +171,9 @@ That asks for a report. The copy is the same command for one kind, without `--rs
 - **`ANDROID_SERIAL`** in its environment names the device, as adb does, so another one plugged in is never the one asked about.
 - **`--rsync-dry-run`** makes it a report: the tool connects to your library's machine and to the device, and writes to neither.
 - **`--esde-dir`** goes with artwork: the storage ES-DE's artwork folder is on.
-- **Its standard input is empty,** so it can't take the answer meant for reap. ssh asks for a password on the terminal itself.
-- **There is no time limit.** The tool prints nothing until it has listed both sides, so reap says on standard error that it is
+- **A report's standard input is empty,** so it can't take the answer meant for reap. ssh asks for a password on the terminal itself.
+  A copy has reap's own input and output.
+- **There is no time limit.** The tool prints nothing for a report until it has listed both sides, so reap says on standard error that it is
   asking. For the 41 systems of `up-to-sixth-gen`, the two reports together took 4 to 7 minutes on one library, nearly all of it for the
   games, before the time the device takes to list its own files: longest when the library's machine hasn't read those folders lately. A library's machine that doesn't answer
   takes as long as ssh takes to give up, which can be over a minute.
@@ -142,7 +202,7 @@ What comes back in place of a report:
 
 | what happened | what reap does |
 |---|---|
-| a refusal that says `unreachable`: your library's machine or the device couldn't be reached | a note with the tool's message; nothing was checked, and the other steps plan as before |
+| a refusal that says `unreachable`: your library's machine or the device couldn't be reached | a note with the tool's message, and what the last report had left: `It last reported everything copied on 2026-12-25`; nothing was checked, and the other steps plan as before |
 | any other refusal: a set it doesn't have, two removable volumes, a mistake in its config | a problem with the tool's message |
 | the command can't be started, ends with no report, or prints one reap can't read | a problem that says which |
 | a report about another device, that names a system or a kind reap didn't ask about or says nothing of one it did, or that keeps another room free than `library.keep_free` | a problem |
