@@ -1,8 +1,8 @@
 # Library copy, piece 4: the `library games` step copies
 
 ## Status: In progress
-Started: 2026-12-26 18:27 CST · Updated: 2026-12-26 18:32 CST
-Design settled; docs being written, then the plan.
+Started: 2026-12-26 18:27 CST · Updated: 2026-12-26 18:41 CST
+Docs written, code drafted in a scratch copy; the plan is being written from the draft.
 
 ## Goal
 Row 4 of `plans/2026-12-25-library-copy-design.md`, and only it: `library games` copies games, then artwork, as the run's last step.
@@ -30,6 +30,14 @@ With it: the terminal handed to the tool, each step's outcomes printed as it end
 ## Progress
 - 2026-12-26 18:32 CST: read the design, the interface, piece 2's record and code. Shared files and one helper for a real copy proposed to
   piece 3's thread ("Library copy 3: the system files step").
+- 2026-12-26 18:41 CST: docs committed (`14d1357`). The code is drafted in a scratch copy: 3,535 passed, 1 skipped, on 3.13 and 3.11. A draft
+  of the shared helper is in the shared notes folder for piece 3 (`library-copy-4-helper/`).
+- 2026-12-26 18:41 CST: the draft run in a pseudo-terminal, `reap` in its own process with the simulated device and a stand-in tool that takes its time.
+  ^C typed in the second of three systems: the tool ended with `Stopped.`, reap said 63.0 GB left for 2 systems, exit 1. The next `plan`
+  listed 63.0 of 93.0 GB, the next `apply` copied games and then artwork, and the `plan` after it had no games or artwork line. A `plan`
+  and an `apply` run while the first copied left the library out, and `state.json` was afterwards byte for byte as that `apply` left it.
+- A test may not rely on SIGINT raised in its own process: in a shell's background job SIGINT is ignored from the start, and Python then
+  installs no handler. The tests of a second Ctrl-C raise `KeyboardInterrupt` themselves.
 
 ## Open / blocked
 - Piece 3's answer on the helper.

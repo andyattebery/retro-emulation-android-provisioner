@@ -58,11 +58,11 @@ Each step does this:
   library          artwork        23 systems, 18.9 GB -> /storage/emulated/0/ES-DE/downloaded_media   (fits: 76.1 GB spare, keeping 10)
   note             library: no games in your library for microsoft_xbox and sega_naomi
   note             library: reap doesn't copy the system files yet, so `apply` leaves them to you: run your copy tool
-  note             library: the games are copied last; what is yours to do can be done meanwhile
+  note             library: `apply` copies the games and artwork last; what is yours to do can be done meanwhile
 ```
 
 - **Part of a kind already there:** `21 systems, 212.4 GB of 395.2 GB still to copy -> …`.
-- **How long the games take** is in their line once reap has copied some to this device, at the speed it saw then:
+- **How long the games take** is in their line once reap has copied 1 GB or more of them to this device in one go, at the speed it saw then:
   `…; about 1 h 19 min at the last copy's 84.1 MB/s)`.
 - **Everything there:** no line. reap asks the tool on every run, so "done" means what the tool
   means by it: every file is there by name and size. New games in your library, and a game you deleted on the device, are both
@@ -99,10 +99,10 @@ THOR0001:
   plan`. The artwork then isn't started. Where the tool ended with exit 0, that line isn't a failure but something to check.
 - **reap doesn't ask again before it copies:** the tool works out for itself what the device lacks, and looks at the room again.
 
-**Ctrl-C** stops the copy, not in the middle of reap: the tool ends itself, and reap asks what is left, which a second Ctrl-C leaves
-out. Every finished file stays. The one being written is left short under its own name until a copy sends it again. Then the run ends with
-exit 1: no artwork, and under `--all` no further device. reap names what it didn't get to. A cable that comes out or a computer that sleeps
-ends the copy too, and the next `apply` goes on from there the same way.
+**Ctrl-C** stops the copy: the tool ends itself, and reap then asks what is left, which a second Ctrl-C leaves out. Every finished
+file stays. The one being written is left short under its own name until a copy sends it again. The run ends there with
+exit 1: no artwork, and under `--all` no further device. reap names what it didn't get to. A cable that comes out ends the copy too, and the
+next `apply` goes on from there the same way.
 
 *Why the whole run:* it is what Ctrl-C does everywhere else, and a run that went on would start the next device's copy.
 
@@ -113,6 +113,7 @@ another terminal while the first is still copying:
 
 - **The copying run holds a lock,** `library.lock` beside the device's `state.json`. A run that finds it held leaves both library
   steps out, asks the tool nothing, and says so: `library: reap is copying to this device now (process 4711, since 21:40): left out of this run`.
+  So does an `apply` whose plan was made before the copy began, when it gets to the games.
 - **It is the operating system's lock on the file,** which goes when the process does. A run that was killed never blocks the next, and the
   file itself means nothing: it stays where it is. The tool holds it with reap, so a tool that goes on after reap was killed still counts.
 - **`state.json` isn't written by the copying run** once the copy has begun, so what the second run records there stays.
