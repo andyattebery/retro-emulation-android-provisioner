@@ -193,11 +193,8 @@ From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-w
 
 ## Waits on a named plan
 
-- 2026-12-26 library copy 2 → the user, in copy-library's thread: merging its faster report, `c5cf070` on
-  `claude/reap-copy-interface-c1eb6f`. By that thread's timing, games and artwork for the 41 systems take 12 s, not 253 s, with the
-  same fields, so reap needs no change. Not timed: with that machine's cache cold, and a real handheld's side.
-  (tasks/2026-12-26-library-copy-2-plan-lists-copies.md)
-- 2026-12-26 library copy 2 → the first `plan` with a library and a handheld: how long the report takes with a real device's side in it, and that
+- 2026-12-26 library copy 2 → the first `plan` with a library and a handheld: how long the report takes with a real device's side in it
+  and with the library's machine not having read those folders lately (12 s without either, since `c5cf070` there), and that
   the tool's scripts run in its shell. (tasks/2026-12-26-library-copy-2-plan-lists-copies.md)
 - 2026-12-25 library-copy-design → the first real copy through reap: checks 71 to 74, the copy itself, Ctrl-C and going on, a password
   asked while the tool has the terminal, and the system files the apps get in the same run. 71 also shows whether a handheld that goes to sleep stalls an hours-long copy. If it does, reap keeps the
