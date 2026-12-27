@@ -215,7 +215,7 @@ on the SD card of whichever device the run is for.
 - **Where it is refused:** `folders.saves`, `folders.states` and `apps.<app>.data_folder`, since an app writes there and Android may
   not let it write to a card ([install.md](install.md#by-volume)); `device.storage`, which would take the saves and states to the card with
   everything else; and [an app's own keys](#an-apps-own-keys), which are written as they are in the config. The card's whole path can be
-  written in each of them, but for an app whose data folder can't move.
+  written in each of them, where the app's data folder can move and the key takes a path.
 - **Which card:** the device's one removable volume, by Android's own list (`sm list-volumes public`), once its folder is there. reap asks for it
   only when the merged config has a `card:`.
 - **No card, one that isn't mounted, or more than one removable volume,** mounted or not, stops the device's `plan` with a problem that names each

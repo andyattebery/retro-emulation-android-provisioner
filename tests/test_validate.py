@@ -275,9 +275,10 @@ def test_only_the_folders_your_library_fills_can_be_on_the_card():
 
 def test_card_is_no_part_of_what_reap_writes_for_an_app():
     message = problems({"apps": {"esde": {"raw": {"es_settings.xml": {"MediaDirectory": "card:media"}}},
-                                 "retroarch": {"data_folder": "card:RetroArch"}}})
+                                 "retroarch": {"data_folder": "card:RetroArch", "raw": {"retroarch.cfg": {"savefile_directory": "card:x"}}}}})
     assert "MediaDirectory: `card:` is for folders.roms and folders.system_files; a key of the app's own is written as it is here" in message
     assert "apps.retroarch.data_folder: `retroarch` decides where its data goes, so it can't be set" in message  # by its whole path either
+    assert "savefile_directory: this key moves the app's saves folder; set apps.retroarch.settings.folders.saves" in message
 
 
 def test_a_config_nobody_gave_a_card_is_never_taken_for_a_folder_of_that_name():

@@ -394,11 +394,11 @@ def _check_raw_level(level, path, prefix, facts, file, paths, problems, format, 
         elif key is not None:
             if isinstance(value, dict):
                 problems.add(f"{path}: `{part}` is a key, not a section")
+            elif (message := refusal(key) or check_raw_value(key, value, format)) is not None:
+                problems.add(f"{path}.{part}: {message}")
             elif on_the_card(value) is not None:
                 problems.add(f"{path}.{part}: `card:` is for folders.roms and folders.system_files; a key of the app's own is written as it"
                              " is here, so give the card's whole path, /storage/ and its id")
-            elif (message := refusal(key) or check_raw_value(key, value, format)) is not None:
-                problems.add(f"{path}.{part}: {message}")
         elif any(len(other) > len(full) and other[: len(full)] == full for other in paths):
             if isinstance(value, dict):
                 _check_raw_level(value, f"{path}.{part}", full, facts, file, paths, problems, format, refusal)
