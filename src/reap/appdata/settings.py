@@ -8,12 +8,15 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from reap.appdata.common import BUTTONS, _QUOTE_IT, _check, data_dir, no_folder, text
+from reap.appdata.common import BUTTONS, _QUOTE_IT, _check, data_dir, no_folder, on_the_card, text
 from reap.errors import ConfigError
 
 SETTING_TYPES = ("button", "enum", "path", "folder", "absolute_path", "bool", "number", "shader")
 NO_SHADER = "none"  # a shader setting's value for no shader at that level
 _SHADER_NAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
+
+CARD_REFUSED = ("`card:` is for folders.roms and folders.system_files: apps write to this one, and Android may not let them write to a card."
+                " The card's whole path works here, /storage/ and its id")
 
 
 def shader_name(value: Any) -> bool:
@@ -21,7 +24,7 @@ def shader_name(value: Any) -> bool:
     `none` (docs/topics/settings.md#shaders). Whether the table has the name is the merged config's to check."""
     return isinstance(value, str) and _SHADER_NAME.fullmatch(value) is not None
 RULES = ("integer_fit", "resolution_fit")  # what works a derived value out; each has its handler in reap.settings.rules
-_FIELDS = ("values", "min", "max", "whole", "derived", "input")  # what an entry may hold beside its type
+_FIELDS = ("values", "min", "max", "whole", "derived", "input", "card")  # what an entry may hold beside its type
 
 
 @dataclass(frozen=True)
@@ -29,7 +32,8 @@ class Setting:
     """One of reap's settings: its name, group.name; its value type; for an enum, its values as text; and for a number, the
     `min` and `max` it is between, and whether it's `whole`. `derived` names the rule that works a value out for one app or
     one system on one device, by the value as text: a bool's own `true` or `false`, or a word a number takes beside its
-    numbers. `input` names the rule that reads the setting: such a number reaches no app."""
+    numbers. `input` names the rule that reads the setting: such a number reaches no app. `card` is for a folder that `card:` may put
+    on the device's SD card."""
 
     name: str
     type: str
@@ -39,6 +43,7 @@ class Setting:
     whole: bool = False
     derived: tuple[tuple[str, str], ...] = ()
     input: str | None = None
+    card: bool = False
 
     def __post_init__(self) -> None:
         _check("type", self.type, SETTING_TYPES)
@@ -54,6 +59,8 @@ class Setting:
             raise ValueError("only a number has min, max or whole")
         if not isinstance(self.whole, bool):
             raise ValueError(f"whole is true or false, not {self.whole!r}")
+        if self.card and (self.card is not True or self.type not in ("path", "folder")):
+            raise ValueError("card is true, and only for a path or a folder")
         self._check_rules()
         parts = self.name.split(".") if isinstance(self.name, str) else []
         if len(parts) != 2 or not all(parts):
@@ -117,6 +124,8 @@ class Setting:
                 return None
             kind = "a whole number" if self.whole else "a number"
             return f"expected {kind} from {self.min} to {self.max}{''.join(f', or {word}' for word in words)}, not {value!r}"
+        if self.type in ("path", "folder", "absolute_path") and (folder := on_the_card(value)) is not None:
+            return self._check_card(folder)
         if self.type == "absolute_path":
             if isinstance(value, str) and value.startswith("/"):
                 return None
@@ -126,6 +135,15 @@ class Setting:
         if isinstance(value, str) and value:
             return None
         return f"expected a path on the device, as text{', or none' if self.type == 'folder' else ''}"
+
+    def _check_card(self, folder: str) -> str | None:
+        """What is wrong with `card:` and a folder as this setting's value, or None when it fits."""
+        if self.type == "absolute_path":
+            return ("`card:` would take every folder to the card, your saves with them; write it in folders.roms and folders.system_files,"
+                    " or give the card's whole path here")
+        if not self.card:
+            return CARD_REFUSED
+        return None if folder else "expected a folder on the SD card after `card:`, such as card:ROMs"
 
 
 def _is_number(value: Any, whole: bool = False) -> bool:

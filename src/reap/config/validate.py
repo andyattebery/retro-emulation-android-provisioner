@@ -9,6 +9,7 @@ from typing import Any, Callable, Collection, Iterable
 
 from reap.appdata import (
     NO_SHADER,
+    CARD_REFUSED,
     Apps,
     CoreOption,
     Setting,
@@ -21,6 +22,7 @@ from reap.appdata import (
     find_key,
     load_settings,
     no_folder,
+    on_the_card,
     raw_files,
     raw_refusal,
     resolve_preset,
@@ -493,6 +495,9 @@ def _check_data_folder(value, here, app, problems, apps) -> None:
         return
     if no_folder(value):  # what leaves a `folders.*` place alone would be a folder's name here
         problems.add(f"{path}: expected a path on the device, not none; leave data_folder out to keep the app's data where it is")
+        return
+    if on_the_card(value) is not None:
+        problems.add(f"{path}: {CARD_REFUSED}")
         return
     stored = apps.stored(app)
     if stored is None:
