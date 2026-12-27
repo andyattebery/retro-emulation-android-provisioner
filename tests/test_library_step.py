@@ -46,6 +46,11 @@ def plans(tmp_path, tool, library="", folders=ON_CARD, media=MEDIA):
     return SimpleNamespace(first=first, last=last, run=run, said=ctx.err.getvalue())
 
 
+@pytest.fixture(autouse=True)
+def no_wait_for_the_lock(monkeypatch):
+    monkeypatch.setattr("reap.library.record.sleep", lambda seconds: None)
+
+
 def folder(tmp_path):
     """Where the device's record and lock are."""
     return tmp_path / "var" / "devices" / "THOR0001"
@@ -124,6 +129,9 @@ def test_what_is_yours_to_do_is_named_as_the_copy_starts(tmp_path, tool):
     earlier["settings"].asked = [Asked("esde", "pick it", unseen=True, told=True)]  # an earlier run listed it, and this one didn't
     LibraryGamesStep(artwork=None).apply(got.run, got.last, earlier)
     assert "listed above" not in got.run.ctx.out.getvalue().splitlines()[-1]
+    earlier["settings"].asked = [Asked("library", "run it again once reap can see your library", unseen=True)]  # not while it copies
+    LibraryGamesStep(artwork=None).apply(got.run, got.last, earlier)
+    assert "listed above" not in got.run.ctx.out.getvalue().splitlines()[-1]
 
 
 def test_ctrl_c_stops_the_copy_and_the_next_run_goes_on(tmp_path, tool):
@@ -134,7 +142,7 @@ def test_ctrl_c_stops_the_copy_and_the_next_run_goes_on(tmp_path, tool):
         artwork("snes", "nintendo_snes", 5 * GB))
     assert stopped == Outcome(
         False, "library: you stopped the games copy with 97.0 GB left for 1 system: the next apply goes on from there", stopped=True)
-    assert never == Outcome(False, f"library: artwork for 1 system (5.0 GB) to {MEDIA} not copied: this run ended with the games copy")
+    assert never == Outcome(False, f"library: artwork for 1 system (5.0 GB) to {MEDIA} not copied: you stopped the run")
     assert tool.copied == ["roms"] and signal.getsignal(signal.SIGINT) is mine
     assert "Ctrl-C again leaves that out" in ctx.err.getvalue()
     assert plans(tmp_path, tool).last.lines[0].startswith(line("games", f"1 system, 97.0 GB of 100.0 GB still to copy -> {CARD}/ROMs"))
@@ -188,7 +196,8 @@ def test_no_report_to_be_had_afterwards(tmp_path, tool, then):
     tool.copies(exit=1, then=then)
     [stopped, never], _ = copied(tmp_path, tool, *transfers)
     assert stopped == Outcome(False, "library: the games copy stopped (exit 1) and reap can't ask what is left: run plan")
-    assert not never.ok and tool.copied == ["roms"]
+    assert never == Outcome(False, f"library: artwork for 1 system (5.0 GB) to {MEDIA} not copied: reap can't tell what became of the games copy")
+    assert tool.copied == ["roms"]
     tool.copies(then=then)
     [ended], _ = copied(tmp_path, tool, transfers[0])
     assert ended == Outcome(True, "library: the games copy ended (exit 0) and reap can't ask what is left: run plan", pending=True)
@@ -201,11 +210,12 @@ def test_a_folder_the_library_lost_meanwhile_counts_as_left(tmp_path, tool):
 
 
 def test_a_tool_that_no_longer_starts(tmp_path, tool, monkeypatch):
-    tool.answers(report(games("nintendo_snes", "snes", 3 * GB)))
+    tool.answers(report(games("nintendo_snes", "snes", 3 * GB), artwork("snes", "nintendo_snes", 5 * GB)))
     got = plans(tmp_path, tool)
     got.run.values["library"]["command"] = "no-such-tool-anywhere"
-    [outcome] = LibraryGamesStep(artwork=None).apply(got.run, got.last, {})
+    [outcome, never] = LibraryGamesStep(artwork=None).apply(got.run, got.last, {})
     assert not outcome.ok and "your copy tool can't be started: no-such-tool-anywhere" in outcome.message
+    assert not never.ok and never.message.endswith("not copied: your copy tool didn't start")
     assert record.holder(folder(tmp_path)) is None
 
 
@@ -228,8 +238,8 @@ def test_a_copy_running_elsewhere_leaves_the_library_out(tmp_path, tool):
         [note] = got.first.notes
         assert note.startswith(f"library: reap is copying to this device now (process {os.getpid()}, since ") and note.endswith("left out of this run")
         assert got.first.unchecked and got.last.notes == got.last.lines == got.first.asked == [] and not got.last.changes
-        assert LibraryGamesStep(artwork=None).apply(ready.run, ready.last, {}) == [  # it began after this run's plan
-            Outcome(True, "library: another run is copying to this device now: left to that one")]
+        [left] = LibraryGamesStep(artwork=None).apply(ready.run, ready.last, {})  # it began after this run's plan
+        assert left.ok and left.message.startswith(f"library: reap is copying to this device now (process {os.getpid()}, since ")
         assert len(tool.calls) == asked
     assert plans(tmp_path, tool).last.lines
 

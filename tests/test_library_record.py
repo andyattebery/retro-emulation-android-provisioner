@@ -31,7 +31,8 @@ def test_a_record_that_cant_be_read_is_empty(tmp_path, text):
     assert record.load(tmp_path).kinds["games"].bytes == 5
 
 
-def test_one_run_at_a_time_holds_the_lock(tmp_path):
+def test_one_run_at_a_time_holds_the_lock(tmp_path, monkeypatch):
+    monkeypatch.setattr(record, "sleep", lambda seconds: None)
     folder = tmp_path / "devices" / "X1"
     assert record.holder(folder) is None
     with record.hold(folder) as lock:
@@ -64,3 +65,17 @@ def test_a_lock_that_cant_be_had_is_said(tmp_path):
     with pytest.raises(LibraryError, match="library.lock can't be written"):
         with record.hold(tmp_path):
             pass
+
+
+def test_a_run_that_only_looks_doesnt_cancel_a_copy(tmp_path, monkeypatch):
+    with open(tmp_path / "library.lock", "a+") as look:
+        assert record._take(look, shared=True)
+        monkeypatch.setattr(record, "sleep", lambda seconds: record._give(look))  # it's over a moment later
+        with record.hold(tmp_path) as lock:
+            assert lock is not None
+
+
+def test_a_record_that_cant_be_written_ends_nothing(tmp_path):
+    (tmp_path / "devices").write_text("a file where the folder should be")
+    record.save(tmp_path / "devices", {"games": 5})
+    assert record.load(tmp_path / "devices") == record.Record()

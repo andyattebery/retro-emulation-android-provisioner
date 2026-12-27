@@ -100,8 +100,8 @@ THOR0001:
 - **reap doesn't ask again before it copies:** the tool works out for itself what the device lacks, and looks at the room again.
 
 **Ctrl-C** stops the copy: the tool ends itself, and reap then asks what is left, which a second Ctrl-C leaves out. Every finished
-file stays. The one being written is left short under its own name until a copy sends it again. The run ends there with
-exit 1: no artwork, and under `--all` no further device. reap names what it didn't get to. A cable that comes out ends the copy too, and the
+file stays. The one being written is left short under its own name until a copy sends it again. The run ends there, with
+exit 1 where anything of the library is left to copy: no artwork, and under `--all` no further device. reap names what it didn't get to. A cable that comes out ends the copy too, and the
 next `apply` goes on from there the same way.
 
 *Why the whole run:* it is what Ctrl-C does everywhere else, and a run that went on would start the next device's copy.
@@ -113,7 +113,7 @@ another terminal while the first is still copying:
 
 - **The copying run holds a lock,** `library.lock` beside the device's `state.json`. A run that finds it held leaves both library
   steps out, asks the tool nothing, and says so: `library: reap is copying to this device now (process 4711, since 21:40): left out of this run`.
-  So does an `apply` whose plan was made before the copy began, when it gets to the games.
+  An `apply` whose plan was made before the copy began says the same when it gets to the games, and leaves them to the other run.
 - **It is the operating system's lock on the file,** which goes when the process does. A run that was killed never blocks the next, and the
   file itself means nothing: it stays where it is. The tool holds it with reap, so a tool that goes on after reap was killed still counts.
 - **`state.json` isn't written by the copying run** once the copy has begun, so what the second run records there stays.
@@ -128,7 +128,7 @@ and the speed of the last games copy, in bytes a second.
 ```
 
 It is read for two lines only, the time in `plan` and the note when the library can't be reached. reap never takes it for what is on the
-device. A file reap can't read counts as missing.
+device. A file reap can't read counts as missing, and one it can't write is let be.
 
 ## The command reap runs
 

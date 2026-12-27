@@ -1,8 +1,8 @@
 # Library copy, piece 4: the `library games` step copies
 
 ## Status: In progress
-Started: 2026-12-26 18:27 CST · Updated: 2026-12-26 18:39 CST
-Docs and plan written and pre-flighted; the build is running.
+Started: 2026-12-26 18:27 CST · Updated: 2026-12-26 18:43 CST
+Built; an independent review is next.
 
 ## Goal
 Row 4 of `plans/2026-12-25-library-copy-design.md`, and only it: `library games` copies games, then artwork, as the run's last step.
@@ -27,6 +27,20 @@ With it: the terminal handed to the tool, each step's outcomes printed as it end
 - **What was to be copied and is missing from the later report counts as left:** when the library's disk goes away mid-copy its machine
   still answers, with nothing to send. (interface, "What piece 2 has to handle", 1)
 
+## For piece 3: what this adds that the files step can use
+- **`_LibraryStep._copy(run, plan, aside="") -> list[Outcome]`** (`src/reap/library/step.py`) makes every copy in `plan.data.copies`: it holds
+  the lock, says a copy starts, starts the tool, asks for a new report, writes the record, and returns what became of each. The files step's
+  `apply` can be `return self._copy(run, plan)` and whatever is its own.
+- **`tool.copy(library, serial, kind, systems, artwork_on=None, lock=None) -> Ended(code, stopped, seconds)`** is the start of one copy by itself.
+- **`Outcome.stopped`:** Ctrl-C ended a copy. The pipeline then runs no later step and says which, so the files step needs nothing for it.
+- **`plan.data.stopped`** is also true while another run copies; `plan.data.report` is then None, and no files are coming.
+- **Still the files step's own, to replace:** the loop in its `plan` that adds `Asked`, `NOT_YET` and `waiting`, and its `apply`.
+- **`FakeLibrary.copies(...)`** (`tests/fakelibrary.py`) says what a pretend copy does; the reports after it have that much less left. It puts no
+  file on the `FakeDevice`.
+- **Files changed:** `src/reap/library/{tool,step,check}.py`, `library/record.py` (new), `run.py`, `state.py`, `pipeline.py`, `commands/plan_apply.py`;
+  `tests/fakelibrary.py`, `test_library_{step,commands,tool,check}.py`, `test_library_record.py` (new), `test_pipeline.py`, `test_state.py`; docs
+  `spec.md`, `architecture.md`, `library.md`, `cli.md`, `install.md`, `devices.md` (checks 71 to 73).
+
 ## Progress
 - 2026-12-26 18:32 CST: read the design, the interface, piece 2's record and code. Shared files and one helper for a real copy proposed to
   piece 3's thread ("Library copy 3: the system files step").
@@ -43,6 +57,10 @@ With it: the terminal handed to the tool, each step's outcomes printed as it end
   Backlog lines that touch these files: "pieces 3 and 4 of the library copy" (this piece's half is done here; the files step's stays), "the first
   `plan` with a library and a handheld" and "whether a handheld that goes to sleep stalls" (now check 71 in devices.md), and "a local `OSError` … escapes
   `apply_device`" (unchanged: `library.json` that can't be written ends the run the same way as `state.json`).
+- 2026-12-26 18:43 CST: an Opus subagent built the plan's four tasks as written (`e51349b` to `a5e2083`). Its doubts led to one more commit: a run that only looks
+  at the lock could make a copy believe another run had it (14 of 3,000 tries in a tight loop), so taking it is tried for half a second; a
+  `library.json` that can't be written no longer ends the run; the artwork is named when the tool doesn't start; three messages said more than was so.
+  3,537 passed, 1 skipped, on 3.13 and 3.11.
 
 ## Open / blocked
-- Piece 3's answer on the helper.
+- Nothing. Piece 3's thread ("Library copy 3: the system files step") has the file list and the draft helper; and builds on it.

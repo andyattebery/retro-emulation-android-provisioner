@@ -52,7 +52,7 @@ def test_every_command_line_only_asks_or_only_copies():
             assert not {"--force", "--yes", "--delete", "clean"} & set(words)
 
 
-def test_a_copy_is_the_command_of_its_report(tmp_path):
+def test_a_copy_is_the_command_of_its_report():
     asked = arguments(library(), ["artwork"], ["nintendo_snes"], "card")
     copies = arguments(library(), ["artwork"], ["nintendo_snes"], "card", copying=True)
     assert copies == [word for word in asked if word not in ("--rsync-dry-run", "--json")]

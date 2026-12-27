@@ -6,10 +6,11 @@ from __future__ import annotations
 import json
 import os
 from collections.abc import Iterator, Mapping
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
+from time import sleep
 from typing import IO
 
 from reap.errors import LibraryError
@@ -52,11 +53,13 @@ def load(folder: Path) -> Record:
 
 
 def save(folder: Path, left: Mapping[str, int], speed: float | None = None) -> None:
-    """What a report just said is left, by kind, over what was on record of the others; and the speed, when a copy gave one."""
+    """What a report just said is left, by kind, over what was on record of the others; and the speed, when a copy gave one. A file
+    that can't be written is let be: it only ever words a line, and no reason to lose what a run did."""
     old, asked = load(folder), now()
     kinds = {kind: {"left": each.bytes, "asked": each.asked.isoformat()} for kind, each in old.kinds.items()}
     kinds.update({kind: {"left": count, "asked": asked} for kind, count in left.items()})
-    write_json_atomic(folder / "library.json", {"kinds": kinds, "speed": round(speed) if speed else old.speed})
+    with suppress(OSError):
+        write_json_atomic(folder / "library.json", {"kinds": kinds, "speed": round(speed) if speed else old.speed})
 
 
 def _take(file: IO[str], shared: bool = False) -> bool:
@@ -94,6 +97,11 @@ def hold(folder: Path) -> Iterator[int | None]:
     with file:
         try:
             taken = _take(file)
+            for _ in range(10):  # a run that only looks, as `holder` does, has it for a moment
+                if taken:
+                    break
+                sleep(0.05)
+                taken = _take(file)
         except OSError as exc:
             raise LibraryError(f"{path} can't be locked ({exc.strerror or exc}), and reap copies nothing without it") from exc
         if not taken:
