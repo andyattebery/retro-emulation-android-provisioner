@@ -1196,8 +1196,8 @@ for each. Everything below then goes by your folder as it will be ([library.md](
     by name. A second that isn't the same as what's there, or as the first while nothing is, gets a note on every run:
     `<yours> isn't copied: <the first> goes to the same place, and comes first`.
   - One of yours that is still to come from your library can't be compared, unless its size already says it is another file. `plan` notes
-    how many: `<n> files in <yours> aren't here yet, and files of the same size have their place in <folder>: a later plan says if they
-    differ`.
+    how many: `<n> files in <yours> are still to come from your library, and files of the same size have their place in <folder>: the next
+    plan says if they differ`.
   - Up to three such files of one of your folders get a note each. More share one, which names one of them.
   - Files and folders are matched without case, as Android's shared storage does (check 46 in
     [devices.md](devices.md#results)), and a file the app looks for is copied under the name the app writes.
