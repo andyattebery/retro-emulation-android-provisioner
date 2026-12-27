@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development to implement this plan task by task.
 
+**Status:** carried out on 2026-12-26. The code blocks are as built; what the build and the review changed afterwards is in the task file's Progress and in git.
+
 **Goal:** `reap apply` ends by having your copy tool copy the games and then the artwork, with everything that is yours to do already on
 screen, and can be stopped, resumed, and run beside.
 
@@ -61,7 +63,7 @@ apply_device ─► … ─► obtainium import ─► show(outcomes) ─► lib
 
 **Produces:** `Outcome.stopped: bool = False`; `apply_device(plan, steps, show=...) -> list[Outcome]`, `show` being given each step's outcomes as it ends; `render_outcomes(outcomes) -> str` (the header line is the command's); `DeviceState.save()` writes only a change.
 
-- [ ] **Step 1: the tests.** Apply:
+- [x] **Step 1: the tests.** Apply:
 
 `tests/test_pipeline.py`:
 
@@ -156,8 +158,8 @@ apply_device ─► … ─► obtainium import ─► show(outcomes) ─► lib
 +    assert DeviceState.load(path).data["pack"] == {"tag": "v2"}
 ````
 
-- [ ] **Step 2:** `uv run --isolated --python 3.13 pytest -q tests/test_pipeline.py tests/test_state.py` fails, on what this task adds.
-- [ ] **Step 3: the code.** Apply:
+- [x] **Step 2:** `uv run --isolated --python 3.13 pytest -q tests/test_pipeline.py tests/test_state.py` fails, on what this task adds.
+- [x] **Step 3: the code.** Apply:
 
 `src/reap/run.py`:
 
@@ -338,14 +340,14 @@ apply_device ─► … ─► obtainium import ─► show(outcomes) ─► lib
      return 2 if waiting else 0
 ````
 
-- [ ] **Step 4:** the same command passes.
-- [ ] **Step 5:** `git add -A src tests && git commit -m "apply prints each step's outcomes as it ends"`
+- [x] **Step 4:** the same command passes.
+- [x] **Step 5:** `git add -A src tests && git commit -m "apply prints each step's outcomes as it ends"`
 
 ## Task 2: The record and the lock
 
 **Produces:** `record.load(folder) -> Record(kinds: dict[str, Left(bytes, asked)], speed)`, `record.save(folder, left: Mapping[str, int], speed=None)`, `record.hold(folder)`, a context manager giving the open file's number or None while another run has the lock, and `record.holder(folder) -> str | None`.
 
-- [ ] **Step 1: the tests.** Apply:
+- [x] **Step 1: the tests.** Apply:
 
 `tests/test_library_record.py` (new):
 
@@ -421,8 +423,8 @@ apply_device ─► … ─► obtainium import ─► show(outcomes) ─► lib
 +            pass
 ````
 
-- [ ] **Step 2:** `uv run --isolated --python 3.13 pytest -q tests/test_library_record.py` fails, on what this task adds.
-- [ ] **Step 3: the code.** Apply:
+- [x] **Step 2:** `uv run --isolated --python 3.13 pytest -q tests/test_library_record.py` fails, on what this task adds.
+- [x] **Step 3: the code.** Apply:
 
 `src/reap/library/record.py` (new):
 
@@ -561,14 +563,14 @@ apply_device ─► … ─► obtainium import ─► show(outcomes) ─► lib
 +        return "another process"
 ````
 
-- [ ] **Step 4:** the same command passes.
-- [ ] **Step 5:** `git add -A src tests && git commit -m "A record and a lock for the library's copies"`
+- [x] **Step 4:** the same command passes.
+- [x] **Step 5:** `git add -A src tests && git commit -m "A record and a lock for the library's copies"`
 
 ## Task 3: Starting a real copy
 
 **Consumes:** `record.hold` (in a test). **Produces:** `tool.arguments(library, kinds, systems, artwork_on=None, copying=False)`, `tool.copy(library, serial, kind, systems, artwork_on=None, lock=None) -> Ended(code, stopped, seconds)`, `check.duration(seconds) -> str`; in tests, `FakeLibrary.copies(...)` and `.copied`.
 
-- [ ] **Step 1: the tests.** Apply:
+- [x] **Step 1: the tests.** Apply:
 
 `tests/fakelibrary.py`:
 
@@ -760,8 +762,8 @@ apply_device ─► … ─► obtainium import ─► show(outcomes) ─► lib
 +    assert [duration(each) for each in (0.4, 45, 59.6, 181, 4920, 90061)] == ["0 s", "45 s", "1 min 0 s", "3 min 1 s", "1 h 22 min", "25 h 1 min"]
 ````
 
-- [ ] **Step 2:** `uv run --isolated --python 3.13 pytest -q tests/test_library_tool.py tests/test_library_check.py` fails, on what this task adds.
-- [ ] **Step 3: the code.** Apply:
+- [x] **Step 2:** `uv run --isolated --python 3.13 pytest -q tests/test_library_tool.py tests/test_library_check.py` fails, on what this task adds.
+- [x] **Step 3: the code.** Apply:
 
 `src/reap/library/tool.py`:
 
@@ -899,14 +901,14 @@ apply_device ─► … ─► obtainium import ─► show(outcomes) ─► lib
      for unit, factor in (("GB", 10**9), ("MB", 10**6), ("KB", 10**3)):
 ````
 
-- [ ] **Step 4:** the same command passes.
-- [ ] **Step 5:** `git add -A src tests && git commit -m "The copy tool's caller can start a copy, with the terminal handed over"`
+- [x] **Step 4:** the same command passes.
+- [x] **Step 5:** `git add -A src tests && git commit -m "The copy tool's caller can start a copy, with the terminal handed over"`
 
 ## Task 4: The games step copies
 
 **Consumes:** all of the above. **Produces:** `_LibraryStep._copy(run, plan, aside="") -> list[Outcome]`, which piece 3's files step calls too.
 
-- [ ] **Step 1: the tests.** Apply:
+- [x] **Step 1: the tests.** Apply:
 
 `tests/test_library_step.py`:
 
@@ -1269,8 +1271,8 @@ apply_device ─► … ─► obtainium import ─► show(outcomes) ─► lib
  def test_doctor_says_whether_each_command_starts(tmp_path):
 ````
 
-- [ ] **Step 2:** `uv run --isolated --python 3.13 pytest -q tests/test_library_step.py tests/test_library_commands.py` fails, on what this task adds.
-- [ ] **Step 3: the code.** Apply:
+- [x] **Step 2:** `uv run --isolated --python 3.13 pytest -q tests/test_library_step.py tests/test_library_commands.py` fails, on what this task adds.
+- [x] **Step 3: the code.** Apply:
 
 `src/reap/library/step.py`:
 
@@ -1551,12 +1553,12 @@ apply_device ─► … ─► obtainium import ─► show(outcomes) ─► lib
          it waits for them (`going`: nothing stands in their way)."""
 ````
 
-- [ ] **Step 4:** the same command passes.
-- [ ] **Step 5:** `git add -A src tests && git commit -m "The library games step copies the games and then the artwork"`
+- [x] **Step 4:** the same command passes.
+- [x] **Step 5:** `git add -A src tests && git commit -m "The library games step copies the games and then the artwork"`
 
 ## After the tasks
 
-- [ ] Both suites: `uv run --isolated --python 3.13 pytest -q` and `uv run --isolated --python 3.11 pytest -q`.
-- [ ] A fresh independent review of the branch against the design's row 4 and `docs/topics/library.md`.
-- [ ] `reap plan` and `reap apply` in a pseudo-terminal, on the simulated device, with a stand-in tool that takes its time: a copy, ^C in the middle, a
+- [x] Both suites: `uv run --isolated --python 3.13 pytest -q` and `uv run --isolated --python 3.11 pytest -q`.
+- [x] A fresh independent review of the branch against the design's row 4 and `docs/topics/library.md`.
+- [x] `reap plan` and `reap apply` in a pseudo-terminal, on the simulated device, with a stand-in tool that takes its time: a copy, ^C in the middle, a
   second run beside it, the run after, and a `plan` once all is there.

@@ -36,7 +36,7 @@ def test_one_run_at_a_time_holds_the_lock(tmp_path, monkeypatch):
     folder = tmp_path / "devices" / "X1"
     assert record.holder(folder) is None
     with record.hold(folder) as lock:
-        assert lock is not None and record.holder(folder).startswith(f"process {os.getpid()}, since ")
+        assert lock is not None and record.holder(folder).startswith(f"begun by process {os.getpid()} at ")
         with record.hold(folder) as second:
             assert second is None
         assert record.holder(folder) is not None  # the second gave nothing up
@@ -51,7 +51,7 @@ def test_the_lock_goes_with_a_killed_process(tmp_path):
     other = subprocess.Popen([sys.executable, "-c", script, str(tmp_path)], stdout=subprocess.PIPE, text=True)
     try:
         assert other.stdout.readline() == "held\n"
-        assert record.holder(tmp_path).startswith(f"process {other.pid}, since ")
+        assert record.holder(tmp_path).startswith(f"begun by process {other.pid} at ")
     finally:
         other.send_signal(signal.SIGKILL)
         other.wait()
@@ -79,3 +79,17 @@ def test_a_record_that_cant_be_written_ends_nothing(tmp_path):
     (tmp_path / "devices").write_text("a file where the folder should be")
     record.save(tmp_path / "devices", {"games": 5})
     assert record.load(tmp_path / "devices") == record.Record()
+
+
+def test_the_lock_is_held_on_a_full_disk(tmp_path, monkeypatch):
+    def full(*given):
+        raise OSError(28, "No space left on device")
+    monkeypatch.setattr(record.os, "write", full)
+    with record.hold(tmp_path) as lock:
+        assert lock is not None and record.holder(tmp_path) == "begun by another process"
+
+
+def test_a_date_without_a_zone_is_one_like_the_others(tmp_path):
+    (tmp_path / "library.json").write_text('{"kinds": {"games": {"asked": "2026-12-25T10:00:00", "left": 5}}, "speed": null}')
+    record.save(tmp_path, {"artwork": 0})
+    assert min(each.asked for each in record.load(tmp_path).kinds.values()).day == 25

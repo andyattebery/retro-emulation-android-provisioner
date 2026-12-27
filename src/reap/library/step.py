@@ -23,6 +23,7 @@ ON = {"card": "the card", "internal": "internal storage"}
 NOT_YET = "library: reap doesn't copy the system files yet, so `apply` leaves them to you: run your copy tool"
 GOES_ON = "the next apply goes on from there"
 SPEED_FROM = 10**9  # bytes: a smaller copy is mostly the tool getting ready, and says nothing of how long a large one takes
+SPEED_TO = 10**9  # bytes a second: no handheld's cable or card is as fast, so something else had copied most of it since the plan
 
 
 @dataclass(frozen=True)
@@ -191,8 +192,8 @@ class _LibraryStep:
         try:
             with record.hold(_folder(run)) as lock:
                 if lock is None:
-                    who = record.holder(_folder(run)) or "another run"
-                    return [Outcome(True, f"library: reap is copying to this device now ({who}): left to that run")]
+                    who = record.holder(_folder(run)) or "begun by another process"
+                    return [Outcome(True, f"library: reap is copying to this device now ({who}): left to that copy")]
                 for index, copying in enumerate(copies):
                     print(f"  the {WORDS[copying.kind]} copy starts now: {size(copying.bytes)}.{'' if index else aside} Ctrl-C stops it;"
                           f" {GOES_ON}", file=run.ctx.out, flush=True)
@@ -216,9 +217,9 @@ class _LibraryStep:
             return Outcome(False, f"library: {exc}"), "your copy tool didn't start"
         stopped = ended.stopped
         try:
-            left = self._left(run, report, library, kind, on, stopped)
+            left, gone = self._left(run, report, library, kind, on, stopped)
         except KeyboardInterrupt:  # you don't want to wait for the answer: the copy itself is over
-            left, stopped = None, True
+            left, gone, stopped = None, [], True
         over = "you stopped the run" if stopped else None
         how = f"you stopped the {what} copy" if ended.stopped else f"the {what} copy {{}} (exit {ended.code})"
         if left is None:
@@ -228,31 +229,33 @@ class _LibraryStep:
                 over or f"reap can't tell what became of the {what} copy")
         sent = copying.bytes - sum(left.values())
         speed = sent / ended.seconds if kind == "games" and sent >= SPEED_FROM and ended.seconds else None
-        record.save(_folder(run), {kind: sum(left.values())}, speed)
+        record.save(_folder(run), {kind: sum(left.values())}, speed if speed is not None and speed <= SPEED_TO else None)
         if not left:
             text = f"library: {what} for {_count(copying.systems, 'system')} copied in {duration(ended.seconds)}"
             return Outcome(True, text, stopped=ended.stopped), over
         still = _names(list(left)) if not ended.stopped else _count(len(left), "system")
         text = f"library: {how.format('ended')} with {size(sum(left.values()))} left for {still}: {GOES_ON}"
+        if gone:
+            text += f". Your library's machine no longer has the {what} of {_names(gone)}: is the library's disk mounted?"
         return Outcome(False, text, stopped=ended.stopped), over
 
     def _left(
         self, run: DeviceRun, before: Report, library: Library, kind: str, on: str | None, stopped: bool
-    ) -> dict[str, int] | None:
-        """What a new report has left of a kind just copied, in bytes by system; None when there is no such report. A system the
-        copy was for that the report has no folder of counts as left: the library's disk may be gone, with its machine still
-        answering."""
+    ) -> tuple[dict[str, int] | None, list[str]]:
+        """What a new report has left of a kind just copied, in bytes by system, or None when there is no report to be had; and the
+        systems the copy was for that it has no folder of. Those count as left: the library's disk may be gone, with its machine
+        still answering."""
         print(f"asking your copy tool what is left of the {WORDS[kind]}, which can take minutes"
               + (": Ctrl-C again leaves that out" if stopped else ""), file=run.ctx.err, flush=True)
         try:
             got = ask(library, run.device.connection_id, [kind], _systems(run), on)
         except LibraryError:
-            return None
-        if isinstance(got, Refusal) or got.missing(kind):
-            return None
+            return None, []
+        if isinstance(got, Refusal):
+            return None, []
         there = {each.system for each in got.of(kind)}
-        lost = {each.system: each.send_bytes for each in before.of(kind) if each.send_files and each.system not in there}
-        return {**{each.system: each.send_bytes for each in got.of(kind) if each.send_files}, **lost}
+        gone = {each.system: each.send_bytes for each in before.of(kind) if each.send_files and each.system not in there}
+        return {**{each.system: each.send_bytes for each in got.of(kind) if each.send_files}, **gone}, list(gone)
 
 
 def _free(here: Room) -> str:

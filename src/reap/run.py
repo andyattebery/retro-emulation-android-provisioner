@@ -22,7 +22,7 @@ class DeviceRun:
     facts: DeviceFacts
     resolved: Resolved
     pack: Pack
-    installed: dict[str, int]  # read for planning; during apply the pipeline re-reads it before each later step
+    installed: dict[str, int]  # read for planning; during apply the pipeline re-reads it before each step
     state: DeviceState
 
     @property

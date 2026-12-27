@@ -4,6 +4,7 @@ Nothing here is a real library, device or tool."""
 
 from __future__ import annotations
 
+import io
 import json
 import shlex
 import sys
@@ -38,8 +39,8 @@ if copying:
     if how["ctrl_c"]:  # the terminal sends it to both; this one ends as the real one does
         os.kill(os.getppid(), signal.SIGINT)
         sys.stderr.write("Stopped.\\n")
-        sys.exit(130)
-    sys.exit(how["exit"])
+        sys.exit(130 if how["exit"] is None else how["exit"])
+    sys.exit(how["exit"] or 0)
 sys.stderr.write(answer["stderr"])
 said = answer["stdout"]
 if not isinstance(said, str):
@@ -84,10 +85,10 @@ class FakeLibrary:
         said = json.dumps({"stdout": stdout, "exit": exit, "stderr": stderr, "fill": fill, "only": only, "folders": Apps().folders()})
         (self.folder / "answer.json").write_text(said, encoding="utf-8")
 
-    def copies(self, systems: int | None = None, exit: int = 0, says: str = "", ctrl_c: bool = False, then: dict | None = None,
+    def copies(self, systems: int | None = None, exit: int | None = None, says: str = "", ctrl_c: bool = False, then: dict | None = None,
                writes: dict | None = None) -> None:
-        """What a copy does: how many `systems` of its kind it finishes (all, unless given), what it `says`, and how it ends. With
-        `ctrl_c`, as when you press that key. `then` is laid over the answer for the reports after it. `writes` are files that
+        """What a copy does: how many `systems` of its kind it finishes (all, unless given), what it `says`, and how it ends: exit 0, or 130 with
+        `ctrl_c`, which is as when you press that key. `then` is laid over the answer for the reports after it. `writes` are files that
         change while it copies, by path."""
         said = {"systems": systems, "exit": exit, "says": says, "ctrl_c": ctrl_c, "then": then, "writes": writes or {}}
         (self.folder / "copy.json").write_text(json.dumps(said), encoding="utf-8")
@@ -136,3 +137,15 @@ def artwork(folder, system, held, send=None, root=f"{INTERNAL}/ES-DE/downloaded_
 
 def refusal(message, why="refused") -> dict:
     return {"format": 1, "refused": {"why": why, "message": message}}
+
+
+class Watched(io.StringIO):
+    """An output with a buffer, as a pipe has: `seen()` keeps, in `at_once`, what had left it by then."""
+
+    out, at_once = "", ""
+
+    def flush(self) -> None:
+        self.out = self.getvalue()
+
+    def seen(self) -> None:
+        self.at_once = self.out

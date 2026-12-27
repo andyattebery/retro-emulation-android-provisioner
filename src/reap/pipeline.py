@@ -108,9 +108,8 @@ def apply_device(
         earlier = {s.name: plan.steps[s.name] for s in steps[: steps.index(step)]}  # an idle step's plan is there to read
         rest = ", ".join(s.name for s in active[index + 1 :])
         try:
-            if index:
-                # Earlier steps changed the device: each step's apply sees what is installed now.
-                run.installed = installed_packages(run.device)
+            # Earlier steps changed the device, and before the first one another run may have: each step sees what is installed now.
+            run.installed = installed_packages(run.device)
             done = step.apply(run, plan.steps[step.name], earlier)
             over = any(outcome.stopped for outcome in done)
             if over and rest:
