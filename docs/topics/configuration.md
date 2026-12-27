@@ -226,6 +226,9 @@ reap validates each tier and each device's merged result before doing anything:
   - `device.storage` must be an absolute path;
   - `settings.folders.*` and `apps.<app>.data_folder` are relative to it unless they start with `/`
     ([settings.md](settings.md#folders));
+  - `settings.folders.roms` and `settings.folders.system_files` also take `card:` and a folder on the device's SD card, `card:ROMs`; every
+    other path refuses it, with why. On a device with no card, or with more than one removable volume, a merged config that has one is an
+    error that names the key ([settings.md](settings.md#a-folder-on-the-sd-card));
   - `roms`, `saves` and `states` under `settings.folders` also take `none` in place of a path, in any case (`None`).
     `system_files` and `data_folder` refuse it: to keep an app's data where it is, leave `data_folder` out;
   - `data_folder` is accepted only for an app whose stored scan says its data folder can move, and the
@@ -262,6 +265,9 @@ Beside a `display.resolution_scale` of `auto` is what it comes to on this device
 ([settings.md](settings.md#values-reap-works-out)): `auto (dolphin 1, flycast 2)` where several wanted apps share the value,
 `auto (3)` for one app's own. What it gives a RetroArch core, and what `display.integer_scale` gives each system, isn't shown: `reap plan` says it beside each file
 it changes.
+
+A folder written with `card:` shows its path on this device and what you wrote: `settings.folders.roms  /storage/1234-ABCD/ROMs (card:ROMs)
+config.yaml top level` ([settings.md](settings.md#a-folder-on-the-sd-card)).
 
 A look is a row for its `presets` and one for each number, each with the tier that set it: `shaders.crt.parameters.sat
 1.1  built-in model profile "rp-nova"`.
@@ -312,7 +318,7 @@ A raw key that the app's stored scan marks `secret` shows `(secret)` instead of 
 | `settings.hotkeys.<action>` | a button, or `none` | the default scheme ([defaults.md](defaults.md#settings)) | `<action>` is `modifier`, `menu`, `save_state`, `load_state`, `fast_forward`, `exit` or `show_fps` ([settings.md](settings.md#hotkeys)). |
 | `settings.controls.layout` | `xbox` \| `nintendo` | `xbox` | Which way round apps take the four face buttons ([settings.md](settings.md#controls)). |
 | `settings.controls.on_screen` | `shown` \| `hidden` | none: each app keeps its own | Whether apps draw their touch controls: an emulator's over the game, ES-DE's over its menus ([settings.md](settings.md#controls)). |
-| `settings.folders.<name>` | path, relative to `device.storage` unless it starts with `/`; or `none`, except for `system_files` | the default scheme | `<name>` is `roms`, `system_files`, `saves` or `states` ([settings.md](settings.md#folders)). |
+| `settings.folders.<name>` | path, relative to `device.storage` unless it starts with `/`; for `roms` and `system_files` also `card:<folder>`; or `none`, except for `system_files` | the default scheme | `<name>` is `roms`, `system_files`, `saves` or `states` ([settings.md](settings.md#folders)). |
 | `settings.display.<name>` | by name ([settings.md](settings.md#the-settings)) | the default scheme, or none | `<name>` is `aspect`, `integer_scale`, `integer_scale_share`, `filter`, `backend`, `resolution_scale`, `resolution_target`, `resolution_scale_max` or `shader` ([settings.md](settings.md#display)). |
 | `shaders.<name>.presets` | a list of pack presets | built in for five looks ([defaults.md](defaults.md#shaders)) | The presets a look loads, in the order their passes run, each by its path in RetroArch's shader pack ([settings.md](settings.md#shaders)). |
 | `shaders.<name>.parameters.<id>` | number | the presets' own, but for `crt`'s two | A number for one of the look's parameters. |
