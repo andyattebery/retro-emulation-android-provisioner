@@ -401,8 +401,8 @@ checked, and on which device.
   - It checks that the tool and reap mean the same folders, and works out from the report whether each kind fits. Where
     they differ, or a kind doesn't fit, `plan` says what to change, and that kind isn't copied. For games that is the largest systems with the size of
     each of their sets.
-  - The artwork goes where ES-DE looks for it, on a device that has ES-DE. `library.artwork: card` (or `internal`) points ES-DE at a folder on that
-    storage and has the artwork copied there; where it doesn't fit, `plan` says whether that line would help.
+  - The artwork goes where ES-DE looks for it, on a device that has ES-DE. `library.artwork: card` (or `internal`) has the artwork copied to that
+    storage and points ES-DE at it there, once it is known to fit; where it doesn't fit, `plan` says whether that line would help.
   - `plan` lists the copies. `apply` starts the tool for the system files before the settings step, and for the games and then the artwork as
     its last step, with the terminal handed to it, and takes what happened from its exit code and a new report.
   - `plan` sets the apps up as if the system files were there already: the report names each one with its size, and the settings step goes

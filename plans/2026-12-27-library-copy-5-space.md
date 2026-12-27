@@ -2,7 +2,8 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development to implement this plan task by task.
 
-**Status:** pre-flighted on a scratch copy; the build is next.
+**Status:** carried out on 2026-12-27. The code blocks are as built; what changed afterwards is in the task file's Progress and in git. The largest change: the
+`library games` step has the key written, not the settings step, so the flow below is as first planned.
 
 **Goal:** a card that is too small ends in a `plan` that says what to change: the largest systems with their sets' sizes, and the storage where the
 artwork would fit; and the two config lines that change it work, `systems.<system>.library.set` and `library.artwork`.

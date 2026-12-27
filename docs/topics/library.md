@@ -178,8 +178,8 @@ ES-DE looks for its artwork in one folder, and the copy goes there:
 **A device without ES-DE** gets no artwork, and `plan` notes that. Nor does one with an ES-DE that reap isn't setting up: reap doesn't know where
 that one looks, and the note says how to have reap set it up.
 
-**`library.artwork: card`** (or `internal`) keeps the artwork on that storage. The settings step sets `MediaDirectory` to
-`ES-DE/downloaded_media` there, the one folder on a storage your copy tool puts artwork in, and the copy follows in the same `apply`:
+**`library.artwork: card`** (or `internal`) keeps the artwork on that storage. The `library games` step sets `MediaDirectory` to
+`ES-DE/downloaded_media` there, the one folder on a storage your copy tool puts artwork in, and has the artwork copied to it:
 
 ```
   set              esde           es_settings.xml          MediaDirectory                 '' -> '/storage/1234-ABCD/ES-DE/downloaded_media'   (library.artwork)
@@ -187,14 +187,17 @@ that one looks, and the note says how to have reap set it up.
 ```
 
 - **Where ES-DE looks there already,** nothing is written.
-- **On a new device it takes another `apply`,** after you have opened ES-DE, which makes the file that holds the key. Until then the artwork waits, and
-  `plan` says so. The games don't wait; an `apply` beside their copy sets the key, and the next one after it copies the artwork.
-- **ES-DE is closed** before its file is written, as for every key ([writing.md](writing.md#closing-an-app)). Where the key couldn't be written, `apply`
-  doesn't copy the artwork, since ES-DE would not find it.
-- **Artwork in the old folder stays there,** and ES-DE no longer sees it: `plan` warns how many items that is. reap moves no artwork, with
-  `--move-files` or without, and the copy brings your library's again.
+- **Only where the artwork is about to be copied there, or is there already.** Where it doesn't fit, waits for the games, or the library couldn't be asked,
+  ES-DE keeps the folder it has, with what is in it. *Why this step and not the settings step:* only here does reap know that.
+- **It is written before the games are copied,** and ES-DE is closed for it ([writing.md](writing.md#closing-an-app)): hours later you may be using it. So ES-DE
+  shows no new artwork until the games are done and the artwork follows. Where the key can't be written, the games are copied and the artwork isn't, since ES-DE wouldn't find it.
+- **On a new device it takes another `apply`,** after you have opened ES-DE, which makes the file that holds the key. The same goes while ES-DE's data folder, which
+  has that file, is still to be picked. Until then the artwork waits, and `plan` says so. The games don't wait.
+- **Artwork in the old folder stays there,** and ES-DE no longer sees it: `plan` warns how many items that is. reap moves none of it, and the copy brings your library's again. A
+  `downloaded_media` in ES-DE's data folder does go along when `--move-files` moves that folder ([writing.md](writing.md#moving-files-when-a-folder-changes)).
 - **`apps.esde.raw` with a `MediaDirectory` of its own** beats it, and `plan` notes that.
-- **On a device with no card, or with two removable volumes,** `card` changes nothing in ES-DE and no artwork is copied. A note says why.
+- **On a device with no card, or with two removable volumes,** `card` changes nothing in ES-DE and no artwork is copied. A note says why, and the rest
+  of the plan goes on.
 - **It goes with the artwork's copy:** where `library.copy` has no `artwork`, or with `--no-library`, reap leaves ES-DE's folder alone. Taking the line out
   again leaves it where it is.
 
@@ -298,7 +301,7 @@ in the order system files, games, artwork.
   `plan` again shows the new total.
 - **Games of a set you no longer copy stay on the device,** and count against the room: reap deletes nothing, and the report doesn't name them. Where
   the games don't fit and part of them is there already, a note says so and names the tool's `leftovers`, which lists such files.
-- **Where the artwork would fit on the other storage,** after the system files and games that go there, the warning says so, with the line that moves it.
+- **Where the artwork would fit on the other storage,** after the system files and games that are to go there, the warning says so, with the line that moves it.
 - **Artwork on the games' storage waits for them:** when the games don't fit, or the tools don't agree on their folder, it isn't
   copied either. On a storage of its own it doesn't wait.
 
