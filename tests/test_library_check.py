@@ -1,8 +1,8 @@
 import json
 
-from reap.library.check import LEAST, MOST, disagreement, duration, largest, room, size
+from reap.library.check import LEAST, MOST, disagreement, duration, largest, room, size, would_fit
 from reap.library.report import read_report
-from tests.fakelibrary import CARD, GB, INTERNAL, files, games, report
+from tests.fakelibrary import CARD, GB, INTERNAL, artwork, files, games, report
 
 FOLDERS = {"nintendo_snes": "snes", "sony_playstation": "psx"}
 
@@ -43,6 +43,13 @@ def test_what_fits_to_the_byte_has_nothing_spare_and_one_more_is_short():
     fits = room(read(games("nintendo_snes", "snes", 392 * GB)), "games", {})
     assert fits.spare == 0
     assert room(read(games("nintendo_snes", "snes", 392 * GB + 1)), "games", {}).spare == -1
+
+
+def test_the_whole_of_a_kind_has_to_fit_the_other_storage():
+    got = read(artwork("snes", "nintendo_snes", 95 * GB, 1 * GB, root=f"{CARD}/ES-DE/downloaded_media"))  # part of it on the card
+    assert would_fit(got, "artwork", "internal", {})
+    assert not would_fit(got, "artwork", "internal", {"internal": 1})
+    assert not would_fit(read(artwork("snes", "nintendo_snes", 1), card=None), "artwork", "card", {})
 
 
 def test_the_largest_go_by_what_is_still_to_send_until_they_make_up_the_lack():

@@ -6,12 +6,14 @@ import json
 import pytest
 
 from reap import cli
+from reap.errors import DeviceError
 from reap.library.tool import Ended
 from tests.apkbuild import make_apk
 from tests.fakelibrary import CARD, GB, INTERNAL, FakeLibrary, Watched, artwork, files, games, refusal, report
 from tests.fakes import FakeAdb, FakeDevice, InstallingDevice, device_props
 from tests.test_doctor import run_doctor
 from tests.test_plan_apply_commands import run, web
+from tests.test_settings_formats import ES
 
 ESDE, PSP = "org.es_de.frontend", "sony_playstation_portable"
 CONFIG = f"""
@@ -53,6 +55,46 @@ def test_plan_lists_the_copies_around_the_settings(ws):
     [pick] = [at for at, each in enumerate(lines) if "pick" in each and "esde's roms folder" in each]
     assert lines.index(system_files) < pick < lines.index(roms)
     assert [call["serial"] for call in ws.calls] == ["FAKE1", "FAKE1"]
+
+
+def unopened(ws):
+    """A device with a card and an ES-DE that has never been opened, `library.artwork: card` in the config."""
+    config = ws.root / "config.yaml"
+    config.write_text(config.read_text(encoding="utf-8").replace("library: {", "library: {artwork: card, "), encoding="utf-8")
+    dev = device()
+    dev.on("sm list-volumes public", lambda command: "public:179,1 mounted 1234-ABCD\n")
+    asks = (("android.permission.MANAGE_EXTERNAL_STORAGE", None),)
+    (ws.root / "extra-apks" / "ES-DE.apk").write_bytes(make_apk(ESDE, 1, target_sdk=34, permissions=asks))
+    run(ws.root, ["apply", "--yes", "--no-library"], dev, web())  # installs ES-DE; it has never been opened
+    return dev
+
+
+def test_library_artwork_on_a_new_device_takes_the_apply_after_es_de_was_opened(ws):
+    dev = unopened(ws)
+    _, text = run(ws.root, ["apply", "--yes"], dev, web())
+    assert "library: artwork isn't copied: library.artwork puts it on the card, and esde makes es_settings.xml" in text
+    assert ws.copied == ["bios", "roms"]  # the games don't wait for it
+    dev.remote_files[f"{INTERNAL}/ES-DE/settings/es_settings.xml"] = ES
+    _, text = run(ws.root, ["apply", "--yes"], dev, web())
+    assert ws.copied == ["bios", "roms", "media"] and "ok    library: artwork for 1 system copied" in text
+    assert f"-> {CARD}/ES-DE/downloaded_media" in library_lines(text)[0]
+    assert f'"MediaDirectory" value="{CARD}/ES-DE/downloaded_media"'.encode() in dev.remote_files[f"{INTERNAL}/ES-DE/settings/es_settings.xml"]
+    assert [call["argv"][-2:] for call in ws.calls if "media" in call["argv"]] == [["--esde-dir", "sd"]] * 3
+    _, text = run(ws.root, ["plan"], dev, web())
+    assert library_lines(text) == [] and "MediaDirectory" not in text
+
+
+def test_artwork_isnt_copied_where_es_de_wasnt_told_to_look(ws):
+    dev = unopened(ws)
+    dev.remote_files[f"{INTERNAL}/ES-DE/settings/es_settings.xml"] = ES
+
+    def refused(command):
+        raise DeviceError("cp: Permission denied")
+    dev.on("cp ", refused)
+    code, text = run(ws.root, ["apply", "--yes"], dev, web())
+    assert code == 1 and "media" not in ws.copied
+    assert (f"  FAIL  library: artwork for 1 system (1.0 GB) to {CARD}/ES-DE/downloaded_media not copied: esde doesn't look there yet, since"
+            " es_settings.xml wasn't written; run plan again") in text
 
 
 def applied(text):

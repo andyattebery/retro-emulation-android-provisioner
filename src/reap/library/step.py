@@ -9,11 +9,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from reap.appdata import Apps
-from reap.config.library import Library, library_of
-from reap.config.paths import volume_of, your_folder
+from reap.config.library import ARTWORK_FOLDER, Library, library_of
+from reap.config.paths import alike, volume_of, your_folder
 from reap.errors import LibraryError
 from reap.library import record
-from reap.library.check import Room, disagreement, duration, largest, room, size
+from reap.library.check import Room, disagreement, duration, largest, room, size, would_fit
 from reap.library.report import MISSING, NO_PLACE, NONE_IN_LIBRARY, Refusal, Report, Transfer
 from reap.library.tool import ask, copy
 from reap.run import Asked, DeviceRun, Outcome, StepPlan
@@ -52,6 +52,16 @@ class LibraryPlan:
     stopped: bool = False
     speed: float | None = None
     system_files: tuple[str, dict[str, int]] | None = None
+
+
+@dataclass(frozen=True)
+class ArtworkFolder:
+    """Where ES-DE looks for its artwork once the settings step has run, or None and `why` none is to be copied. `set_by` is the
+    line of your config that names the folder itself, which `library.artwork` doesn't beat."""
+
+    path: str | None
+    why: str = ""
+    set_by: str | None = None
 
 
 def _count(number: int, what: str) -> str:
@@ -309,10 +319,14 @@ def _something_to_do(earlier: dict[str, StepPlan]) -> bool:
 class LibraryGamesStep(_LibraryStep):
     name = "library games"
 
-    def __init__(self, artwork: Callable[[DeviceRun, dict[str, StepPlan]], tuple[str | None, str]], apps: Apps | None = None):
-        """`artwork` gives ES-DE's artwork folder from the earlier steps' plans, or None and why there is none."""
+    def __init__(
+        self, artwork: Callable[[DeviceRun, dict[str, StepPlan]], ArtworkFolder], apps: Apps | None = None,
+        missed: Callable[[DeviceRun, dict[str, StepPlan]], str | None] = lambda run, earlier: None,
+    ):
+        """`artwork` gives ES-DE's artwork folder from the earlier steps' plans. `missed` says, in `apply`, why ES-DE doesn't look there
+        though the plan had it pointed there, or None when it does."""
         super().__init__(apps)
-        self._artwork_folder = artwork
+        self._artwork_folder, self._missed = artwork, missed
 
     def plan(self, run: DeviceRun, earlier: dict[str, StepPlan]) -> StepPlan:
         files: StepPlan = earlier["library files"]
@@ -321,11 +335,11 @@ class LibraryGamesStep(_LibraryStep):
         library, kinds, plan = self._start(run, "games", "artwork")
         if not kinds:
             return plan
-        artwork, why = self._artwork_folder(run, earlier) if "artwork" in kinds else (None, "")
-        if "artwork" in kinds and artwork is None:
+        artwork = self._artwork_folder(run, earlier) if "artwork" in kinds else ArtworkFolder(None)
+        if "artwork" in kinds and artwork.path is None:
             kinds.remove("artwork")
-            plan.notes.append(f"library: artwork isn't copied: {why}")
-        on = None if artwork is None else "internal" if volume_of(artwork) == "primary" else "card"
+            plan.notes.append(f"library: artwork isn't copied: {artwork.why}")
+        on = None if artwork.path is None else "internal" if volume_of(artwork.path) == "primary" else "card"
         report = self._ask(run, plan, library, kinds, on) if kinds else None
         if report is None:
             return plan
@@ -336,7 +350,7 @@ class LibraryGamesStep(_LibraryStep):
             going = self._files_or_games(plan, "games", root, "settings.folders.roms", table, taken)
         for storage, count in plan.data.taken.items():
             taken[storage] = taken.get(storage, 0) + count
-        if artwork is not None:
+        if artwork.path is not None:
             self._artwork(plan, artwork, table, taken, going)
         if plan.data.copies and _something_to_do(earlier):
             what = _names([WORDS[copying.kind] for copying in plan.data.copies])
@@ -346,24 +360,44 @@ class LibraryGamesStep(_LibraryStep):
         return plan
 
     def apply(self, run: DeviceRun, plan: StepPlan, earlier: dict[str, StepPlan]) -> list[Outcome]:
-        return self._copy(run, plan, " What is listed above is yours to do meanwhile." if _something_to_do(earlier) else "")
+        artwork = [copying for copying in plan.data.copies if copying.kind == "artwork"]
+        why = self._missed(run, earlier) if artwork else None
+        held = artwork if why is not None else []
+        plan.data.copies = [copying for copying in plan.data.copies if copying not in held]
+        done = self._copy(run, plan, " What is listed above is yours to do meanwhile." if _something_to_do(earlier) else "")
+        return done + [Outcome(False, f"library: {copying.text} not copied: {why}") for copying in held]
 
-    def _artwork(self, plan: StepPlan, root: str, table: dict[str, str], taken: dict[str, int], going: bool) -> None:
-        """The artwork: a note where the tool can't fill ES-DE's folder, a warning where it has no room. On the games' storage
-        it waits for them (`going`: nothing stands in their way)."""
+    def _artwork(self, plan: StepPlan, folder: ArtworkFolder, table: dict[str, str], taken: dict[str, int], going: bool) -> None:
+        """The artwork: a note where the tool can't fill ES-DE's folder, a warning where it has no room, each with the line that
+        would help. On the games' storage it waits for them (`going`: nothing stands in their way)."""
         report = plan.data.report
-        if (differ := disagreement(report, "artwork", root, table)) is not None:
-            plan.notes.append(f"library: your copy tool puts artwork in {differ[0]} and ES-DE looks in {differ[1]}: not copied")
+        if (differ := disagreement(report, "artwork", folder.path, table)) is not None:
+            plan.notes.append(self._elsewhere(report, *differ, folder.set_by))
             return
         if not any(each.send_files for each in report.of("artwork")):
             return
         here = room(report, "artwork", taken)
-        why = None
-        if not going and here.storage in {each.storage for each in report.of("games")}:
+        held = set() if going else {each.storage for each in report.of("games")}  # where the games are to go, and can't
+        why, fix = None, ""
+        if here.storage in held:
             why = f"waits for the games, which aren't copied to {ON[here.storage]}"
         elif here.spare < 0:
             why = f"doesn't fit {ON[here.storage]} ({_free(here)})"
+            other = "internal" if here.storage == "card" else "card"
+            if other not in held and would_fit(report, "artwork", other, taken):
+                fix = f". It fits {ON[other]}: library.artwork: {other}" if folder.set_by is None else (
+                    f". It fits {ON[other]}, and {folder.set_by} says where it goes")
         if why is not None:
-            plan.lines.append(f"  {'warning':<16} library: artwork ({size(here.need)}) {why}: not copied")
+            plan.lines.append(f"  {'warning':<16} library: artwork ({size(here.need)}) {why}: not copied{fix}")
             return
-        self._list(plan, "artwork", root, here)
+        self._list(plan, "artwork", folder.path, here)
+
+    def _elsewhere(self, report: Report, theirs: str, ours: str, set_by: str | None) -> str:
+        """The note on artwork the tool puts elsewhere than ES-DE looks: where, how much is there already, and the line that points
+        ES-DE at it."""
+        transfers = report.of("artwork")
+        storage, there = transfers[0].storage, sum(each.bytes - each.send_bytes for each in transfers)
+        text = f"library: artwork isn't copied: ES-DE looks in {ours}, and your copy tool puts it in {theirs}"
+        text += f", where {size(there)} of it is already" if there else ""
+        fixes = set_by is None and alike(theirs) == alike(f"{report.storages[storage].root}/{ARTWORK_FOLDER}")
+        return text + (f". library.artwork: {storage} points ES-DE there" if fixes else "")

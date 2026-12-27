@@ -46,6 +46,12 @@ def room(report: Report, kind: str, taken: Mapping[str, int]) -> Room:
     return Room(name, sum(each.send_bytes for each in transfers), storage.free - taken.get(name, 0), storage.keep_free)
 
 
+def would_fit(report: Report, kind: str, storage: str, taken: Mapping[str, int]) -> bool:
+    """Whether the whole of a kind would fit another storage than the one it goes to."""
+    other = report.storages.get(storage)
+    return other is not None and other.free - taken.get(storage, 0) - other.keep_free >= sum(each.bytes for each in report.of(kind))
+
+
 def largest(report: Report, lacking: int) -> list[Transfer]:
     """The systems whose games take the most of what is still to send, until they come to the bytes `lacking`: LEAST of them at
     least, where there are as many, and MOST at most."""

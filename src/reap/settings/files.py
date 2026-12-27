@@ -15,6 +15,7 @@ from pathlib import Path
 from reap.appdata import Facts, Key, Mapping, find_key, same_value
 from reap.device.adb import DeviceLike, MissingFile
 from reap.errors import DeviceError
+from reap.library.step import ArtworkFolder
 from reap.run import Asked
 from reap.settings.arriving import Arriving
 from reap.settings.formats import Document, FormatError, parse
@@ -159,7 +160,7 @@ class AppWork:
     later: bool = False
     raw: list[KeyChange] = field(default_factory=list)
     asked: list[Asked] = field(default_factory=list)
-    artwork: str | None = None
+    artwork: ArtworkFolder | None = None
     recorded: dict[str, Recorded] = field(default_factory=dict)
     in_effect: dict[str, dict[str, bool]] = field(default_factory=dict)
     right: set[str] = field(default_factory=set)

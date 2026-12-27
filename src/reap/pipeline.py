@@ -16,7 +16,7 @@ from reap.library.step import LibraryFilesStep, LibraryGamesStep
 from reap.obtainium.step import ObtainiumImportStep
 from reap.pack.fetch import fetch_pack
 from reap.run import Asked, DeviceRun, Outcome, Step, StepPlan
-from reap.settings.artwork import artwork_folder
+from reap.settings.artwork import artwork_folder, artwork_missed
 from reap.settings.step import SettingsStep
 from reap.state import DeviceState
 
@@ -56,7 +56,10 @@ def default_steps(ctx, args) -> list[Step]:
         *([LibraryFilesStep()] if library else []),
         SettingsStep(move_files=getattr(args, "move_files", False)),
         ObtainiumImportStep(reimport=getattr(args, "reimport", False)),
-        *([LibraryGamesStep(artwork=lambda run, earlier: artwork_folder(run, earlier["settings"]))] if library else []),
+        *([LibraryGamesStep(
+            artwork=lambda run, earlier: artwork_folder(run, earlier["settings"]),
+            missed=lambda run, earlier: artwork_missed(run, earlier["settings"]),
+        )] if library else []),
     ]
 
 
