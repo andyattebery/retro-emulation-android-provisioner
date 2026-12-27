@@ -80,7 +80,7 @@ class Instruction:
     compared. `is_default` is for a value the app starts with, by its stored scan: it is listed only to undo one listed
     before. `ref` is the key it sets, by file and key path, where the mapping or the config names one, `value` what it asks for
     there, as the app holds it, for the step to compare with a settings copy, and `yours` whether your config set that
-    value."""
+    value. `arriving` is for a pick of a folder your library is still to bring files to."""
 
     label: str
     text: str
@@ -91,6 +91,7 @@ class Instruction:
     ref: tuple[str, tuple[str, ...]] | None = None
     value: str | None = None
     yours: bool = True
+    arriving: bool = False
 
 
 @dataclass(frozen=True)

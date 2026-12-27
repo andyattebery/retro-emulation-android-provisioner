@@ -50,6 +50,16 @@ class LibraryPlan:
     stopped: bool = False
     speed: float | None = None
 
+    @property
+    def brings(self) -> tuple[str, dict[str, int]] | None:
+        """The system files this step's copy brings, for the settings step: your folder for them, and every file that will be in it,
+        there already or not, by its path under that folder, with its size. None where it copies none."""
+        root = next((copying.to for copying in self.copies if copying.kind == "system_files"), None)
+        if root is None:
+            return None
+        files = {f"{each.system}/{name}": size for each in self.report.of("system_files") for name, size in each.names.items()}
+        return root, files
+
 
 def _count(number: int, what: str) -> str:
     return f"{number:,} {what}{'' if number == 1 else 's'}"

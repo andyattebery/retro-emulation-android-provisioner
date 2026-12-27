@@ -16,6 +16,7 @@ from reap.appdata import Facts, Key, Mapping, find_key, same_value
 from reap.device.adb import DeviceLike, MissingFile
 from reap.errors import DeviceError
 from reap.run import Asked
+from reap.settings.arriving import Arriving
 from reap.settings.formats import Document, FormatError, parse
 from reap.settings.places import AppContext, FolderMove, Given, Located, locate
 from reap.settings.wanted import Instruction, KeyChange, Scoped
@@ -95,7 +96,8 @@ class Copies:
     """One system's files to copy into one of an app's folders (writing.md#system-files): `files` holds each file's path
     under `source`, your folder for the system, its path under `target`, and its size. `target` is the app's folder, or the
     one in it that the system's core looks in. `to_make`: it isn't there yet, and the app makes it in its first run, which
-    needs no taps. `waits`: it isn't there either, and you have to open the app for it."""
+    needs no taps. `waits`: it isn't there either, and you have to open the app for it. `arriving`: how many of the files your
+    library is still to bring."""
 
     system: str
     source: str
@@ -103,6 +105,7 @@ class Copies:
     files: tuple[tuple[str, str, int], ...]
     to_make: bool = False
     waits: bool = False
+    arriving: int = 0
 
 
 @dataclass
@@ -127,7 +130,8 @@ class AppWork:
     frontend's artwork folder (reap.settings.artwork). `recorded`
     maps a core options file to its options that are as wanted already and aren't on record so: `plan` lists it and `apply` records
     them. `in_effect` maps each options file's path to the options in effect for it, each with whether you typed it for that file, and `right`
-    holds the paths of those that need nothing written: all is as the config wants."""
+    holds the paths of those that need nothing written: all is as the config wants. `arriving` holds the system files your library is
+    about to bring, which count as there: none in `apply`."""
 
     key: str
     package: str
@@ -159,6 +163,7 @@ class AppWork:
     recorded: dict[str, Recorded] = field(default_factory=dict)
     in_effect: dict[str, dict[str, bool]] = field(default_factory=dict)
     right: set[str] = field(default_factory=set)
+    arriving: Arriving = field(default_factory=Arriving)
 
 
 def _lost(dev: DeviceLike) -> bool:
@@ -179,11 +184,12 @@ def _listing(dev: DeviceLike, folder: str) -> list[str]:
 class Reads:
     """What one app's work asks the device, each asked once: whether a path is there, where each place is, and each
     file's Document, a scoped place's for each of its files asked for. A file that can't be read or parsed has its
-    problem in `problems`, by its shown name, and no Document; a settings copy's is in `unread` instead.
-    `ctx` is set once the AppContext holding `read_key` and `exists` is built."""
+    problem in `problems`, by its shown name, and no Document; a settings copy's is in `unread` instead. What is `arriving`
+    counts as there. `ctx` is set once the AppContext holding `read_key` and `exists` is built."""
 
-    def __init__(self, dev: DeviceLike, app: str, facts: Facts):
+    def __init__(self, dev: DeviceLike, app: str, facts: Facts, arriving: Arriving | None = None):
         self.dev, self.app, self.facts = dev, app, facts
+        self.arriving = arriving if arriving is not None else Arriving()
         self.ctx: AppContext | None = None
         self.problems: dict[str, str] = {}
         self.unread: dict[str, str] = {}
@@ -193,7 +199,7 @@ class Reads:
 
     def exists(self, path: str) -> bool:
         if path not in self._exists:
-            self._exists[path] = self.dev.exists(path)
+            self._exists[path] = self.arriving.holds(path) or self.dev.exists(path)
         return self._exists[path]
 
     def located(self, name: str, scoped: Scoped | None = None, given: Given | None = None) -> Located:
