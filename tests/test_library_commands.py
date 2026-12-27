@@ -9,7 +9,7 @@ from reap import cli
 from reap.library.tool import Ended
 from tests.apkbuild import make_apk
 from tests.fakelibrary import CARD, GB, INTERNAL, FakeLibrary, Watched, artwork, files, games, refusal, report
-from tests.fakes import FakeAdb, FakeDevice, InstallingDevice, device_props
+from tests.fakes import FakeAdb, FakeDevice, InstallingDevice, device_props, with_card
 from tests.test_doctor import run_doctor
 from tests.test_plan_apply_commands import run, web
 
@@ -58,8 +58,7 @@ def test_plan_lists_the_copies_around_the_settings(ws):
 def test_your_tool_and_a_folder_written_with_card_agree_by_its_path(ws):
     config = ws.root / "config.yaml"
     config.write_text(config.read_text(encoding="utf-8").replace(f"{CARD}/", "card:"), encoding="utf-8")
-    dev = device()
-    dev.on("sm list-volumes public", lambda command: "public:179,1 mounted 1234-ABCD\n")
+    dev = with_card(device())
     _, text = run(ws.root, ["plan"], dev, web())
     system_files, roms, _media = library_lines(text)
     assert "until they agree" not in text and f"-> {CARD}/BIOS " in system_files and f"-> {CARD}/ROMs " in roms
@@ -67,6 +66,9 @@ def test_your_tool_and_a_folder_written_with_card_agree_by_its_path(ws):
     _, text = run(ws.root, ["plan"], dev, web())
     assert (f"library: your copy tool puts games in {CARD}/ROMs and settings.folders.roms is {CARD}/Games (card:Games): set"
             " settings.folders.roms to card:ROMs.") in text
+    ws.answers(report(games(PSP, "PSP2", 3 * GB, root=f"{CARD}/Games")))
+    _, text = run(ws.root, ["plan"], dev, web())
+    assert f"puts games in {CARD}/Games/PSP2, and reap's folder for them is {CARD}/Games/psp (card:Games). No games" in text
 
 
 def applied(text):

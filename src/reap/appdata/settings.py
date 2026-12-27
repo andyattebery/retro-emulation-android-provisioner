@@ -143,7 +143,8 @@ class Setting:
                     " or give the card's whole path here")
         if not self.card:
             return CARD_REFUSED
-        return None if folder else "expected a folder on the SD card after `card:`, such as card:ROMs"
+        fits = folder and not {".", ".."} & set(folder.split("/"))
+        return None if fits else "expected a folder on the SD card after `card:`, such as card:ROMs"
 
 
 def _is_number(value: Any, whole: bool = False) -> bool:

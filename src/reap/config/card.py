@@ -28,17 +28,21 @@ def put_on_card(resolved: Resolved, device: DeviceLike) -> Resolved:
 
 
 def card_root(device: DeviceLike, keys: str, instead: str) -> str:
-    """The folder of the device's SD card, its one removable volume that is mounted. ConfigError where there is none, or more than one:
+    """The folder of the device's SD card, its one removable volume. ConfigError where there is none or more than one, or no folder of it:
     `keys` is what in the config needs the card, and `instead` what you can do other than put one in or take one out."""
     volumes = removable_volumes(device)
-    mounted = [volume.path for volume in volumes if volume.path is not None]
-    if len(mounted) == 1:
-        return mounted[0]
-    if mounted:
-        raise ConfigError(f"{keys}: this device has {len(mounted)} removable volumes, {' and '.join(mounted)}, and reap doesn't guess"
+    if len(volumes) > 1:
+        each = " and ".join(volume.path or f"one that is {volume.state}" for volume in volumes)
+        raise ConfigError(f"{keys}: this device has {len(volumes)} removable volumes, {each}, and reap doesn't guess"
                           f" which is the card: take one out, or {instead}")
-    states = ", ".join(dict.fromkeys(volume.state for volume in volumes))
-    why = f"Android has this device's SD card as {states}, not mounted" if states else "this device has no SD card"
+    if not volumes:
+        why = "this device has no SD card"
+    elif (path := volumes[0].path) is None:
+        why = f"Android has this device's SD card as {volumes[0].state}, with no folder reap can use"
+    elif not device.exists(path):
+        why = f"there is no {path}, though Android has that volume mounted: it may be a USB stick, which apps can't reach as they do a card"
+    else:
+        return path
     raise ConfigError(f"{keys}: {why}. Put a card in, or {instead}")
 
 

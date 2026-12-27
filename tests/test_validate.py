@@ -269,6 +269,15 @@ def test_only_the_folders_your_library_fills_can_be_on_the_card():
     assert "would take every folder to the card, your saves with them" in lines["device.storage"]
     for key in ("settings.folders.roms", "settings.folders.system_files"):
         assert "expected a folder on the SD card after `card:`, such as card:ROMs" in lines[key]
+    for folder in ("card:.", "card:..", "card:ROMs/../..", "card:./"):
+        assert "expected a folder on the SD card after `card:`" in problems({"settings": {"folders": {"roms": folder}}})
+
+
+def test_card_is_no_part_of_what_reap_writes_for_an_app():
+    message = problems({"apps": {"esde": {"raw": {"es_settings.xml": {"MediaDirectory": "card:media"}}},
+                                 "retroarch": {"data_folder": "card:RetroArch"}}})
+    assert "MediaDirectory: `card:` is for folders.roms and folders.system_files; a key of the app's own is written as it is here" in message
+    assert "apps.retroarch.data_folder: `retroarch` decides where its data goes, so it can't be set" in message  # by its whole path either
 
 
 def test_a_config_nobody_gave_a_card_is_never_taken_for_a_folder_of_that_name():

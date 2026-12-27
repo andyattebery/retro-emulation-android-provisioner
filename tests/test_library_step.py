@@ -379,6 +379,13 @@ def test_folders_on_another_storage_name_the_line_to_write(tmp_path, tool):
     assert not got.first.changes and not got.last.changes
 
 
+@pytest.mark.parametrize("card", [402 * GB, None])  # beside a card, and on a device with none
+def test_a_folder_that_isnt_on_the_card_is_named_whole(tmp_path, tool, card):
+    tool.answers(report(games("nintendo_snes", "snes", 3 * GB, root=f"{INTERNAL}/Games"), card=card))
+    [problem] = plans(tmp_path, tool, folders="").last.problems
+    assert f"set settings.folders.roms to {INTERNAL}/Games. No games" in problem
+
+
 def test_one_systems_folder_that_differs_names_both(tmp_path, tool):
     tool.answers(report(games("sony_playstation", "ps1", 3 * GB)))
     assert plans(tmp_path, tool).last.problems == [

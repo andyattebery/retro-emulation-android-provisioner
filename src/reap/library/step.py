@@ -171,13 +171,13 @@ class _LibraryStep:
         report, what = plan.data.report, WORDS[kind]
         if (differ := disagreement(report, kind, root, folders)) is not None:
             theirs, ours = differ
+            yours = run.resolved.on_card.get(tuple(setting.split(".")))
+            written = f" ({yours})" if yours is not None else ""
             if ours == root:
-                yours = run.resolved.on_card.get(tuple(setting.split(".")))
-                written = f" ({yours})" if yours is not None else ""
                 to = _to_write(report, theirs)
                 fix = f"your copy tool puts {what} in {theirs} and {setting} is {ours}{written}: set {setting} to {to}"
             else:
-                fix = f"your copy tool puts {what} in {theirs}, and reap's folder for them is {ours}"
+                fix = f"your copy tool puts {what} in {theirs}, and reap's folder for them is {ours}{written}"
             plan.problems.append(f"library: {fix}. No {what} are copied until they agree")
             return False
         if not any(each.send_files for each in report.of(kind)):

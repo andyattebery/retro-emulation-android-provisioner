@@ -394,6 +394,9 @@ def _check_raw_level(level, path, prefix, facts, file, paths, problems, format, 
         elif key is not None:
             if isinstance(value, dict):
                 problems.add(f"{path}: `{part}` is a key, not a section")
+            elif on_the_card(value) is not None:
+                problems.add(f"{path}.{part}: `card:` is for folders.roms and folders.system_files; a key of the app's own is written as it"
+                             " is here, so give the card's whole path, /storage/ and its id")
             elif (message := refusal(key) or check_raw_value(key, value, format)) is not None:
                 problems.add(f"{path}.{part}: {message}")
         elif any(len(other) > len(full) and other[: len(full)] == full for other in paths):
@@ -496,14 +499,13 @@ def _check_data_folder(value, here, app, problems, apps) -> None:
     if no_folder(value):  # what leaves a `folders.*` place alone would be a folder's name here
         problems.add(f"{path}: expected a path on the device, not none; leave data_folder out to keep the app's data where it is")
         return
-    if on_the_card(value) is not None:
-        problems.add(f"{path}: {CARD_REFUSED}")
-        return
     stored = apps.stored(app)
     if stored is None:
         problems.add(f"{path}: `{app}` has no stored scan")
     elif not data_folder_moves(stored.facts):
         problems.add(f"{path}: `{app}` decides where its data goes, so it can't be set")
+    elif on_the_card(value) is not None:
+        problems.add(f"{path}: {CARD_REFUSED}")
     elif (mapping := apps.mapping(app)) is not None:
         last = value.rstrip("/").rsplit("/", 1)[-1]
         for refusal in mapping.refusals:

@@ -9,7 +9,7 @@ from reap.config.resolve import resolve
 from reap.device.facts import read_facts
 from reap.errors import ConfigError
 from tests.fakelibrary import CARD
-from tests.fakes import FakeDevice, InstallingDevice, device_props
+from tests.fakes import FakeDevice, InstallingDevice, device_props, with_card
 from tests.test_plan_apply_commands import run, web
 
 ONE = "public:179,1 mounted 1234-ABCD\n"
@@ -26,9 +26,7 @@ FOLDERS = "settings: {folders: {roms: card:ROMs, system_files: card:BIOS}}\n"
 
 
 def carded(volumes=ONE, connection="FAKE1", serial="THOR0001", kind=InstallingDevice):
-    device = kind(connection, device_props(**{"ro.serialno": serial}))
-    device.on(ASK, lambda command: volumes)
-    return device
+    return with_card(kind(connection, device_props(**{"ro.serialno": serial})), volumes)
 
 
 def merged(user, volumes=ONE):
@@ -45,7 +43,7 @@ def test_each_devices_own_card():
 
 def test_an_apps_own_folder_and_a_storage_of_your_own():
     user = {"device": {"storage": "/storage/emulated/0/Emulation"},
-            "apps": {"ppsspp": {"settings": {"folders": {"roms": "Card:/Games/PSP/"}}}}}
+            "apps": {"ppsspp": {"settings": {"folders": {"roms": "Card: /Games/PSP/ "}}}}}
     got = merged(user)[0]
     assert got.values["apps"]["ppsspp"]["settings"]["folders"]["roms"] == f"{CARD}/Games/PSP"
     assert got.values["settings"]["folders"]["roms"] == "ROMs"  # the others stay under device.storage
@@ -62,22 +60,41 @@ def root(volumes):
     return card_root(carded(volumes, kind=FakeDevice), "library.artwork (card)", "set library.artwork to internal")
 
 
-@pytest.mark.parametrize("volumes", [ONE, ONE + "public:8,1 unmounted null\n"])
-def test_the_one_mounted_volume_is_the_card(volumes):
+GONE = "public:8,1 removed null\npublic:8,17 bad_removal 5678-EF01\n"
+
+
+@pytest.mark.parametrize("volumes", [ONE, ONE.replace("mounted", "mounted_ro"), ONE + GONE, "Volumes:\nprivate mounted null\n" + ONE])
+def test_the_one_volume_there_is_the_card(volumes):
     assert root(volumes) == CARD
+
+
+NO_FOLDER = "Android has this device's SD card as {}, with no folder reap can use"
 
 
 @pytest.mark.parametrize("volumes, why, do", [
     ("", "this device has no SD card", "Put a card in"),
-    ("public:179,1 unmountable null\n", "Android has this device's SD card as unmountable, not mounted", "Put a card in"),
-    ("public:179,1 ejecting 1234-ABCD\n", "Android has this device's SD card as ejecting, not mounted", "Put a card in"),
+    (GONE, "this device has no SD card", "Put a card in"),
+    ("private mounted null\n", "this device has no SD card", "Put a card in"),  # a card adopted as internal storage
+    ("public:179,1 unmountable null\n", NO_FOLDER.format("unmountable"), "Put a card in"),
+    ("public:179,1 ejecting 1234-ABCD\n", NO_FOLDER.format("ejecting"), "Put a card in"),
+    ("public:179,1 mounted null\n", NO_FOLDER.format("mounted"), "Put a card in"),
+    ("public:179,1 mounted \n", NO_FOLDER.format("mounted"), "Put a card in"),
     (TWO, "this device has 2 removable volumes, /storage/1234-ABCD and /storage/5678-EF01, and reap doesn't guess", "take one out"),
+    ("public:179,1 checking 1234-ABCD\npublic:8,1 mounted 5678-EF01\n",
+     "this device has 2 removable volumes, one that is checking and /storage/5678-EF01, and reap doesn't guess", "take one out"),
 ])
 def test_no_one_card_is_a_problem_that_names_who_asked_and_what_else_to_do(volumes, why, do):
     with pytest.raises(ConfigError) as caught:
         root(volumes)
     assert str(caught.value).startswith(f"library.artwork (card): {why}")
     assert str(caught.value).endswith(f"{do}, or set library.artwork to internal")
+
+
+def test_a_volume_android_gives_apps_no_folder_of_isnt_the_card():
+    device = carded(kind=FakeDevice)
+    device.remote_dirs.clear()
+    with pytest.raises(ConfigError, match=f"library.artwork: there is no {CARD}, though Android has that volume mounted"):
+        card_root(device, "library.artwork", "set it to internal")
 
 
 def test_without_a_card_each_folder_written_with_card_is_named():
