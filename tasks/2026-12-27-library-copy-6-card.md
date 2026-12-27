@@ -1,7 +1,7 @@
 # Library copy, piece 6: `card:` in a folder
 
 ## Status: In progress
-Started: 2026-12-27 00:35 CST · Updated: 2026-12-27 00:35 CST
+Started: 2026-12-27 00:35 CST · Updated: 2026-12-27 00:41 CST
 Docs, then the plan, then the build, on `claude/funny-swartz-63c34e`.
 
 ## Goal
@@ -26,6 +26,12 @@ card, so one config serves several handhelds.
 ## Progress
 - 2026-12-27 00:35 CST: read the design, the earlier pieces' records, and how folders and storages are worked out. Library copy 5 was
   told which files this piece changes.
+- 2026-12-27 00:41 CST: docs committed (`8963b37`). The code was drafted in a scratch copy and `plans/2026-12-27-library-copy-6-card.md` made from it.
+  Pre-flight: the plan's blocks applied to a fresh clone give the draft, file for file; each task's tests fail before its code and pass after
+  it; both suites 3,601 passed, 1 skipped. It caught one fault in the plan, a block cut short by a line, and it is fixed.
+- 2026-12-27 00:41 CST: the pre-flight's backlog lines that touch the same files, none of them settled or made worse here: `data_folder: none` (`_check_data_folder`), the
+  `PSP` folder in any case (same place), folders per core (`_check_settings`), a pick on a card whose id isn't `XXXX-XXXX`
+  (`uri_to_path`): `card:` finds such a card, but the pick still can't be read back. No line names piece 6 or `card:`.
 
 ## Open / blocked
 - No handheld here: that `sm list-volumes public` prints what reap reads is from Android's source as known, not seen on a device.
