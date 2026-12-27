@@ -208,8 +208,10 @@ From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-w
   gets no report (`--no-library`, or the library can't be reached) can't tell, so where the app's mapping gives no size for the file it is
   copied to the app, and later keeps the whole one out: `plan` then says to delete it. `library.json` holds how much was left, not of which files; a
   warning from that, or the names kept there, would close it. (src/reap/settings/step.py, `_from_library`; src/reap/library/record.py)
-- 2026-12-25 library-copy-design → piece 5 of the library copy: an old set left on a device counts against the room and
-  nothing in reap lists it; `copy-library leftovers` does. Whether `plan` should name it. (plans/2026-12-25-library-copy-design.md)
+- 2026-12-27 library copy 5 → the first real copy of artwork to a card: check 76, that ES-DE shows it from a `MediaDirectory` reap set, and that the copy tool takes
+  `--esde-dir sd` and `--rom-variant` from reap. (docs/topics/devices.md, "Open checks")
+- 2026-12-27 library copy 5 → whoever next works on ES-DE's places: with `apps.esde.raw` naming a `MediaDirectory` and an ES-DE never opened, the artwork is copied
+  there before ES-DE has the key, which the next `apply` writes; with `library.artwork` it waits. (src/reap/settings/artwork.py, `plan_artwork`)
 - 2026-12-24 shader plan S3 → whoever first gives the N64 or the Saturn a look: whether a Slang look shows for their cores, which
   draw with OpenGL ES themselves. Neither has one by default. (docs/topics/writing.md, "RetroArch's shader presets")
 - 2026-12-24 shader plan S3 → the other half of display plan 4's Task 10 (the 8 Gen 2): thirteen systems have a built-in

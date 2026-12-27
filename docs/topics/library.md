@@ -45,20 +45,21 @@ systems:
 - **`folders.roms: none` with `games` in `copy`** is an error: reap couldn't tell an app where the games are.
 - **`--no-library`,** on `plan`, `apply` and `by-hand`, leaves the library out of one run.
 
-## The two steps
+## The steps
 
-| step | where in the run | asks about |
+| step | where in the run | does |
 |---|---|---|
-| `library files` | before the settings step | system files |
-| `library games` | last, after the Obtainium import | games, then artwork |
+| `library files` | before the settings step | copies the system files |
+| `library artwork` | after the settings step, before the Obtainium import | asks about the games and the artwork, and points ES-DE at [`library.artwork`'s folder](#where-the-artwork-goes) |
+| `library games` | last, after the Obtainium import | copies the games, then the artwork |
 
-*Why two:* the apps need their system files to be set up, and those are small. The games are large, and nothing else in a run
-needs them. *Why each asks for its own report:* where the artwork goes depends on where ES-DE's artwork folder is, which the
+*Why two copies:* the apps need their system files to be set up, and those are small. The games are large, and nothing else in a run
+needs them. *Why each has a report of its own:* where the artwork goes depends on where ES-DE's artwork folder is, which the
 settings step works out.
 
-Each step does this:
+For each copy:
 
-1. It starts the tool for this device and reads the report.
+1. reap starts the tool for this device and reads the report.
 2. It checks that the tool and reap [agree](#how-the-two-tools-stay-in-step) on the folders.
 3. It works out whether each kind [fits](#space).
 4. It lists a line for each kind that has something left to copy, and `apply` has the tool copy it.
@@ -159,7 +160,7 @@ next `apply` goes on from there the same way.
 Some apps make their files only after you've opened them, and the `apply` after that writes to them. That `apply` can run from
 another terminal while the first is still copying:
 
-- **The copying run holds a lock,** `library.lock` beside the device's `state.json`. A run that finds it held leaves both library
+- **The copying run holds a lock,** `library.lock` beside the device's `state.json`. A run that finds it held leaves the library's
   steps out, asks the tool nothing, and says so: `library: reap is copying to this device now (begun by process 4711 at 21:40): left out of this run`.
   An `apply` whose plan was made before the copy began says the same when it gets to the games, and leaves them to the other run.
 - **It is the operating system's lock on the file,** which goes when the process does. A run that was killed never blocks the next, and the
@@ -178,8 +179,8 @@ ES-DE looks for its artwork in one folder, and the copy goes there:
 **A device without ES-DE** gets no artwork, and `plan` notes that. Nor does one with an ES-DE that reap isn't setting up: reap doesn't know where
 that one looks, and the note says how to have reap set it up.
 
-**`library.artwork: card`** (or `internal`) keeps the artwork on that storage. The `library games` step sets `MediaDirectory` to
-`ES-DE/downloaded_media` there, the one folder on a storage your copy tool puts artwork in, and has the artwork copied to it:
+**`library.artwork: card`** (or `internal`) keeps the artwork on that storage. The `library artwork` step sets `MediaDirectory` to
+`ES-DE/downloaded_media` there, the one folder on a storage your copy tool puts artwork in, and the last step has it copied to it:
 
 ```
   set              esde           es_settings.xml          MediaDirectory                 '' -> '/storage/1234-ABCD/ES-DE/downloaded_media'   (library.artwork)
@@ -188,9 +189,12 @@ that one looks, and the note says how to have reap set it up.
 
 - **Where ES-DE looks there already,** nothing is written.
 - **Only where the artwork is about to be copied there, or is there already.** Where it doesn't fit, waits for the games, or the library couldn't be asked,
-  ES-DE keeps the folder it has, with what is in it. *Why this step and not the settings step:* only here does reap know that.
-- **It is written before the games are copied,** and ES-DE is closed for it ([writing.md](writing.md#closing-an-app)): hours later you may be using it. So ES-DE
-  shows no new artwork until the games are done and the artwork follows. Where the key can't be written, the games are copied and the artwork isn't, since ES-DE wouldn't find it.
+  ES-DE keeps the folder it has, with what is in it. *Why a step of its own:* the settings step plans before reap knows that.
+- **ES-DE is closed for it** ([writing.md](writing.md#closing-an-app)), so it comes before the Obtainium import, whose dialog nothing may cover, and before the
+  games: hours later you may be using ES-DE. Until the games are done and the artwork follows, ES-DE shows none; where a copy is stopped before that, until the
+  `apply` that finishes it.
+- **Where the key can't be written,** the games are copied and the artwork isn't, since ES-DE wouldn't find it. The same goes for a `MediaDirectory` under
+  `apps.esde.raw`. And where reap can't read ES-DE's file, it can't tell where ES-DE looks: no artwork is copied, and a note says so.
 - **On a new device it takes another `apply`,** after you have opened ES-DE, which makes the file that holds the key. The same goes while ES-DE's data folder, which
   has that file, is still to be picked. Until then the artwork waits, and `plan` says so. The games don't wait.
 - **Artwork in the old folder stays there,** and ES-DE no longer sees it: `plan` warns how many items that is. reap moves none of it, and the copy brings your library's again. A
@@ -202,7 +206,7 @@ that one looks, and the note says how to have reap set it up.
   again leaves it where it is.
 
 **A folder the tool can't fill.** Where ES-DE looks anywhere else, as when you picked another data folder in ES-DE's setup than the one reap went by, no artwork
-is copied. A note names both folders, says how much is in the tool's already, and gives the line that points ES-DE at it:
+is copied. A note names both folders, says how much is in the tool's already, and, where there is room, gives the line that points ES-DE at it:
 
 ```
   note             library: artwork isn't copied: ES-DE looks in /storage/emulated/0/Frontend/downloaded_media, and your copy tool puts it in /storage/emulated/0/ES-DE/downloaded_media, where 18.9 GB of it is already. library.artwork: internal points ES-DE there
@@ -267,7 +271,7 @@ What comes back in place of a report:
 | the command can't be started, ends with no report, or prints one reap can't read | a problem that says which |
 | a report about another device, that names a system or a kind reap didn't ask about or says nothing of one it did, that has another set than the one you picked, or that keeps another room free than `library.keep_free` | a problem |
 
-After any of these the library's second step doesn't ask again. Only the library stops: the run's other steps carry on.
+After any of these reap doesn't ask again in that run. Only the library stops: the run's other steps carry on.
 
 **Folders missing from your library.** The report leaves out a folder your library's machine doesn't have, and says so. reap
 notes which systems that is, but for artwork, which some systems don't have. When every folder of a kind is missing, that kind has
@@ -299,8 +303,8 @@ in the order system files, games, artwork.
 - **For games the problem names the largest systems:** what each still has to copy, the set it takes, and what your library's other sets of it measure, since a set's name
   says nothing of its size. It names three, and up to six where three don't come to what is lacking. Pick another set for one, or `none`, and
   `plan` again shows the new total.
-- **Games of a set you no longer copy stay on the device,** and count against the room: reap deletes nothing, and the report doesn't name them. Where
-  the games don't fit and part of them is there already, a note says so and names the tool's `leftovers`, which lists such files.
+- **Games of a set you no longer copy stay on the device,** and count against the room: reap deletes nothing, and the report doesn't tell of them. Where
+  the games don't fit, a note says so and names the tool's `leftovers`, which lists such files.
 - **Where the artwork would fit on the other storage,** after the system files and games that are to go there, the warning says so, with the line that moves it.
 - **Artwork on the games' storage waits for them:** when the games don't fit, or the tools don't agree on their folder, it isn't
   copied either. On a storage of its own it doesn't wait.

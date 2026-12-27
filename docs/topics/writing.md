@@ -1069,7 +1069,7 @@ same with `--move-files` or without:
   warning          esde           2 items in /storage/emulated/0/ROMs won't be seen after the change; reap never moves ROMs
 ```
 
-ES-DE's artwork isn't moved either, when `library.artwork` has the library's last step point ES-DE at another storage
+ES-DE's artwork isn't moved either, when `library.artwork` has ES-DE pointed at another storage
 ([library.md](library.md#where-the-artwork-goes)).
 
 - **By default, reap warns.** `plan` names the old folder and how many items it holds (a file or a folder

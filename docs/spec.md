@@ -85,7 +85,7 @@ checked, and on which device.
   the app's own import, automation over adb, or by hand.
 - **Library:** your games, system files and artwork, on a machine of yours. Your **copy tool** copies it to a device, and a
   **set** is one of the versions of a system's games it offers.
-- **Step:** one stage of a run: apps, grants, cores, library files, settings, Obtainium import, library games. Something reap asks you to
+- **Step:** one stage of a run: apps, grants, cores, library files, settings, library artwork, Obtainium import, library games. Something reap asks you to
   do yourself is an **instruction**; what automation does over adb is its **actions**.
 - **Tier:** one of the seven sources of the config waterfall. A **layer** is a level of reap's code.
 - **Revision:** a numbered stage of reap's scope: revision 1 is installation, revision 2 is settings.

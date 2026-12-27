@@ -355,7 +355,7 @@ def test_artwork_on_its_own_storage_goes_though_the_games_dont(tmp_path, tool):
 
 
 def test_games_that_dont_fit_name_the_largest_with_their_sets(tmp_path, tool):
-    tool.answers(report(games("nintendo_snes", "snes", 30 * GB, 20 * GB, tidy=9 * GB, all=60 * GB),
+    tool.answers(report(games("nintendo_snes", "snes", 30 * GB, 20 * GB, all=60 * GB, tidy=9 * GB),
                         games("sony_playstation", "psx", 431 * GB, minimal=23 * GB)))
     got = plans(tmp_path, tool).last
     [problem] = got.problems
@@ -515,6 +515,8 @@ def test_artwork_the_tool_cant_put_where_es_de_looks_is_a_note(tmp_path, tool):
         f"{says}, where 2.0 GB of it is already. library.artwork: internal points ES-DE there"]
     tool.answers(report(artwork("snes", "nintendo_snes", 3 * GB), internal=12 * GB))
     assert plans(tmp_path, tool, media=f"{INTERNAL}/Media").last.notes == [says]  # no room there: the line wouldn't help
+    tool.answers(report(games("nintendo_snes", "snes", 431 * GB), artwork("snes", "nintendo_snes", GB, root=CARD_MEDIA)))
+    assert "library.artwork" not in plans(tmp_path, tool, media=f"{CARD}/Media").last.notes[-1]  # there it would wait for the games
     tool.answers(report(artwork("snes", "nintendo_snes", GB, root=f"{INTERNAL}/Pictures")))  # another tool's own folder
     assert plans(tmp_path, tool, media=f"{INTERNAL}/Media").last.notes == [
         f"library: artwork isn't copied: ES-DE looks in {INTERNAL}/Media, and your copy tool puts it in {INTERNAL}/Pictures"]
