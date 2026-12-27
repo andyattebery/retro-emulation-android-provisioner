@@ -55,6 +55,20 @@ def test_plan_lists_the_copies_around_the_settings(ws):
     assert [call["serial"] for call in ws.calls] == ["FAKE1", "FAKE1"]
 
 
+def test_your_tool_and_a_folder_written_with_card_agree_by_its_path(ws):
+    config = ws.root / "config.yaml"
+    config.write_text(config.read_text(encoding="utf-8").replace(f"{CARD}/", "card:"), encoding="utf-8")
+    dev = device()
+    dev.on("sm list-volumes public", lambda command: "public:179,1 mounted 1234-ABCD\n")
+    _, text = run(ws.root, ["plan"], dev, web())
+    system_files, roms, _media = library_lines(text)
+    assert "until they agree" not in text and f"-> {CARD}/BIOS " in system_files and f"-> {CARD}/ROMs " in roms
+    config.write_text(config.read_text(encoding="utf-8").replace("card:ROMs", "card:Games"), encoding="utf-8")
+    _, text = run(ws.root, ["plan"], dev, web())
+    assert (f"library: your copy tool puts games in {CARD}/ROMs and settings.folders.roms is {CARD}/Games (card:Games): set"
+            " settings.folders.roms to card:ROMs.") in text
+
+
 def applied(text):
     """What `apply` printed after its plan."""
     return text.split("\nTHOR0001:\n")[1].splitlines()
