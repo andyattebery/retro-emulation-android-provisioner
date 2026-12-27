@@ -56,6 +56,7 @@ class DeviceState:
     def __init__(self, path: Path, data: dict):
         self.path = Path(path)
         self.data = data
+        self._written: str | None = None  # what the file holds, as far as this run knows
 
     @classmethod
     def load(cls, path: Path) -> DeviceState:
@@ -65,11 +66,14 @@ class DeviceState:
         data = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
         if not isinstance(data, dict):
             raise ValueError("not a JSON object")
+        written = json.dumps(data, sort_keys=True)
         for section in ("pack", "obtainium_import"):
             # A file from while the pack had two files also names the variant. It's ignored and goes with the next write.
             if isinstance(data.get(section), dict):
                 data[section].pop("variant", None)
-        return cls(path, {**json.loads(json.dumps(EMPTY)), **data})
+        state = cls(path, {**json.loads(json.dumps(EMPTY)), **data})
+        state._written = written
+        return state
 
     def record_pack(self, tag: str) -> None:
         self.data["pack"] = {"tag": tag}
@@ -230,4 +234,9 @@ class DeviceState:
                 }
 
     def save(self) -> None:
-        write_json_atomic(self.path, self.data)
+        """Writes the file only where something changed since this run last read or wrote it: during the long copy of a library
+        another run may be the one that writes here (docs/topics/library.md#a-second-run-beside-the-copy)."""
+        data = json.dumps(self.data, sort_keys=True)
+        if data != self._written:
+            write_json_atomic(self.path, self.data)
+            self._written = data

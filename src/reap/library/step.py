@@ -1,24 +1,28 @@
 """The library's two steps (docs/topics/library.md#the-two-steps): the system files before the settings step, the games and the
-artwork last. Each asks your copy tool what a copy would do to this device, checks the answer and lists what is left.
-`apply` doesn't copy yet: it lists the same copies as yours to do."""
+artwork last. Each asks your copy tool what a copy would do to this device, checks the answer and lists what is left. The games
+step then has the tool copy it; the files step doesn't yet, and lists the same copies as yours to do."""
 
 from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from pathlib import Path
 
 from reap.appdata import Apps
 from reap.config.library import Library, library_of
 from reap.config.paths import volume_of, your_folder
 from reap.errors import LibraryError
-from reap.library.check import Room, disagreement, room, size
+from reap.library import record
+from reap.library.check import Room, disagreement, duration, room, size
 from reap.library.report import MISSING, NO_PLACE, NONE_IN_LIBRARY, Refusal, Report
-from reap.library.tool import ask
+from reap.library.tool import ask, copy
 from reap.run import Asked, DeviceRun, Outcome, StepPlan
 
 WORDS = {"system_files": "system files", "games": "games", "artwork": "artwork"}
 ON = {"card": "the card", "internal": "internal storage"}
-NOT_YET = "library: reap doesn't copy yet, so `apply` leaves these to you: run your copy tool"
+NOT_YET = "library: reap doesn't copy the system files yet, so `apply` leaves them to you: run your copy tool"
+GOES_ON = "the next apply goes on from there"
+SPEED_FROM = 10**9  # bytes: a smaller copy is mostly the tool getting ready, and says nothing of how long a large one takes
 
 
 @dataclass(frozen=True)
@@ -37,13 +41,14 @@ class Copying:
 
 @dataclass
 class LibraryPlan:
-    """One step's data. `taken` is what its copies add to each storage. `stopped` says the tool gave no report, so the other
-    step doesn't ask again."""
+    """One step's data. `taken` is what its copies add to each storage. `stopped` says the tool gave no report or a copy is
+    running, so the other step doesn't ask. `speed` is what the last games copy to this device ran at, in bytes a second."""
 
     report: Report | None = None
     copies: list[Copying] = field(default_factory=list)
     taken: dict[str, int] = field(default_factory=dict)
     stopped: bool = False
+    speed: float | None = None
 
 
 def _count(number: int, what: str) -> str:
@@ -59,11 +64,28 @@ def _names(systems: list[str]) -> str:
     return systems[0] if len(systems) == 1 else f"{', '.join(systems[:-1])} and {systems[-1]}"
 
 
-def _unchecked(plan: StepPlan, why: str) -> None:
-    """Something reap couldn't look at: a note, and a line for `reap by-hand`, since what is left to copy is still yours."""
-    plan.notes.append(f"library: {why}")
-    plan.asked.append(Asked("library", f"copy what is left of your library, which reap couldn't see: {why}", unseen=True))
+def _folder(run: DeviceRun) -> Path:
+    """Where the record and the lock of this device's copies are: beside its state.json."""
+    return run.ctx.workspace.device_dir(run.facts.serial)
+
+
+def _unchecked(plan: StepPlan, why: str, last: str = "") -> None:
+    """Something reap couldn't look at: a note, with what the `last` report said, and a line for `reap by-hand`."""
+    plan.notes.append(f"library: {why}{last}")
+    plan.asked.append(Asked("library", f"run `reap apply` again once reap can see your library: {why}", unseen=True))
     plan.unchecked = True
+
+
+def _last(run: DeviceRun, kinds: tuple[str, ...]) -> str:
+    """What the last reports said of these kinds, as a sentence to add; "" when there was none. Its day is the oldest one's."""
+    on_record = record.load(_folder(run)).kinds
+    known = {kind: on_record[kind] for kind in kinds if kind in on_record}
+    if not known:
+        return ""
+    day = min(each.asked for each in known.values()).astimezone().date()
+    if left := sum(each.bytes for each in known.values()):
+        return f". It last reported {size(left)} still to copy on {day}"
+    return f". It last reported {'everything' if len(known) == len(kinds) else _names([f'the {WORDS[kind]}' for kind in known])} copied on {day}"
 
 
 class _LibraryStep:
@@ -73,10 +95,17 @@ class _LibraryStep:
         self.apps = apps if apps is not None else Apps()
 
     def _start(self, run: DeviceRun, *kinds: str) -> tuple[Library | None, list[str], StepPlan]:
-        """The device's library, the kinds of this step it copies, and a plan with nothing in it yet."""
-        library = library_of(run.values)
-        wanted = [kind for kind in kinds if library is not None and kind in library.copy and _systems(run)]
-        return library, wanted, StepPlan(self.name, data=LibraryPlan(), idle=True)
+        """The device's library, the kinds of this step it copies, and a plan with nothing in it yet. While another run copies to
+        this device there is no kind to copy, and the plan says so."""
+        library, plan = library_of(run.values), StepPlan(self.name, data=LibraryPlan(), idle=True)
+        if library is None or not library.copy or not _systems(run):
+            return library, [], plan
+        if (who := record.holder(_folder(run))) is not None:
+            plan.notes.append(f"library: reap is copying to this device now ({who}): left out of this run")
+            plan.unchecked = plan.data.stopped = True
+            return library, [], plan
+        plan.data.speed = record.load(_folder(run)).speed
+        return library, [kind for kind in kinds if kind in library.copy], plan
 
     def _ask(self, run: DeviceRun, plan: StepPlan, library: Library, kinds: list[str], artwork_on: str | None = None) -> Report | None:
         """The tool's report, which `plan` then has; None, with why in the plan, when it gave none or had nothing to compare."""
@@ -90,12 +119,13 @@ class _LibraryStep:
             return None
         if isinstance(got, Refusal):
             if got.unreachable:
-                _unchecked(plan, f"couldn't reach your library or the device ({got.message}): not checked")
+                _unchecked(plan, f"couldn't reach your library or the device ({got.message}): not checked", _last(run, library.copy))
             else:
                 plan.problems.append(f"library: your copy tool refuses: {got.message}")
             plan.data.stopped = True
             return None
         plan.data.report = got
+        record.save(_folder(run), {kind: sum(each.send_bytes for each in got.of(kind)) for kind in kinds if not got.missing(kind)})
         gone = [WORDS[kind] for kind in kinds if got.missing(kind)]
         if gone:
             _unchecked(plan, f"your library's machine has no folder of {' or '.join(gone)} for any of these systems: is the library's"
@@ -121,13 +151,13 @@ class _LibraryStep:
         left = [each for each in transfers if each.send_files]
         whole = sum(each.bytes for each in transfers)
         amount = size(here.need) if here.need == whole else f"{size(here.need)} of {size(whole)} still to copy"
+        speed = plan.data.speed if kind == "games" else None  # thousands of small pictures go at a speed of their own
+        takes = f"; about {duration(here.need / speed)} at the last copy's {speed / 10**6:.1f} MB/s" if speed else ""
         plan.lines.append(f"  {'library':<16} {WORDS[kind]:<14} {_count(len(left), 'system')}, {amount} -> {root}"
-                          f"   (fits: {size(here.spare)} spare, keeping {here.keep / 10**9:g})")
-        copying = Copying(kind, len(left), here.need, root)
-        plan.data.copies.append(copying)
+                          f"   (fits: {size(here.spare)} spare, keeping {here.keep / 10**9:g}{takes})")
+        plan.data.copies.append(Copying(kind, len(left), here.need, root))
         plan.data.taken[here.storage] = plan.data.taken.get(here.storage, 0) + here.need
-        plan.asked.append(Asked("library", f"copy the {copying.text} with your copy tool: reap doesn't copy yet", unseen=False))
-        plan.changes = plan.waiting = True
+        plan.changes = True
         plan.idle = False
 
     def _files_or_games(
@@ -154,9 +184,70 @@ class _LibraryStep:
         self._list(plan, kind, root, here)
         return True
 
-    def apply(self, run: DeviceRun, plan: StepPlan, earlier: dict[str, StepPlan]) -> list[Outcome]:
-        return [Outcome(True, f"library: {copying.text} not copied: reap doesn't copy yet; run your copy tool", pending=True)
-                for copying in plan.data.copies]
+    def _copy(self, run: DeviceRun, plan: StepPlan, aside: str = "") -> list[Outcome]:
+        """The step's copies made, a kind at a time, and what became of each. `aside` is what the line before the first one adds.
+        Nothing is asked before a copy: the tool works out for itself what the device lacks, and whether there is room."""
+        library, outcomes, copies = library_of(run.values), [], plan.data.copies
+        try:
+            with record.hold(_folder(run)) as lock:
+                if lock is None:
+                    return [Outcome(True, "library: another run is copying to this device now: left to that one")]
+                for index, copying in enumerate(copies):
+                    print(f"  the {WORDS[copying.kind]} copy starts now: {size(copying.bytes)}.{'' if index else aside} Ctrl-C stops it;"
+                          f" {GOES_ON}", file=run.ctx.out, flush=True)
+                    outcome, goes_on = self._copy_one(run, plan.data.report, library, copying, lock)
+                    outcomes.append(outcome)
+                    if not goes_on:
+                        outcomes += [Outcome(False, f"library: {later.text} not copied: this run ended with the {WORDS[copying.kind]} copy")
+                                     for later in copies[index + 1 :]]
+                        break
+        except LibraryError as exc:
+            outcomes.append(Outcome(False, f"library: {exc}"))
+        return outcomes
+
+    def _copy_one(self, run: DeviceRun, report: Report, library: Library, copying: Copying, lock: int) -> tuple[Outcome, bool]:
+        """One kind copied, and what a new report says of it: the tool's exit code alone doesn't say what the device has now. Also
+        whether another copy can follow."""
+        kind, what = copying.kind, WORDS[copying.kind]
+        on = report.of(kind)[0].storage if kind == "artwork" else None
+        ended = copy(library, run.device.connection_id, kind, _systems(run), on, lock)
+        stopped = ended.stopped
+        try:
+            left = self._left(run, report, library, kind, on, stopped)
+        except KeyboardInterrupt:  # you don't want to wait for the answer: the copy itself is over
+            left, stopped = None, True
+        how = f"you stopped the {what} copy" if ended.stopped else f"the {what} copy {{}} (exit {ended.code})"
+        if left is None:
+            fine = ended.code == 0 and not ended.stopped
+            how = how.format("ended" if fine else "stopped")
+            return Outcome(fine, f"library: {how} and reap can't ask what is left: run plan", pending=fine, stopped=stopped), False
+        sent = copying.bytes - sum(left.values())
+        speed = sent / ended.seconds if kind == "games" and sent >= SPEED_FROM and ended.seconds else None
+        record.save(_folder(run), {kind: sum(left.values())}, speed)
+        if not left:
+            text = f"library: {what} for {_count(copying.systems, 'system')} copied in {duration(ended.seconds)}"
+            return Outcome(True, text, stopped=ended.stopped), not ended.stopped
+        still = _names(list(left)) if not ended.stopped else _count(len(left), "system")
+        text = f"library: {how.format('ended')} with {size(sum(left.values()))} left for {still}: {GOES_ON}"
+        return Outcome(False, text, stopped=ended.stopped), not ended.stopped
+
+    def _left(
+        self, run: DeviceRun, before: Report, library: Library, kind: str, on: str | None, stopped: bool
+    ) -> dict[str, int] | None:
+        """What a new report has left of a kind just copied, in bytes by system; None when there is no such report. A system the
+        copy was for that the report has no folder of counts as left: the library's disk may be gone, with its machine still
+        answering."""
+        print(f"asking your copy tool what is left of the {WORDS[kind]}, which can take minutes"
+              + (": Ctrl-C again leaves that out" if stopped else ""), file=run.ctx.err, flush=True)
+        try:
+            got = ask(library, run.device.connection_id, [kind], _systems(run), on)
+        except LibraryError:
+            return None
+        if isinstance(got, Refusal) or got.missing(kind):
+            return None
+        there = {each.system for each in got.of(kind)}
+        lost = {each.system: each.send_bytes for each in before.of(kind) if each.send_files and each.system not in there}
+        return {**{each.system: each.send_bytes for each in got.of(kind) if each.send_files}, **lost}
 
 
 def _free(here: Room) -> str:
@@ -172,9 +263,20 @@ class LibraryFilesStep(_LibraryStep):
             return plan
         root = your_folder(run.values["device"]["storage"], run.values["settings"]["folders"]["system_files"])
         self._files_or_games(plan, "system_files", root, "settings.folders.system_files", {each: each for each in _systems(run)}, {})
-        if plan.data.copies:
+        for copying in plan.data.copies:
+            plan.asked.append(Asked("library", f"copy the {copying.text} with your copy tool: reap doesn't copy them yet", unseen=False))
             plan.notes.append(NOT_YET)
+            plan.waiting = True
         return plan
+
+    def apply(self, run: DeviceRun, plan: StepPlan, earlier: dict[str, StepPlan]) -> list[Outcome]:
+        return [Outcome(True, f"library: {copying.text} not copied: reap doesn't copy them yet; run your copy tool", pending=True)
+                for copying in plan.data.copies]
+
+
+def _something_to_do(earlier: dict[str, StepPlan]) -> bool:
+    """Whether a step before this one lists something for you to do."""
+    return any(not asked.told for step in earlier.values() for asked in step.asked)
 
 
 class LibraryGamesStep(_LibraryStep):
@@ -186,9 +288,11 @@ class LibraryGamesStep(_LibraryStep):
         self._artwork_folder = artwork
 
     def plan(self, run: DeviceRun, earlier: dict[str, StepPlan]) -> StepPlan:
-        library, kinds, plan = self._start(run, "games", "artwork")
         files: StepPlan = earlier["library files"]
-        if files.data.stopped or not kinds:
+        if files.data.stopped:
+            return StepPlan(self.name, data=LibraryPlan(), idle=True)
+        library, kinds, plan = self._start(run, "games", "artwork")
+        if not kinds:
             return plan
         artwork, why = self._artwork_folder(run, earlier) if "artwork" in kinds else (None, "")
         if "artwork" in kinds and artwork is None:
@@ -207,11 +311,15 @@ class LibraryGamesStep(_LibraryStep):
             taken[storage] = taken.get(storage, 0) + count
         if artwork is not None:
             self._artwork(plan, artwork, table, taken, going)
-        if plan.data.copies and NOT_YET not in files.notes:
-            plan.notes.append(NOT_YET)
+        if plan.data.copies and _something_to_do(earlier):
+            what = _names([WORDS[copying.kind] for copying in plan.data.copies])
+            plan.notes.append(f"library: `apply` copies the {what} last; what is yours to do can be done meanwhile")
         if report.macos_files:
             plan.notes.append(f"library: {_count(report.macos_files, 'file')} macOS left on this device; your copy tool's `clean` removes them")
         return plan
+
+    def apply(self, run: DeviceRun, plan: StepPlan, earlier: dict[str, StepPlan]) -> list[Outcome]:
+        return self._copy(run, plan, " What is listed above is yours to do meanwhile." if _something_to_do(earlier) else "")
 
     def _artwork(self, plan: StepPlan, root: str, table: dict[str, str], taken: dict[str, int], going: bool) -> None:
         """The artwork: a note where the tool can't fill ES-DE's folder, a warning where it has no room. On the games' storage

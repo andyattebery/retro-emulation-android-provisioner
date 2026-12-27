@@ -1,5 +1,6 @@
 """A stand-in for your copy tool: a script `library.command` starts like the real one. It prints the parts of a made-up report
-that its `--only` asks for, and writes down how it was started. Nothing here is a real library, device or tool."""
+that its `--only` asks for, or pretends to copy them, after which its report has less left; and it writes down how it was started.
+Nothing here is a real library, device or tool."""
 
 from __future__ import annotations
 
@@ -13,12 +14,32 @@ from reap.appdata import Apps
 CARD, INTERNAL = "/storage/1234-ABCD", "/storage/emulated/0"
 GB = 10**9
 _SCRIPT = '''
-import json, os, sys
+import json, os, signal, sys
 from pathlib import Path
 here = Path(__file__).parent
-with open(here / "calls.jsonl", "a") as calls:
-    calls.write(json.dumps({"argv": sys.argv[1:], "serial": os.environ.get("ANDROID_SERIAL"), "stdin": sys.stdin.read()}) + "\\n")
+copying = sys.argv[1] == "copy" and "--json" not in sys.argv
+with open(here / "calls.jsonl", "a") as calls:  # a copy's input is the terminal: reading it would wait for you
+    calls.write(json.dumps({"argv": sys.argv[1:], "serial": os.environ.get("ANDROID_SERIAL"),
+                            "stdin": None if copying else sys.stdin.read()}) + "\\n")
 answer = json.loads((here / "answer.json").read_text())
+if copying:
+    kind, how = sys.argv[sys.argv.index("--only") + 1], json.loads((here / "copy.json").read_text())
+    sys.stdout.write(how["says"])
+    sys.stdout.flush()
+    sent = 0
+    for each in answer["stdout"]["transfers"]:
+        if each["kind"] == kind and each["send"]["files"] and (how["systems"] is None or sent < how["systems"]):
+            each["send"], sent = {"files": 0, "bytes": 0}, sent + 1
+    if how["then"] is not None:
+        answer.update(how["then"])
+    (here / "answer.json").write_text(json.dumps(answer))
+    for path, text in how["writes"].items():
+        Path(path).write_text(text)
+    if how["ctrl_c"]:  # the terminal sends it to both; this one ends as the real one does
+        os.kill(os.getppid(), signal.SIGINT)
+        sys.stderr.write("Stopped.\\n")
+        sys.exit(130)
+    sys.exit(how["exit"])
 sys.stderr.write(answer["stderr"])
 said = answer["stdout"]
 if not isinstance(said, str):
@@ -57,10 +78,24 @@ class FakeLibrary:
         script.write_text(_SCRIPT, encoding="utf-8")
         self.command = shlex.join([Path(sys.executable).as_posix(), script.as_posix()])
         self.answers(report())
+        self.copies()
 
     def answers(self, stdout, exit: int = 0, stderr: str = "", fill: bool = True, only: bool = True) -> None:
         said = json.dumps({"stdout": stdout, "exit": exit, "stderr": stderr, "fill": fill, "only": only, "folders": Apps().folders()})
         (self.folder / "answer.json").write_text(said, encoding="utf-8")
+
+    def copies(self, systems: int | None = None, exit: int = 0, says: str = "", ctrl_c: bool = False, then: dict | None = None,
+               writes: dict | None = None) -> None:
+        """What a copy does: how many `systems` of its kind it finishes (all, unless given), what it `says`, and how it ends. With
+        `ctrl_c`, as when you press that key. `then` is laid over the answer for the reports after it. `writes` are files that
+        change while it copies, by path."""
+        said = {"systems": systems, "exit": exit, "says": says, "ctrl_c": ctrl_c, "then": then, "writes": writes or {}}
+        (self.folder / "copy.json").write_text(json.dumps(said), encoding="utf-8")
+
+    @property
+    def copied(self) -> list[str]:
+        """The kinds it was told to copy, in order, in the tool's words."""
+        return [call["argv"][call["argv"].index("--only") + 1] for call in self.calls if "--only" in call["argv"] and "--json" not in call["argv"]]
 
     @property
     def calls(self) -> list[dict]:

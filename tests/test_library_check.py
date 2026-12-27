@@ -1,6 +1,6 @@
 import json
 
-from reap.library.check import disagreement, room, size
+from reap.library.check import disagreement, duration, room, size
 from reap.library.report import read_report
 from tests.fakelibrary import CARD, GB, INTERNAL, files, games, report
 
@@ -47,3 +47,7 @@ def test_what_fits_to_the_byte_has_nothing_spare_and_one_more_is_short():
 
 def test_size():
     assert [size(n) for n in (0, 999, 8_500_000, GB - 1, 402 * GB)] == ["0 B", "999 B", "8.5 MB", "1.0 GB", "402.0 GB"]
+
+
+def test_duration():
+    assert [duration(each) for each in (0.4, 45, 59.6, 181, 4920, 90061)] == ["0 s", "45 s", "1 min 0 s", "3 min 1 s", "1 h 22 min", "25 h 1 min"]

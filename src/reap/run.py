@@ -64,11 +64,13 @@ class StepPlan:
 
 @dataclass(frozen=True)
 class Outcome:
-    """One line of `reap apply` output. `pending` means it waits on the user, such as a tap reap can't see."""
+    """One line of `reap apply` output. `pending` means it waits on the user, such as a tap reap can't see. `stopped` means the
+    user pressed Ctrl-C in a step that catches it: no later step runs, and no further device."""
 
     ok: bool
     message: str
     pending: bool = False
+    stopped: bool = False
 
 
 class Step(Protocol):
