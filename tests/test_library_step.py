@@ -1,4 +1,4 @@
-"""The library's two steps on a device with a card, against the stand-in tool."""
+"""The library's steps on a device with a card, against the stand-in tool."""
 
 import io
 import os
@@ -12,7 +12,7 @@ from reap.config.resolve import resolve
 from reap.context import Context
 from reap.device.facts import read_facts
 from reap.library import record, tool as caller
-from reap.library.step import ArtworkFolder, LibraryFilesStep, LibraryGamesStep
+from reap.library.step import ArtworkFolder, LibraryArtworkStep, LibraryFilesStep, LibraryGamesStep
 from reap.run import Asked, Outcome, StepPlan
 from reap.workspace import Workspace
 from tests.fakelibrary import CARD, GB, INTERNAL, FakeLibrary, Watched, artwork, files, games, refusal, report
@@ -30,7 +30,7 @@ def tool(tmp_path):
 
 
 def plans(tmp_path, tool, library="", folders=ON_CARD, media=MEDIA, set_by=None, lines=(), snes="", psx=""):
-    """Both steps' plans with the SNES and the PlayStation on, and what went to the error stream. `media` is ES-DE's artwork
+    """The three steps' plans with the SNES and the PlayStation on, and what went to the error stream. `media` is ES-DE's artwork
     folder, `set_by` the line that names it, and `lines` what `plan` says of pointing ES-DE there; `snes` and `psx` are the sets picked."""
     picked = [f", library: {{set: {name}}}" if name else "" for name in (snes, psx)]
     (tmp_path / "config.yaml").write_text(
@@ -43,9 +43,11 @@ def plans(tmp_path, tool, library="", folders=ON_CARD, media=MEDIA, set_by=None,
     resolved = resolve(builtin, user, facts)
     run = SimpleNamespace(ctx=ctx, device=device, facts=facts, resolved=resolved, values=resolved.values)
     first = LibraryFilesStep().plan(run, {})
-    last = LibraryGamesStep(artwork=lambda run, earlier: ArtworkFolder(media, "no frontend", set_by, lines)).plan(run, {"library files": first})
+    earlier = {"library files": first}
+    earlier["library artwork"] = LibraryArtworkStep(artwork=lambda run, earlier: ArtworkFolder(media, "no frontend", set_by, lines)).plan(run, earlier)
+    last = LibraryGamesStep().plan(run, earlier)
     assert not [command for command in device.commands if command != "getprop"]  # the tool asks the device, not reap
-    return SimpleNamespace(first=first, last=last, run=run, said=ctx.err.getvalue())
+    return SimpleNamespace(first=first, point=earlier["library artwork"], last=last, run=run, said=ctx.err.getvalue())
 
 
 @pytest.fixture(autouse=True)
@@ -62,7 +64,7 @@ def copied(tmp_path, tool, *transfers, card=402 * GB, **given):
     """The games step planned and applied: its outcomes, and what it printed for you and beside that."""
     tool.answers(report(*transfers, card=card))
     got = plans(tmp_path, tool, **given)
-    return LibraryGamesStep(artwork=None).apply(got.run, got.last, {"library files": got.first}), got.run.ctx
+    return LibraryGamesStep().apply(got.run, got.last, {"library files": got.first}), got.run.ctx
 
 
 def line(what, text):
@@ -141,13 +143,13 @@ def test_what_is_yours_to_do_is_named_as_the_copy_starts(tmp_path, tool):
     tool.answers(report(games("nintendo_snes", "snes", 3 * GB)))
     got = plans(tmp_path, tool)
     earlier = {"library files": got.first, "settings": StepPlan("settings", asked=[Asked("esde", "pick it", unseen=False)])}
-    LibraryGamesStep(artwork=None).apply(got.run, got.last, earlier)
+    LibraryGamesStep().apply(got.run, got.last, earlier)
     assert "3.0 GB. What is listed above is yours to do meanwhile. Ctrl-C stops it" in got.run.ctx.out.getvalue()
     earlier["settings"].asked = [Asked("esde", "pick it", unseen=True, told=True)]  # an earlier run listed it, and this one didn't
-    LibraryGamesStep(artwork=None).apply(got.run, got.last, earlier)
+    LibraryGamesStep().apply(got.run, got.last, earlier)
     assert "listed above" not in got.run.ctx.out.getvalue().splitlines()[-1]
     earlier["settings"].asked = [Asked("library", "run it again once reap can see your library", unseen=True)]  # not while it copies
-    LibraryGamesStep(artwork=None).apply(got.run, got.last, earlier)
+    LibraryGamesStep().apply(got.run, got.last, earlier)
     assert "listed above" not in got.run.ctx.out.getvalue().splitlines()[-1]
 
 
@@ -189,10 +191,10 @@ def test_ctrl_c_while_reap_asks_what_is_left(tmp_path, tool, monkeypatch):
         raise KeyboardInterrupt
     monkeypatch.setattr("reap.library.step.ask", pressed)
     tool.copies(systems=0, ctrl_c=True)
-    assert LibraryGamesStep(artwork=None).apply(got.run, got.last, {}) == [
+    assert LibraryGamesStep().apply(got.run, got.last, {}) == [
         Outcome(False, "library: you stopped the games copy and reap can't ask what is left: run plan", stopped=True)]
     tool.copies()
-    assert LibraryGamesStep(artwork=None).apply(got.run, got.last, {}) == [  # the copy was over: the run ends all the same
+    assert LibraryGamesStep().apply(got.run, got.last, {}) == [  # the copy was over: the run ends all the same
         Outcome(True, "library: the games copy ended (exit 0) and reap can't ask what is left: run plan", pending=True, stopped=True)]
 
 
@@ -245,7 +247,7 @@ def test_a_tool_that_no_longer_starts(tmp_path, tool, monkeypatch):
     tool.answers(report(games("nintendo_snes", "snes", 3 * GB), artwork("snes", "nintendo_snes", 5 * GB)))
     got = plans(tmp_path, tool)
     got.run.values["library"]["command"] = "no-such-tool-anywhere"
-    [outcome, never] = LibraryGamesStep(artwork=None).apply(got.run, got.last, {})
+    [outcome, never] = LibraryGamesStep().apply(got.run, got.last, {})
     assert not outcome.ok and "your copy tool can't be started: no-such-tool-anywhere" in outcome.message
     assert not never.ok and never.message.endswith("not copied: your copy tool didn't start")
     assert record.holder(folder(tmp_path)) is None
@@ -256,7 +258,7 @@ def test_the_tool_has_the_terminal_and_its_lines_go_through_untouched(tmp_path, 
     tool.copies(says="[1/1] roms\r  0.5 GB of 1.0 GB\r")
     got = plans(tmp_path, tool)
     capfd.readouterr()
-    LibraryGamesStep(artwork=None).apply(got.run, got.last, {})
+    LibraryGamesStep().apply(got.run, got.last, {})
     assert capfd.readouterr().out == "[1/1] roms\r  0.5 GB of 1.0 GB\r"
     assert "roms" not in got.run.ctx.out.getvalue()
 
@@ -270,7 +272,7 @@ def test_a_copy_running_elsewhere_leaves_the_library_out(tmp_path, tool):
         [note] = got.first.notes
         assert note.startswith(f"library: reap is copying to this device now (begun by process {os.getpid()} at ") and note.endswith("left out of this run")
         assert got.first.unchecked and got.last.notes == got.last.lines == got.first.asked == [] and not got.last.changes
-        [left] = LibraryGamesStep(artwork=None).apply(ready.run, ready.last, {})  # it began after this run's plan
+        [left] = LibraryGamesStep().apply(ready.run, ready.last, {})  # it began after this run's plan
         assert left.ok and left.message.startswith(f"library: reap is copying to this device now (begun by process {os.getpid()} at ")
         assert len(tool.calls) == asked
     assert plans(tmp_path, tool).last.lines
@@ -310,7 +312,7 @@ def test_what_reap_said_is_out_before_the_tool_speaks(tmp_path, tool, monkeypatc
     tool.answers(report(games("nintendo_snes", "snes", 3 * GB)))
     got = plans(tmp_path, tool)
     got.run.ctx.out = out
-    LibraryGamesStep(artwork=None).apply(got.run, got.last, {})
+    LibraryGamesStep().apply(got.run, got.last, {})
     assert "the games copy starts now" in out.at_once
 
 
@@ -336,7 +338,8 @@ def test_part_of_it_already_there(tmp_path, tool):
 def test_the_games_dont_fit_and_artwork_beside_them_waits(tmp_path, tool):
     tool.answers(report(games("sony_playstation", "psx", 431 * GB), artwork("psx", "sony_playstation", 5 * GB, root=CARD_MEDIA)))
     got = plans(tmp_path, tool, media=CARD_MEDIA)
-    assert got.last.notes == []  # none of the games is there, so nor are another set's
+    assert got.last.notes == ["library: games on the device that are of a set you no longer copy count against the room; your copy tool's"
+                              " `leftovers` lists them"]
     assert got.last.problems == ["library: the games need 431.0 GB; the card has 402.0 GB free, keeping 10: short by 39.0 GB."
                                  " No games are copied. The largest is sony_playstation 431.0 GB (best, its only set)."
                                  " systems.<system>.library.set picks another set, or `none` of a system's games"]
@@ -358,8 +361,6 @@ def test_games_that_dont_fit_name_the_largest_with_their_sets(tmp_path, tool):
     [problem] = got.problems
     assert ("The largest are sony_playstation 431.0 GB (best; minimal is 23.0 GB) and nintendo_snes 20.0 GB of 30.0 GB"
             " (best; tidy is 9.0 GB, all is 60.0 GB). systems.<system>.library.set picks") in problem
-    [note] = got.notes  # part of the library's games is there, so games of another set may be
-    assert note.startswith("library: games of a set you no longer copy stay on the device")
     got = plans(tmp_path, tool, psx="minimal").last
     assert got.problems == [] and got.lines[0].startswith(line("games", f"2 systems, 43.0 GB of 53.0 GB still to copy -> {CARD}/ROMs"))
     assert [word for word in tool.calls[-1]["argv"] if "=" in word][0] == "sony_playstation=minimal"
@@ -370,7 +371,7 @@ def test_a_system_with_no_set_keeps_its_system_files_and_loses_its_games_and_art
                         artwork("psx", "sony_playstation", GB), artwork("snes", "nintendo_snes", GB)))
     got = plans(tmp_path, tool, psx="none")
     assert got.first.data.copies[0].systems == 1 and [copying.systems for copying in got.last.data.copies] == [1, 1]
-    outcomes = LibraryGamesStep(artwork=None).apply(got.run, got.last, {"library files": got.first})
+    outcomes = LibraryGamesStep().apply(got.run, got.last, {"library files": got.first})
     assert [outcome.ok for outcome in outcomes] == [True, True]
     assert {call["argv"][3] for call in tool.calls} == {"nintendo_snes,sony_playstation", "nintendo_snes"}
     assert not [call for call in tool.calls if "--rom-variant" in call["argv"]]
@@ -420,9 +421,9 @@ POINTS = ("  set              esde           es_settings.xml ...",)
 def pointed(tmp_path, tool, *transfers, card=402 * GB, **given):
     """Whether `plan` points ES-DE at the card's artwork folder, with these on their way."""
     tool.answers(report(*transfers, card=card))
-    got = plans(tmp_path, tool, media=CARD_MEDIA, lines=POINTS, **given).last
-    assert (POINTS[0] in got.lines) == got.data.point and (got.changes or not got.data.point)
-    return got.data.point
+    got = plans(tmp_path, tool, media=CARD_MEDIA, lines=POINTS, **given)
+    assert got.point.changes == (not got.point.idle) == (got.point.lines == [*POINTS]) and POINTS[0] not in got.last.lines
+    return got.point.changes
 
 
 def test_es_de_is_pointed_at_the_artwork_only_where_it_will_be(tmp_path, tool):
@@ -434,33 +435,35 @@ def test_es_de_is_pointed_at_the_artwork_only_where_it_will_be(tmp_path, tool):
     assert not pointed(tmp_path, tool, media, games("sony_playstation", "psx", 431 * GB))  # it waits for the games
     assert not pointed(tmp_path, tool, media, psx="none", snes="none")
     tool.answers(refusal("away", "unreachable"), exit=1)
-    assert not plans(tmp_path, tool, media=CARD_MEDIA, lines=POINTS).last.data.point
+    assert not plans(tmp_path, tool, media=CARD_MEDIA, lines=POINTS).point.changes
 
 
-def test_es_de_is_pointed_there_before_anything_is_copied(tmp_path, tool):
-    def applied(outcome, **report_given):
-        tool.answers(report(games("nintendo_snes", "snes", GB), artwork("snes", "nintendo_snes", GB, root=CARD_MEDIA)))
-        got, seen = plans(tmp_path, tool, media=CARD_MEDIA, lines=POINTS), len(tool.copied)
-        step = LibraryGamesStep(artwork=None, point=lambda run, earlier: (told.append(len(tool.copied) - seen), outcome)[1])
-        return step.apply(got.run, got.last, {})
-    told = []
-    wrote, failed = Outcome(True, "esde: wrote 1 key"), Outcome(False, "esde: no")
-    assert [each.ok for each in applied(wrote)] == [True, True, True] and told == [0] and tool.copied == ["roms", "media"]
-    assert applied(failed)[:2] == [
-        failed, Outcome(False, f"library: artwork for 1 system (1.0 GB) to {CARD_MEDIA} not copied: ES-DE doesn't look there yet")]
-    assert tool.copied == ["roms", "media", "roms"]
-
-
-def test_es_de_is_pointed_there_though_nothing_is_left_to_copy(tmp_path, tool):
+def test_es_de_isnt_pointed_anywhere_while_another_run_copies(tmp_path, tool):
     tool.answers(report(artwork("snes", "nintendo_snes", GB, 0, root=CARD_MEDIA)))
     got = plans(tmp_path, tool, media=CARD_MEDIA, lines=POINTS)
-    assert got.last.changes and not got.last.idle
     wrote = Outcome(True, "esde: wrote 1 key")
-    with record.hold(folder(tmp_path)):  # not while another run copies
-        [left] = LibraryGamesStep(artwork=None, point=lambda run, earlier: wrote).apply(got.run, got.last, {})
-    assert "left to that copy" in left.message
-    assert LibraryGamesStep(artwork=None, point=lambda run, earlier: wrote).apply(got.run, got.last, {}) == [wrote]
-    assert tool.copied == []
+    step = LibraryArtworkStep(artwork=None, point=lambda run, earlier: wrote)
+    with record.hold(folder(tmp_path)):
+        [left] = step.apply(got.run, got.point, {})
+        assert not plans(tmp_path, tool, media=CARD_MEDIA, lines=POINTS).point.changes
+    assert left.ok and "left to that copy" in left.message and step.apply(got.run, got.point, {}) == [wrote]
+
+
+def test_artwork_isnt_copied_where_es_de_doesnt_look(tmp_path, tool):
+    tool.answers(report(games("nintendo_snes", "snes", GB), artwork("snes", "nintendo_snes", GB)))
+    got = plans(tmp_path, tool)
+    outcomes = LibraryGamesStep(missed=lambda run, earlier: "it looks elsewhere").apply(got.run, got.last, {})
+    assert outcomes[0] == Outcome(False, f"library: artwork for 1 system (1.0 GB) to {MEDIA} not copied: it looks elsewhere")
+    assert outcomes[1].ok and tool.copied == ["roms"]
+
+
+def test_artwork_for_a_card_that_isnt_in_doesnt_stop_the_games(tmp_path, tool):
+    tool.answers(report(games("nintendo_snes", "snes", GB, root=f"{INTERNAL}/ROMs"), card=None))
+    got = plans(tmp_path, tool, folders="", media=CARD_MEDIA)
+    assert got.last.notes == [f"library: artwork isn't copied: ES-DE looks in {CARD_MEDIA}, and this device has no card."
+                              " library.artwork: internal has it copied to internal storage"]
+    assert len(got.last.lines) == 1 and "--esde-dir" not in tool.calls[-1]["argv"]
+    assert plans(tmp_path, tool, folders="", media=CARD_MEDIA, set_by="apps.esde.raw").last.notes[0].endswith("no card. apps.esde.raw says so")
 
 
 def test_a_device_with_no_card_shares_internal_storage_between_the_three(tmp_path, tool):
@@ -510,6 +513,8 @@ def test_artwork_the_tool_cant_put_where_es_de_looks_is_a_note(tmp_path, tool):
     tool.answers(report(artwork("snes", "nintendo_snes", 3 * GB, GB)))
     assert plans(tmp_path, tool, media=f"{INTERNAL}/Media").last.notes == [
         f"{says}, where 2.0 GB of it is already. library.artwork: internal points ES-DE there"]
+    tool.answers(report(artwork("snes", "nintendo_snes", 3 * GB), internal=12 * GB))
+    assert plans(tmp_path, tool, media=f"{INTERNAL}/Media").last.notes == [says]  # no room there: the line wouldn't help
     tool.answers(report(artwork("snes", "nintendo_snes", GB, root=f"{INTERNAL}/Pictures")))  # another tool's own folder
     assert plans(tmp_path, tool, media=f"{INTERNAL}/Media").last.notes == [
         f"library: artwork isn't copied: ES-DE looks in {INTERNAL}/Media, and your copy tool puts it in {INTERNAL}/Pictures"]

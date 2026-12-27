@@ -2,11 +2,12 @@
 
 import pytest
 
+from reap.access import Access
 from reap.errors import DeviceError
 from reap.install.grants import Grant
 from reap.library.step import ArtworkFolder, LibraryPlan
 from reap.run import Outcome, StepPlan
-from reap.settings.artwork import artwork_folder
+from reap.settings.artwork import artwork_folder, artwork_missed
 from reap.settings.step import SettingsStep
 from tests.fakes import with_card
 from tests.test_settings_formats import ES
@@ -100,6 +101,7 @@ def test_library_artwork_points_es_de_at_the_card_with_es_de_closed(tmp_path, ca
                     " reap never moves artwork")
     b.step.apply(b.run, b.plan, b.earlier)
     assert CARD_MEDIA.encode() not in carded.remote_files[ES_SETTINGS]  # the games step may find that the artwork can't come
+    assert artwork_missed(b.run, b.plan) == "esde doesn't look there yet, since its es_settings.xml doesn't say so"
     before = len(carded.commands)
     assert b.step.point_artwork(b.run, b.plan) == Outcome(True, "esde: wrote 1 key in es_settings.xml")
     assert f'<string name="MediaDirectory" value="{CARD_MEDIA}" />'.encode() in carded.remote_files[ES_SETTINGS]
@@ -107,7 +109,7 @@ def test_library_artwork_points_es_de_at_the_card_with_es_de_closed(tmp_path, ca
     assert did.index(f"mkdir -p {CARD_MEDIA}") < did.index(f"am force-stop {ESDE}") < did.index(f"cp {ES_SETTINGS}.reap-tmp {ES_SETTINGS}")
     assert not [command for command in did if command.startswith("mv ")]
     again = set_up(tmp_path, carded, library="artwork: card")
-    assert again.folder == ArtworkFolder(CARD_MEDIA) and again.step.point_artwork(again.run, again.plan) is None
+    assert again.folder == ArtworkFolder(CARD_MEDIA) and artwork_missed(b.run, b.plan) is None
 
 
 def test_plan_says_es_de_is_closed_where_the_settings_step_doesnt(tmp_path, carded):
@@ -141,10 +143,12 @@ def test_until_es_de_was_opened_the_artwork_waits(tmp_path):
     assert b.folder == ArtworkFolder(f"{STORAGE}/ES-DE/downloaded_media")
 
 
-def test_a_settings_file_reap_cant_read_holds_the_artwork_back(tmp_path, carded):
+@pytest.mark.parametrize("given", [
+    {}, {"library": "artwork: internal"}, {"library": "artwork: card"}, {"config": "raw: {es_settings.xml: {MediaDirectory: /storage/1234-ABCD/Media}}"},
+])
+def test_a_settings_file_reap_cant_read_holds_the_artwork_back(tmp_path, carded, given):
     carded.remote_files[ES_SETTINGS] = b"<string name="
-    b = set_up(tmp_path, carded, library="artwork: card")
-    assert b.folder == ArtworkFolder(None, "library.artwork puts it on the card, and reap can't read esde's es_settings.xml, which says so")
+    assert set_up(tmp_path, carded, **given).folder == ArtworkFolder(None, "reap can't read esde's es_settings.xml, which says where its artwork is")
 
 
 @pytest.mark.parametrize("move_files", [False, True])
@@ -164,30 +168,53 @@ def test_without_one_card_es_de_is_left_as_it_is(tmp_path, opened, volumes, why)
     assert b.folder == ArtworkFolder(None, f"library.artwork (card): {why} set library.artwork to internal") and not b.plan.problems
 
 
-def test_an_es_de_that_cant_write_to_the_card_is_left_as_it_is(tmp_path, carded):
-    carded.allowed.clear()
-    b = set_up(tmp_path, carded, library="artwork: card", grants=())
+@pytest.mark.parametrize("model", ["scoped", "legacy"])
+def test_an_es_de_that_cant_write_to_the_card_is_left_as_it_is(tmp_path, carded, monkeypatch, model):
+    monkeypatch.setattr("reap.settings.step._access", lambda *given: Access(model, True, predicted=True))  # legacy storage reads a card only
+    b = set_up(tmp_path, carded, library="artwork: card")
     assert b.folder == ArtworkFolder(None, "library.artwork is card, and esde can't read and write on the card")
 
 
 def test_a_raw_media_directory_stands(tmp_path, carded):
     b = set_up(tmp_path, carded, library="artwork: card", config="raw: {es_settings.xml: {MediaDirectory: /storage/1234-ABCD/Media}}")
     assert b.folder == ArtworkFolder("/storage/1234-ABCD/Media", set_by="apps.esde.raw")
+    assert artwork_missed(b.run, b.plan) == "esde doesn't look there yet, since its es_settings.xml doesn't say so"
     b.step.apply(b.run, b.plan, b.earlier)
-    assert b.step.point_artwork(b.run, b.plan) is None
+    assert artwork_missed(b.run, b.plan) is None
+    for damaged in (b"<string name=", None):
+        carded.remote_files.update({ES_SETTINGS: damaged}) if damaged else carded.remote_files.pop(ES_SETTINGS)
+        assert artwork_missed(b.run, b.plan) is not None
 
 
-def test_a_raw_media_directory_that_wasnt_written_holds_the_copy_back(tmp_path, carded):
-    b = set_up(tmp_path, carded, library="", config="raw: {es_settings.xml: {MediaDirectory: /storage/1234-ABCD/Media}}")
-    missed = Outcome(False, "esde: es_settings.xml doesn't have MediaDirectory = /storage/1234-ABCD/Media; run plan again")
-    assert b.step.point_artwork(b.run, b.plan) == missed
-    del carded.remote_files[ES_SETTINGS]
-    assert b.step.point_artwork(b.run, b.plan) == missed
+@pytest.mark.parametrize("value, folder", [("Media", f"{STORAGE}/ES-DE/Media"), ("''", f"{STORAGE}/ES-DE/downloaded_media")])
+def test_a_raw_media_directory_that_is_relative_or_empty(tmp_path, carded, value, folder):
+    b = set_up(tmp_path, carded, library="artwork: card", config=f"raw: {{es_settings.xml: {{MediaDirectory: {value}}}}}")
+    assert b.folder == ArtworkFolder(folder, set_by="apps.esde.raw")
+
+
+def test_a_raw_media_directory_in_a_file_that_moved_with_the_data_folder(tmp_path, carded):
+    raw = "raw: {es_settings.xml: {MediaDirectory: /storage/1234-ABCD/Media}}"
+    b = set_up(tmp_path, carded, library="", config=f"data_folder: Frontend, {raw}", move_files=True)
+    b.step.apply(b.run, b.plan, b.earlier)
+    assert ES_SETTINGS not in carded.remote_files and artwork_missed(b.run, b.plan) is None
+
+
+def test_a_folder_reap_cant_list_or_a_whole_volume_is_no_reason_to_stop(tmp_path, carded):
+    carded.remote_files[f"{STORAGE}/ES-DE/downloaded_media/a.png"] = b"a"
+
+    def refused(command):
+        raise DeviceError("ls: Permission denied")
+    carded.on(f"ls -A1 {STORAGE}/ES-DE/downloaded_media", refused)
+    lines = set_up(tmp_path / "a", carded, library="artwork: card").folder.lines
+    assert any("can't list" in line for line in lines)
+    carded.remote_files[ES_SETTINGS] = ES + f'<string name="MediaDirectory" value="{STORAGE}" />\n'.encode()
+    lines = set_up(tmp_path / "b", carded, library="artwork: card").folder.lines
+    assert not any("won't be seen" in line for line in lines)
 
 
 def test_a_library_that_copies_no_artwork_leaves_es_de_alone(tmp_path, carded):
     b = set_up(tmp_path, carded, library="artwork: card, copy: [games]")
-    assert b.folder.lines == () and b.step.point_artwork(b.run, b.plan) is None and "sm list-volumes public" not in carded.commands
+    assert b.folder.lines == () and "sm list-volumes public" not in carded.commands
 
 
 def test_a_key_that_cant_be_written_is_a_failure(tmp_path, carded):

@@ -28,7 +28,7 @@ from reap.install.plan import AppPlan
 from reap.install.step import CHANGES, AppsPlan
 from reap.run import Asked, DeviceRun, Outcome, StepPlan
 from reap.settings.arriving import Arriving
-from reap.settings.artwork import ARTWORK, plan_artwork
+from reap.settings.artwork import plan_artwork
 from reap.settings.controller import ModePlan, apply_mode, plan_mode
 from reap.settings.copying import _copy, _planned_copies
 from reap.settings.files import AppWork, FileWork, Reads, _lost, rewrite, same, shown_name
@@ -796,31 +796,17 @@ class SettingsStep:
                     outcomes.append(Outcome(True, f"{key}: {_options(each.values)} of {each.shown} on record"))
         return outcomes, lost
 
-    def point_artwork(self, run: DeviceRun, plan: StepPlan) -> Outcome | None:
-        """For the library's games step, before it copies artwork: the key written that points the frontend at the folder the copy
-        goes to (docs/topics/library.md#where-the-artwork-goes), with the app closed. Where your `raw` named the folder in this run, only a
-        look at whether the app's file has it. None when the frontend looks there already; a failure when it doesn't yet."""
-        for work in plan.data.apps:
-            if work.pointing is not None:
-                [change] = work.pointing.changes
-                try:
-                    run.device.shell(f"mkdir -p {shlex.quote(change.folder)}")
-                    _close(run.device, work.package)
-                    return self._write(run, work, work.pointing)
-                except DeviceError as exc:
-                    return Outcome(False, f"{work.key}: {work.pointing.shown}: {exc}")
-            if work.artwork is None:
-                continue
-            place = self.apps.stored(work.key).facts.places[ARTWORK]
-            for file, change in [(file, change) for file in work.files for change in file.changes if file.present]:
-                if any((mover.file, mover.key) == (change.file, change.key) for mover in place.moved_by if mover.by == "key"):
-                    try:
-                        there = parse(file.format, run.device.read(file.path)).get(change.key)
-                    except (DeviceError, FormatError):
-                        there = None
-                    if there != change.value:
-                        return Outcome(False, f"{work.key}: {file.shown} doesn't have {'/'.join(change.key)} = {change.value}; run plan again")
-        return None
+    def point_artwork(self, run: DeviceRun, plan: StepPlan) -> Outcome:
+        """For the `library artwork` step: the key written that points the frontend at the folder its artwork is to be in
+        (docs/topics/library.md#where-the-artwork-goes), with the app closed."""
+        work = next(work for work in plan.data.apps if work.pointing is not None)
+        [change] = work.pointing.changes
+        try:
+            run.device.shell(f"mkdir -p {shlex.quote(change.folder)}")
+            _close(run.device, work.package)
+            return self._write(run, work, work.pointing)
+        except DeviceError as exc:
+            return Outcome(False, f"{work.key}: {work.pointing.shown}: {exc}")
 
     def _await_unpack(
         self, run: DeviceRun, work: AppWork, whole: list[FileWork], close: _Closing, outcomes: list[Outcome]

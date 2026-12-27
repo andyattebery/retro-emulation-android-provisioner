@@ -1,6 +1,6 @@
 """Where a frontend keeps its artwork (docs/topics/library.md#where-the-artwork-goes): the folder the library's games step has your
-copy tool fill, and the key that points the frontend at the storage `library.artwork` names. The games step has it written, by
-`SettingsStep.point_artwork`, once it knows the artwork will be there. reap moves no artwork."""
+copy tool fill, and the key that points the frontend at the storage `library.artwork` names. The `library artwork` step has it
+written, by `SettingsStep.point_artwork`, where the artwork will be there. reap moves no artwork."""
 
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ from reap.errors import ConfigError, DeviceError
 from reap.library.step import ON, ArtworkFolder
 from reap.run import DeviceRun, StepPlan
 from reap.settings.files import AppWork, FileWork, Reads
+from reap.settings.formats import FormatError, parse
 from reap.settings.moving import _count, _names
 from reap.settings.places import _base, _holding, _under, data_place, is_volume_root
 from reap.settings.wanted import KeyChange
@@ -37,15 +38,19 @@ def _now(reads: Reads, work: AppWork, yours: str | None) -> str:
 
 
 def _waits(reads: Reads, work: AppWork, file: str) -> str | None:
-    """Why the file that names the artwork folder can't be written in this run, or None when it can."""
-    located, data = reads.located(file), data_place(reads.facts)
+    """What has to be done before the file that names the artwork folder can be written, or None when it can be now."""
+    data = data_place(reads.facts)
     if data in work.moving and reads.located(data).path is not None:
         return f"{work.key}'s data folder, which has the {file} that says so, is still to be picked: pick it, then run reap apply again"
     if reads.document(file) is not None:
         return None
-    if located.how == "both" or (located.path is not None and reads.exists(located.path)):
-        return f"reap can't read {work.key}'s {file}, which says so"
     return f"{work.key} makes {file}, which says so, when you first open it: open {work.key}, then run reap apply again"
+
+
+def _unreadable(reads: Reads, file: str) -> bool:
+    """Whether the file that names the artwork folder is there and reap can't tell what it says."""
+    path = reads.located(file).path
+    return reads.document(file) is None and path is not None and reads.exists(path)
 
 
 def _left(reads: Reads, work: AppWork, new: str) -> list[str]:
@@ -67,6 +72,8 @@ def plan_artwork(run: DeviceRun, reads: Reads, work: AppWork) -> ArtworkFolder |
     if place is None:
         return None
     keys = [(mover.file, mover.key) for mover in place.moved_by if mover.by == "key"]
+    if unread := next((file for file, _key in keys if _unreadable(reads, file)), None):
+        return ArtworkFolder(None, f"reap can't read {work.key}'s {unread}, which says where its artwork is")
     yours = next((change.value for change in work.raw if (change.file, change.key) in keys), None)
     now = ArtworkFolder(_now(reads, work, yours), set_by=f"apps.{work.key}.raw" if yours is not None else None)
     library = library_of(run.values)
@@ -104,3 +111,26 @@ def artwork_folder(run: DeviceRun, plan: StepPlan) -> ArtworkFolder:
             return ArtworkFolder(None, f"{app} is on this device and reap isn't setting it up, so it doesn't know where its artwork goes;"
                                        f" apps.{app}.install: true, with its APK in extra-apks/, has reap set it up")
     return ArtworkFolder(None, "this device has no ES-DE")
+
+
+def artwork_missed(run: DeviceRun, plan: StepPlan) -> str | None:
+    """Once the key that names the artwork folder was to be written, `library.artwork`'s or your `raw`'s: why the frontend doesn't look
+    there, by its file as it is now; None where it does, and where nothing was to be written. --move-files may have moved the file, with
+    the data folder it is in."""
+    for work in plan.data.apps:
+        if work.artwork is None:
+            continue
+        facts = Apps().stored(work.key).facts
+        keys = [(mover.file, mover.key) for mover in facts.places[ARTWORK].moved_by if mover.by == "key"]
+        for file in [*work.files, *([work.pointing] if work.pointing is not None else [])]:
+            for change in [change for change in file.changes if file.present and (change.file, change.key) in keys]:
+                data = data_place(facts)
+                old, new = work.located.get(data), work.moving.get(data)
+                moved = file.path.startswith(f"{old}/") and new is not None and run.device.exists(f"{new}{file.path.removeprefix(old)}")
+                try:
+                    there = parse(file.format, run.device.read(f"{new}{file.path.removeprefix(old)}" if moved else file.path)).get(change.key)
+                except (DeviceError, FormatError):
+                    there = None
+                if there != change.value:
+                    return f"{work.key} doesn't look there yet, since its {file.shown} doesn't say so"
+    return None

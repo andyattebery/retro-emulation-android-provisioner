@@ -83,6 +83,23 @@ def test_library_artwork_on_a_new_device_takes_the_apply_after_es_de_was_opened(
     assert library_lines(text) == [] and "MediaDirectory" not in text
 
 
+def test_es_de_is_closed_before_the_import_shows_its_dialog(ws):
+    dev = unopened(ws)
+    dev.remote_files[f"{INTERNAL}/ES-DE/settings/es_settings.xml"] = ES
+    run(ws.root, ["apply", "--yes", "--no-library"], dev, web())
+    config = ws.root / "config.yaml"
+    config.write_text(config.read_text(encoding="utf-8").replace("obtainium: {install: false}, ", "").replace("{import: false}", "{import: true}"),
+                      encoding="utf-8")
+    for command in ("sh ", "rm -f "):  # what the import sends to the device
+        dev.on(f"{command}/data/local/tmp/reap/", lambda command: "")
+    before = len(dev.commands)
+    _, text = run(ws.root, ["apply", "--yes"], dev, web())
+    did = dev.commands[before:]
+    sent = next(at for at, command in enumerate(did) if command.startswith("sh /data/local/tmp/reap/"))
+    assert f"am force-stop {ESDE}" in did[:sent] and not any(command.startswith(("am force-stop", "input keyevent")) for command in did[sent:])
+    assert "media" in ws.copied
+
+
 def test_artwork_isnt_copied_where_es_de_wasnt_told_to_look(ws):
     dev = unopened(ws)
     dev.remote_files[f"{INTERNAL}/ES-DE/settings/es_settings.xml"] = ES
@@ -92,7 +109,8 @@ def test_artwork_isnt_copied_where_es_de_wasnt_told_to_look(ws):
     dev.on("cp ", refused)
     code, text = run(ws.root, ["apply", "--yes"], dev, web())
     assert code == 1 and "media" not in ws.copied
-    assert (f"  FAIL  library: artwork for 1 system (1.0 GB) to {CARD}/ES-DE/downloaded_media not copied: ES-DE doesn't look there yet") in text
+    assert (f"  FAIL  library: artwork for 1 system (1.0 GB) to {CARD}/ES-DE/downloaded_media not copied: esde doesn't look there yet, since"
+            " its es_settings.xml doesn't say so") in text
     assert "  FAIL  esde: es_settings.xml: cp: Permission denied" in text
 
 
