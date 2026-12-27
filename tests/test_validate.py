@@ -453,6 +453,8 @@ def test_a_built_in_set_that_is_wrong_is_refused(name, systems, message):
     ({"copy": ["game"]}, "library.copy: `game` isn't a kind (did you mean `games`?)"),
     ({"copy": ["bios"]}, "library.copy: `bios` isn't a kind (they are: games, system_files, artwork)"),
     ({"copy": ["games", "games"]}, "library.copy: `games` is listed twice"),
+    ({"artwork": "sd"}, "library.artwork: expected card or internal, not 'sd'"),
+    ({"artwork": ["card"]}, "library.artwork: expected card or internal, not ['card']"),
     ({"keep_free": 10}, "library.keep_free: expected a map of a storage to a number of GB"),
     ({"keep_free": {"sd": 10}}, "library.keep_free: unknown key `sd`"),
     ({"keep_free": {"card": -1}}, "library.keep_free.card: expected a number of GB, 0 or more, not -1"),
@@ -462,6 +464,27 @@ def test_a_built_in_set_that_is_wrong_is_refused(name, systems, message):
 def test_a_library_block_that_is_wrong_names_the_key(block, message):
     assert message in problems({"library": block})
     assert f"profiles[0].{message}" in problems({"profiles": [{"name": "a", "match": {"model": "X"}, "library": block}]})
+
+
+@pytest.mark.parametrize("block, message", [
+    ("minimal", "systems.nintendo_snes.library: expected a map, such as {set: minimal}"),
+    ({"sets": "minimal"}, "systems.nintendo_snes.library: unknown key `sets` (did you mean `set`?)"),
+    ({"set": None}, "systems.nintendo_snes.library.set: expected the name of one of your library's sets, or none, not None"),
+    ({"set": " "}, "systems.nintendo_snes.library.set: expected the name of one of your library's sets"),
+])
+def test_a_systems_library_block_that_is_wrong_names_the_key(block, message):
+    assert message in problems({"systems": {"nintendo_snes": {"library": block}}})
+
+
+def test_a_set_merges_through_the_waterfall():
+    user = {"library": {"command": "copy-library", "artwork": "internal"},
+            "systems": {"nintendo_snes": {"library": {"set": "best"}}, "nintendo_ds": {"library": {"set": "None"}}},
+            "profiles": [{"name": "small", "match": {"serial": "THOR0001"}, "library": {"artwork": "card"},
+                          "systems": {"nintendo_snes": {"library": {"set": "minimal"}}}}]}
+    validate_layer(user, "config.yaml", user=True, system_ids=IDS)
+    got = library_of(resolve(load_builtin(), user, read_facts(FakeDevice())).values)
+    assert got.sets == {"nintendo_snes": "minimal", "nintendo_ds": "None"} and got.artwork == "card"
+    assert got.without_games("nintendo_ds") and not got.without_games("nintendo_snes") and not got.without_games("sega_cd")
 
 
 def test_a_library_block_in_a_profile_adds_to_the_top_levels(tmp_path):
