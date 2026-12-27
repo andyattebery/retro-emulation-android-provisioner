@@ -1,7 +1,7 @@
 # Library copy, piece 2: `plan` lists the copies
 
 ## Status: Done
-Started: 2026-12-26 10:49 CST · Updated: 2026-12-26 18:22 CST
+Started: 2026-12-26 10:49 CST · Updated: 2026-12-26 18:54 CST
 Built and reviewed on `claude/mystifying-torvalds-b3eff5`; merged into `main`.
 
 ## Goal
@@ -45,6 +45,9 @@ listing the copies. `apply` copies nothing yet and says so. Built against `tasks
   900 GB free on the card: 19 systems' system files (356.3 MB), 37 systems' games (501.6 GB) and 23 systems' artwork (18.8 GB), each
   with the room it leaves. With 230 GB: the games are a problem, short by 281.9 GB. `doctor` says the command starts.
 - 2026-12-26 18:22 CST: the branch is in `main` (`85eac85`). The user kept decision 2.
+- 2026-12-26 18:54 CST: copy-library's thread reported its faster report, `c5cf070`, not merged there yet: 1 s and 12 s repeated, where
+  it was 2 s and 253 s. `wc -c` opened every file; `stat` opens none. `format` stays 1 and the document is the same but for the free
+  space. One difference: a file the library's machine can't read no longer refuses the report; it is counted, and the copy fails on it.
 
 ## Names that differ from the design
 The tool's `variant`, `sd`, `roms`, `bios`, `media` are the design's `set`, `card`, `games`, `system_files`, `artwork`: `reap.library.report` and
