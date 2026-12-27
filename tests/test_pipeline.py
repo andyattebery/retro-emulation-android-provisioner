@@ -16,9 +16,9 @@ from tests.fakes import FakeDevice
 class Recorder:
     """A stand-in step. `fails_in="plan"` or `"apply"` makes it raise, as a step does when adb loses the device."""
 
-    def __init__(self, name, changes=False, pending=False, problem=None, fails_in=None):
+    def __init__(self, name, changes=False, pending=False, problem=None, fails_in=None, stopped=False):
         self.name = name
-        self._changes, self._pending, self._problem, self._fails_in = changes, pending, problem, fails_in
+        self._changes, self._pending, self._problem, self._fails_in, self._stopped = changes, pending, problem, fails_in, stopped
         self.saw = None
         self.saw_at_apply = None
         self.installed_at_apply = None
@@ -35,7 +35,7 @@ class Recorder:
         self.installed_at_apply = dict(run.installed)
         if self._fails_in == "apply":
             raise DeviceError("device went away")
-        return [Outcome(True, f"{self.name} done", pending=self._pending)]
+        return [Outcome(True, f"{self.name} done", pending=self._pending, stopped=self._stopped)]
 
 
 def planned(tmp_path, monkeypatch, steps):
@@ -77,6 +77,39 @@ def test_an_apply_error_stops_the_device_and_keeps_what_was_done(tmp_path, monke
         Outcome(False, "second: device went away; stopped, so third did not run"),
     ]
     assert steps[2].installed_at_apply is None
+
+
+def test_outcomes_are_shown_as_each_step_ends(tmp_path, monkeypatch):
+    seen = []
+    steps = [Recorder("first"), Recorder("second"), Recorder("third", fails_in="apply")]
+    plan = planned(tmp_path, monkeypatch, steps)
+    second = steps[1].apply
+    steps[1].apply = lambda *given: seen.append("second starts") or second(*given)
+    outcomes = pipeline.apply_device(plan, steps, lambda done: seen.append(done))
+    assert seen == [outcomes[:1], "second starts", outcomes[1:2], outcomes[2:]] and len(outcomes) == 3
+
+
+def test_a_step_you_stopped_ends_the_device(tmp_path, monkeypatch):
+    steps = [Recorder("first", stopped=True), Recorder("second"), Recorder("third")]
+    assert pipeline.apply_device(planned(tmp_path, monkeypatch, steps), steps) == [
+        Outcome(True, "first done", stopped=True), Outcome(False, "first: stopped, so second, third did not run")]
+    assert steps[1].installed_at_apply is None
+    [last] = [Recorder("last", stopped=True)]
+    assert pipeline.apply_device(planned(tmp_path, monkeypatch, [last]), [last]) == [Outcome(True, "last done", stopped=True)]
+
+
+def test_apply_goes_by_the_record_as_it_is_now(tmp_path, monkeypatch):
+    """Another run can have written it since this one's plan, while the device before this one copied its library."""
+    steps = [Recorder("first")]
+    plan = planned(tmp_path, monkeypatch, steps)
+    path = tmp_path / "var" / "devices" / "THOR0001" / "state.json"
+    path.parent.mkdir(parents=True)
+    path.write_text('{"cores": {"snes9x": {"build": "b"}}}', encoding="utf-8")
+    pipeline.apply_device(plan, steps)
+    assert json.loads(path.read_text(encoding="utf-8"))["cores"] == {"snes9x": {"build": "b"}}
+    path.write_text("[]", encoding="utf-8")
+    [outcome] = pipeline.apply_device(plan, steps)
+    assert not outcome.ok and "record of this device can't be read" in outcome.message
 
 
 def test_apply_passes_over_a_step_with_no_part_in_the_run(tmp_path, monkeypatch):

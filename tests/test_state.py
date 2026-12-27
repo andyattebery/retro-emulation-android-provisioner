@@ -141,3 +141,17 @@ def test_a_write_cut_off_counts_as_typed_only_where_the_value_was(tmp_path):
     assert record.known({"x": "2", "y": "2", "z": "1"}.get, typed=False) == {"x": "2", "y": "2"}
     state.keep_options("retroarch", {"/a.opt": {"x": True, "y": False}}, "t1")  # y is typed no more, z not wanted
     assert state.options_recorded("retroarch", "t1")["/a.opt"].begun == {"x": ("1", "2", False), "y": ("1", "2", False)}
+
+
+def test_the_file_is_written_only_when_something_changed(tmp_path):
+    path = tmp_path / "S1" / "state.json"
+    state = DeviceState.load(path)
+    state.record_pack("v1")
+    state.save()
+    path.write_text("another run's", encoding="utf-8")
+    state.record_pack("v1")
+    state.save()
+    assert path.read_text(encoding="utf-8") == "another run's"
+    state.record_pack("v2")
+    state.save()
+    assert DeviceState.load(path).data["pack"] == {"tag": "v2"}
