@@ -365,6 +365,9 @@ Given on selection cards; the words are the option each picked.
 | 5 | the report as JSON, and several systems in one run, in copy-library | "Yes, both (Recommended)" |
 | 5 | the three optional changes to copy-library | "Free space and artwork storage as options, macOS files on a handheld, A clean stop on Ctrl-C" |
 
+On 2026-12-26 piece 2 measured a report at 4 to 7 minutes, and decision 2 went back to the user as "What it leaves open" says. They
+kept it: "Every run, but faster". reap goes on asking on every run, and copy-library's report is to be made faster.
+
 So all five changes in [What it asks of copy-library](#what-it-asks-of-copy-library) are to be made when this is built, and
 every "as recommended" above is the design. `library.preset` and `--check-library`, which belong to the answers not taken,
 are not built.

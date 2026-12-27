@@ -1,8 +1,8 @@
 # Library copy, piece 2: `plan` lists the copies
 
 ## Status: Done
-Started: 2026-12-26 10:49 CST · Updated: 2026-12-26 11:17 CST
-Built and reviewed on `claude/mystifying-torvalds-b3eff5`; the orchestration session merges it. One question waits on the user (below).
+Started: 2026-12-26 10:49 CST · Updated: 2026-12-26 18:22 CST
+Built and reviewed on `claude/mystifying-torvalds-b3eff5`; merged into `main`.
 
 ## Goal
 Row 2 of `plans/2026-12-25-library-copy-design.md`, and only it: `library:` in the config, the caller of the copy tool and
@@ -44,6 +44,7 @@ listing the copies. `apply` copies nothing yet and says so. Built against `tasks
 - 2026-12-26 11:17 CST: `reap plan`, `by-hand`, `apply` and `doctor` on the simulated device, the stand-in tool replaying the real reports. With
   900 GB free on the card: 19 systems' system files (356.3 MB), 37 systems' games (501.6 GB) and 23 systems' artwork (18.8 GB), each
   with the room it leaves. With 230 GB: the games are a problem, short by 281.9 GB. `doctor` says the command starts.
+- 2026-12-26 18:22 CST: the branch is in `main` (`85eac85`). The user kept decision 2.
 
 ## Names that differ from the design
 The tool's `variant`, `sd`, `roms`, `bios`, `media` are the design's `set`, `card`, `games`, `system_files`, `artwork`: `reap.library.report` and
@@ -54,4 +55,4 @@ The real tool started by reap (only its captured reports), a real handheld, ssh 
 runs, Windows.
 
 ## Open / blocked
-- The user's decision 2, asking the tool on every run: the design sends it back to them if a report takes minutes.
+- Nothing here. The user answered decision 2 on 2026-12-26, "Every run, but faster": the speed-up is copy-library's, in the backlog.
