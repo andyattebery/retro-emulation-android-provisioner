@@ -11,11 +11,6 @@ the item, and where the detail is.
   when every source folder is missing (the library's disk not mounted). Today it reports nothing to send and exits 0.
   reap spots that case in the report and `plan` says nothing was checked, so it doesn't wait on this.
   Its five changes for reap are in its `main`, pushed. (tasks/2026-12-26-copy-library-interface.md)
-- 2026-12-26 library copy 2 → the user: decision 2 of the design again (reap asks the tool on every run), since a report takes minutes.
-  For the 41 systems: 57 s and 375 s the first time (system files; games and artwork), 3 s and 254 s right after, without the
-  handheld's share. copy-library opens every file of every set of every system. Recommended: keep asking, and make its report fast
-  first: read sizes with `stat`, and measure the sets a copy doesn't send only when asked. Piece 5 is what uses those.
-  (tasks/2026-12-26-library-copy-2-plan-lists-copies.md; copy-library's tasks/backlog.md)
 - 2026-12-24 gc-ps2-rp5 → the user's yes: deleting the 31 merged branches left after their worktrees were removed on
   2026-12-24 (every one is in `main`; the review thread's branch and worktree stay while it works).
   (tasks/2026-12-22-gc-ps2-rp5.md, "Where it stands")
@@ -198,6 +193,10 @@ From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-w
 
 ## Waits on a named plan
 
+- 2026-12-26 library copy 2 → copy-library, its own thread: make the report fast. The user kept decision 2 when a report turned out to take
+  minutes: "Every run, but faster". For the 41 systems it took 57 s and 375 s the first time, 3 s and 254 s right after. If a change
+  to the report's fields comes of it, `format` goes up and reap's closed schema has to follow (src/reap/library/report.py).
+  (tasks/2026-12-26-library-copy-2-plan-lists-copies.md)
 - 2026-12-26 library copy 2 → pieces 3 and 4 of the library copy: the `library files` and `library games` steps are in the pipeline and only
   list. Copying goes in their `apply`; the note, the `by-hand` entry and the pending outcome that say reap doesn't copy yet go
   then, and so does `waiting`. The settings step finds each system file's name and size in `earlier["library files"].data.report`.
