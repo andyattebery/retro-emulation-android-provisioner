@@ -29,11 +29,12 @@ def tool(tmp_path):
     return FakeLibrary(tmp_path)
 
 
-def plans(tmp_path, tool, library="", folders=ON_CARD, media=MEDIA):
+def plans(tmp_path, tool, library="", folders=ON_CARD, media=MEDIA, snes="", psx=""):
     """Both steps' plans with the SNES and the PlayStation on, and what went to the error stream. `media` is ES-DE's artwork
-    folder."""
+    folder; `snes` and `psx` are the sets picked."""
+    picked = [f", library: {{set: {name}}}" if name else "" for name in (snes, psx)]
     (tmp_path / "config.yaml").write_text(
-        f"systems: {{nintendo_snes: {{enabled: true}}, sony_playstation: {{enabled: true}}}}\n{folders}"
+        f"systems: {{nintendo_snes: {{enabled: true{picked[0]}}}, sony_playstation: {{enabled: true{picked[1]}}}}}\n{folders}"
         f"library:\n  command: {tool.command!r}\n{library}", encoding="utf-8")
     ctx = Context(Workspace(tmp_path), None, io.StringIO(), io.StringIO())
     builtin, user = load_configs(ctx)
@@ -335,7 +336,8 @@ def test_the_games_dont_fit_and_artwork_beside_them_waits(tmp_path, tool):
     tool.answers(report(games("sony_playstation", "psx", 431 * GB), artwork("psx", "sony_playstation", 5 * GB, root=CARD_MEDIA)))
     got = plans(tmp_path, tool, media=CARD_MEDIA)
     assert got.last.problems == ["library: the games need 431.0 GB; the card has 402.0 GB free, keeping 10: short by 39.0 GB."
-                                 " No games are copied"]
+                                 " No games are copied. The largest is sony_playstation 431.0 GB (best, its only set)."
+                                 " systems.<system>.library.set picks another set, or `none` of a system's games"]
     assert got.last.lines == [f"  {'warning':<16} library: artwork (5.0 GB) waits for the games, which aren't copied to the card: not copied"]
     assert not got.last.changes and tool.calls[-1]["argv"][-2:] == ["--esde-dir", "sd"]
 
@@ -345,6 +347,46 @@ def test_artwork_on_its_own_storage_goes_though_the_games_dont(tmp_path, tool):
     got = plans(tmp_path, tool).last
     assert len(got.problems) == 1 and got.changes
     assert got.lines == [line("artwork", f"1 system, 5.0 GB -> {MEDIA}   (fits: 90.0 GB spare, keeping 10)")]
+
+
+def test_games_that_dont_fit_name_the_largest_with_their_sets(tmp_path, tool):
+    tool.answers(report(games("nintendo_snes", "snes", 30 * GB, 20 * GB, tidy=9 * GB, all=60 * GB),
+                        games("sony_playstation", "psx", 431 * GB, minimal=23 * GB)))
+    got = plans(tmp_path, tool).last
+    [problem] = got.problems
+    assert ("The largest are sony_playstation 431.0 GB (best; minimal is 23.0 GB) and nintendo_snes 20.0 GB of 30.0 GB"
+            " (best; tidy is 9.0 GB, all is 60.0 GB). systems.<system>.library.set picks") in problem
+    [note] = got.notes  # part of the library's games is there, so games of another set may be
+    assert note.startswith("library: games of a set you no longer copy stay on the device")
+    got = plans(tmp_path, tool, psx="minimal").last
+    assert got.problems == [] and got.lines[0].startswith(line("games", f"2 systems, 43.0 GB of 53.0 GB still to copy -> {CARD}/ROMs"))
+    assert [word for word in tool.calls[-1]["argv"] if "=" in word][0] == "sony_playstation=minimal"
+
+
+def test_a_system_with_no_set_keeps_its_system_files_and_loses_its_games_and_artwork(tmp_path, tool):
+    tool.answers(report(files("sony_playstation", 8), games("sony_playstation", "psx", 431 * GB), games("nintendo_snes", "snes", GB),
+                        artwork("psx", "sony_playstation", GB), artwork("snes", "nintendo_snes", GB)))
+    got = plans(tmp_path, tool, psx="none")
+    assert got.first.data.copies[0].systems == 1 and [copying.systems for copying in got.last.data.copies] == [1, 1]
+    outcomes = LibraryGamesStep(artwork=None).apply(got.run, got.last, {"library files": got.first})
+    assert [outcome.ok for outcome in outcomes] == [True, True]
+    assert {call["argv"][3] for call in tool.calls} == {"nintendo_snes,sony_playstation", "nintendo_snes"}
+    assert not [call for call in tool.calls if "--rom-variant" in call["argv"]]
+    asked = len(tool.calls)
+    got = plans(tmp_path, tool, snes="none", psx="None")
+    assert got.last.idle and got.last.notes == [] and len(tool.calls) == asked + 1  # only the system files are asked about
+
+
+def test_a_picked_set_goes_with_the_copy_too(tmp_path, tool):
+    [outcome], _ = copied(tmp_path, tool, games("sony_playstation", "psx", 431 * GB, minimal=23 * GB), psx="minimal")
+    assert outcome.ok
+    assert ["--rom-variant" in call["argv"] for call in tool.calls] == [False, True, True, True]  # system files, games, the copy, what is left
+
+
+def test_a_set_the_library_hasnt_is_the_tools_to_refuse(tmp_path, tool):
+    tool.answers(report(games("sony_playstation", "psx", GB)))
+    got = plans(tmp_path, tool, psx="huge").last
+    assert got.problems == ["library: your copy tool refuses: sony_playstation has no `huge` ROM directory"] and not got.changes
 
 
 def test_artwork_that_doesnt_fit_is_a_warning(tmp_path, tool):

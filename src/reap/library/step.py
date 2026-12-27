@@ -13,8 +13,8 @@ from reap.config.library import Library, library_of
 from reap.config.paths import volume_of, your_folder
 from reap.errors import LibraryError
 from reap.library import record
-from reap.library.check import Room, disagreement, duration, room, size
-from reap.library.report import MISSING, NO_PLACE, NONE_IN_LIBRARY, Refusal, Report
+from reap.library.check import Room, disagreement, duration, largest, room, size
+from reap.library.report import MISSING, NO_PLACE, NONE_IN_LIBRARY, Refusal, Report, Transfer
 from reap.library.tool import ask, copy
 from reap.run import Asked, DeviceRun, Outcome, StepPlan
 
@@ -58,8 +58,11 @@ def _count(number: int, what: str) -> str:
     return f"{number:,} {what}{'' if number == 1 else 's'}"
 
 
-def _systems(run: DeviceRun) -> list[str]:
-    return [system for system, spec in run.values["systems"].items() if spec.get("enabled")]
+def _systems(run: DeviceRun, library: Library, kind: str) -> list[str]:
+    """The systems a kind is asked about and copied for: the enabled ones, less, for games and their artwork, those whose games
+    your config leaves out."""
+    enabled = [system for system, spec in run.values["systems"].items() if spec.get("enabled")]
+    return enabled if kind == "system_files" else [system for system in enabled if not library.without_games(system)]
 
 
 def _names(systems: list[str]) -> str:
@@ -101,7 +104,7 @@ class _LibraryStep:
         """The device's library, the kinds of this step it copies, and a plan with nothing in it yet. While another run copies to
         this device there is no kind to copy, and the plan says so."""
         library, plan = library_of(run.values), StepPlan(self.name, data=LibraryPlan(), idle=True)
-        if library is None or not library.copy or not _systems(run):
+        if library is None or not library.copy or not _systems(run, library, kinds[0]):
             return library, [], plan
         if (who := record.holder(_folder(run))) is not None:
             plan.notes.append(f"library: reap is copying to this device now ({who}): left out of this run")
@@ -115,7 +118,7 @@ class _LibraryStep:
         print(f"asking your copy tool about the {_names([WORDS[kind] for kind in kinds])}: it lists your library and the device,"
               " which can take minutes", file=run.ctx.err, flush=True)
         try:
-            got = ask(library, run.device.connection_id, kinds, _systems(run), artwork_on)
+            got = ask(library, run.device.connection_id, kinds, _systems(run, library, kinds[0]), artwork_on)
         except LibraryError as exc:
             plan.problems.append(f"library: {exc}")
             plan.data.stopped = True
@@ -183,6 +186,13 @@ class _LibraryStep:
         if here.spare < 0:
             plan.problems.append(f"library: the {what} need {size(here.need)}; {ON[here.storage]} has {_free(here)}:"
                                  f" short by {size(-here.spare)}. No {what} are copied")
+            if kind == "games":
+                large = [_takes(each) for each in largest(report, -here.spare)]
+                plan.problems[-1] += (f". The largest {'is' if len(large) == 1 else 'are'} {_names(large)}. systems.<system>.library.set picks"
+                                      " another set, or `none` of a system's games")
+                if any(each.send_files < each.files for each in report.of(kind)):
+                    plan.notes.append("library: games of a set you no longer copy stay on the device and count against the room; your copy"
+                                      " tool's `leftovers` lists them")
             return False
         self._list(plan, kind, root, here)
         return True
@@ -214,7 +224,7 @@ class _LibraryStep:
         kind, what = copying.kind, WORDS[copying.kind]
         on = report.of(kind)[0].storage if kind == "artwork" else None
         try:
-            ended = copy(library, run.device.connection_id, kind, _systems(run), on, lock)
+            ended = copy(library, run.device.connection_id, kind, _systems(run, library, kind), on, lock)
         except LibraryError as exc:
             return Outcome(False, f"library: {exc}"), "your copy tool didn't start"
         stopped = ended.stopped
@@ -250,7 +260,7 @@ class _LibraryStep:
         print(f"asking your copy tool what is left of the {WORDS[kind]}, which can take minutes"
               + (": Ctrl-C again leaves that out" if stopped else ""), file=run.ctx.err, flush=True)
         try:
-            got = ask(library, run.device.connection_id, [kind], _systems(run), on)
+            got = ask(library, run.device.connection_id, [kind], _systems(run, library, kind), on)
         except LibraryError:
             return None, []
         if isinstance(got, Refusal):
@@ -258,6 +268,14 @@ class _LibraryStep:
         there = {each.system for each in got.of(kind)}
         gone = {each.system: each.send_bytes for each in before.of(kind) if each.send_files and each.system not in there}
         return {**{each.system: each.send_bytes for each in got.of(kind) if each.send_files}, **gone}, list(gone)
+
+
+def _takes(games: Transfer) -> str:
+    """A system's games in the line for those that don't fit: what is still to copy, the set, and what its other sets measure."""
+    amount = size(games.send_bytes) if games.send_bytes == games.bytes else f"{size(games.send_bytes)} of {size(games.bytes)}"
+    others = sorted((count, name) for name, count in games.sets.items() if name != games.set and count is not None)
+    sets = "; ".join([games.set, ", ".join(f"{name} is {size(count)}" for count, name in others)]) if others else f"{games.set}, its only set"
+    return f"{games.system} {amount} ({sets})"
 
 
 def _free(here: Room) -> str:
@@ -272,7 +290,7 @@ class LibraryFilesStep(_LibraryStep):
         if not kinds or self._ask(run, plan, library, kinds) is None:
             return plan
         root = your_folder(run.values["device"]["storage"], run.values["settings"]["folders"]["system_files"])
-        folders = {system: system for system in _systems(run)}
+        folders = {system: system for system in _systems(run, library, "system_files")}
         self._files_or_games(plan, "system_files", root, "settings.folders.system_files", folders, {})
         transfers = plan.data.report.of("system_files")
         if any(each.send_files for each in transfers) and disagreement(plan.data.report, "system_files", root, folders) is None:

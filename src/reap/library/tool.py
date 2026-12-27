@@ -32,13 +32,15 @@ class Ended:
 def arguments(
     library: Library, kinds: Sequence[str], systems: Sequence[str], artwork_on: str | None = None, copying: bool = False
 ) -> list[str]:
-    """What follows the command: a report on these kinds for these systems or, `copying`, the copy it is about. `artwork_on` is
-    the storage artwork goes to."""
+    """What follows the command: a report on these kinds for these systems or, `copying`, the copy it is about, with the set you
+    picked for a system whose games are asked for. `artwork_on` is the storage artwork goes to."""
     words = ["copy", "android", "/", ",".join(systems), "--adb"]
     if not copying:
         words += ["--rsync-dry-run", "--json"]
     for kind in kinds:
         words += ["--only", _KIND[kind]]
+    for system in [each for each in systems if "games" in kinds and each in library.sets]:
+        words += ["--rom-variant", f"{system}={library.sets[system]}"]
     for storage, gb in library.keep_free.items():
         words += ["--keep-free-gb", f"{_STORAGE[storage]}={gb}"]
     if artwork_on is not None:
@@ -93,6 +95,9 @@ def ask(
     answered = {(each.kind, each.system) for each in (*got.transfers, *got.not_copied)}
     if silent := [f"{kind} of {system}" for kind in kinds for system in systems if (kind, system) not in answered]:
         raise LibraryError(f"your copy tool's report says nothing of {silent[0]}")  # no sign that they are copied
+    for each in got.of("games"):
+        if (picked := library.sets.get(each.system, each.set)) != each.set:
+            raise LibraryError(f"your copy tool takes the set {each.set} of {each.system}, and systems.{each.system}.library.set says {picked}")
     for name, storage in got.storages.items():
         if storage.keep_free != int(library.keep_free[name] * 10**9):
             raise LibraryError(f"your copy tool keeps {storage.keep_free / 10**9:g} GB free on {name}, and library.keep_free says"
