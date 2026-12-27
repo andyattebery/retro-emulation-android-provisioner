@@ -1,0 +1,66 @@
+"""The record and the lock beside a device's state.json (docs/topics/library.md)."""
+
+import json
+import os
+import signal
+import subprocess
+import sys
+
+import pytest
+
+from reap.errors import LibraryError
+from reap.library import record
+
+
+def test_a_report_is_laid_over_what_was_on_record_of_the_other_kinds(tmp_path, monkeypatch):
+    days = iter(["2026-12-24T10:00:00+00:00", "2026-12-25T10:00:00+00:00"])
+    monkeypatch.setattr(record, "now", lambda: next(days))
+    record.save(tmp_path, {"system_files": 0, "games": 9}, speed=84.6)
+    record.save(tmp_path, {"games": 5})
+    got = record.load(tmp_path)
+    assert {kind: (each.bytes, each.asked.day) for kind, each in got.kinds.items()} == {"system_files": (0, 24), "games": (5, 25)}
+    assert got.speed == 85
+
+
+@pytest.mark.parametrize("text", [None, "", "[]", "{}", '{"kinds": {"games": 5}, "speed": null}', '{"kinds": {}, "speed": "fast"}'])
+def test_a_record_that_cant_be_read_is_empty(tmp_path, text):
+    if text is not None:
+        (tmp_path / "library.json").write_text(text)
+    assert record.load(tmp_path) == record.Record()
+    record.save(tmp_path, {"games": 5})
+    assert record.load(tmp_path).kinds["games"].bytes == 5
+
+
+def test_one_run_at_a_time_holds_the_lock(tmp_path):
+    folder = tmp_path / "devices" / "X1"
+    assert record.holder(folder) is None
+    with record.hold(folder) as lock:
+        assert lock is not None and record.holder(folder).startswith(f"process {os.getpid()}, since ")
+        with record.hold(folder) as second:
+            assert second is None
+        assert record.holder(folder) is not None  # the second gave nothing up
+    assert record.holder(folder) is None
+    with record.hold(folder) as lock:
+        assert lock is not None
+
+
+def test_the_lock_goes_with_a_killed_process(tmp_path):
+    script = "import sys, time\nfrom pathlib import Path\nfrom reap.library import record\n" \
+             "with record.hold(Path(sys.argv[1])):\n    print('held', flush=True)\n    time.sleep(60)\n"
+    other = subprocess.Popen([sys.executable, "-c", script, str(tmp_path)], stdout=subprocess.PIPE, text=True)
+    try:
+        assert other.stdout.readline() == "held\n"
+        assert record.holder(tmp_path).startswith(f"process {other.pid}, since ")
+    finally:
+        other.send_signal(signal.SIGKILL)
+        other.wait()
+        other.stdout.close()
+    assert json.loads((tmp_path / "library.lock").read_text())["pid"] == other.pid  # the file is still there, and means nothing
+    assert record.holder(tmp_path) is None
+
+
+def test_a_lock_that_cant_be_had_is_said(tmp_path):
+    (tmp_path / "library.lock").mkdir()
+    with pytest.raises(LibraryError, match="library.lock can't be written"):
+        with record.hold(tmp_path):
+            pass
