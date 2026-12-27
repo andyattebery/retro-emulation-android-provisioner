@@ -12,7 +12,7 @@ from reap.config.resolve import resolve
 from reap.context import Context
 from reap.device.facts import read_facts
 from reap.library import record, tool as caller
-from reap.library.step import NOT_YET, LibraryFilesStep, LibraryGamesStep
+from reap.library.step import LibraryFilesStep, LibraryGamesStep
 from reap.run import Asked, Outcome, StepPlan
 from reap.workspace import Workspace
 from tests.fakelibrary import CARD, GB, INTERNAL, FakeLibrary, artwork, files, games, refusal, report
@@ -72,9 +72,8 @@ def test_everything_still_to_copy(tmp_path, tool):
         line("games", f"2 systems, 100.0 GB -> {CARD}/ROMs   (fits: 290.0 GB spare, keeping 10)"),  # less the system files
         line("artwork", f"1 system, 5.0 GB -> {MEDIA}   (fits: 90.0 GB spare, keeping 10)"),
     ]
-    assert got.first.notes == [NOT_YET]
-    assert got.last.notes == ["library: `apply` copies the games and artwork last; what is yours to do can be done meanwhile"]
-    assert got.first.changes and got.first.waiting and got.last.changes and not got.last.waiting
+    assert got.first.notes == got.first.asked == got.last.notes == []
+    assert got.first.changes and not got.first.waiting and got.last.changes and not got.last.waiting
     assert [call["argv"][7:] for call in tool.calls] == [
         ["--only", "bios", "--keep-free-gb", "sd=10", "--keep-free-gb", "internal=10"],
         ["--only", "roms", "--only", "media", "--keep-free-gb", "sd=10", "--keep-free-gb", "internal=10", "--esde-dir", "internal"],
@@ -82,14 +81,24 @@ def test_everything_still_to_copy(tmp_path, tool):
     assert got.said.count("asking your copy tool") == 2
 
 
-def test_the_system_files_are_still_yours_to_copy(tmp_path, tool):
-    tool.answers(report(files("sony_playstation", 2 * GB)))
+def test_the_system_files_are_copied_by_themselves(tmp_path, tool, monkeypatch):
+    times = iter([0, 181])
+    monkeypatch.setattr("reap.library.tool.monotonic", lambda: next(times))
+    tool.answers(report(files("sony_playstation", 2 * GB), games("nintendo_snes", "snes", 900 * GB)))  # no room for the games
     got = plans(tmp_path, tool)
-    copying = f"system files for 1 system (2.0 GB) to {CARD}/BIOS"
-    assert LibraryFilesStep().apply(got.run, got.first, {}) == [
-        Outcome(True, f"library: {copying} not copied: reap doesn't copy them yet; run your copy tool", pending=True)]
-    assert got.first.asked == [Asked("library", f"copy the {copying} with your copy tool: reap doesn't copy them yet", unseen=False)]
-    assert tool.copied == [] and got.last.asked == []
+    assert LibraryFilesStep().apply(got.run, got.first, {}) == [Outcome(True, "library: system files for 1 system copied in 3 min 1 s")]
+    assert tool.copied == ["bios"] and got.last.problems
+    assert got.run.ctx.out.getvalue().splitlines() == [
+        "  the system files copy starts now: 2.0 GB. Ctrl-C stops it; the next apply goes on from there"]
+    assert plans(tmp_path, tool).first.idle
+
+
+def test_the_files_a_copy_brings_are_named_with_their_sizes(tmp_path, tool):
+    tool.answers(report(files("sony_playstation", 8), files("nintendo_snes", 5, 0)))  # the SNES's are there already
+    assert plans(tmp_path, tool).first.data.brings == (f"{CARD}/BIOS", {"sony_playstation/sub/a.bin": 8, "nintendo_snes/sub/a.bin": 5})
+    tool.answers(report(files("nintendo_snes", 5, 0), games("sony_playstation", "psx", GB)))
+    got = plans(tmp_path, tool)
+    assert got.first.data.brings is None and got.last.data.brings is None  # nothing to copy; games
 
 
 def test_the_games_are_copied_and_then_the_artwork(tmp_path, tool, monkeypatch):

@@ -46,7 +46,6 @@ def test_plan_lists_the_copies_around_the_settings(ws):
     system_files, roms, media = library_lines(text)
     assert system_files.split()[1:3] == ["system", "files"] and f"-> {CARD}/BIOS" in system_files
     assert f"-> {CARD}/ROMs" in roms and f"-> {INTERNAL}/ES-DE/downloaded_media" in media  # ES-DE was never opened
-    assert text.count("reap doesn't copy the system files yet") == 1
     assert "library: `apply` copies the games and artwork last; what is yours to do can be done meanwhile" in text
     lines = text.splitlines()
     [pick] = [at for at, each in enumerate(lines) if "pick" in each and "esde's roms folder" in each]
@@ -62,16 +61,18 @@ def applied(text):
 def test_apply_copies_last_with_everything_else_on_screen(ws):
     code, text = run(ws.root, ["apply", "--yes"], device(), web())
     lines = applied(text)
+    first = lines.index("  the system files copy starts now: 8 B. Ctrl-C stops it; the next apply goes on from there")
+    assert lines[first + 1].startswith("  ok    library: system files for 1 system copied in ")
     starts = lines.index("  the games copy starts now: 3.0 GB. What is listed above is yours to do meanwhile. Ctrl-C stops it; the next apply"
                          " goes on from there")
-    assert any("esde's roms folder" in each for each in lines[:starts])
+    assert any("esde's roms folder" in each for each in lines[first + 2 : starts])
     assert [each.rsplit(" in ", 1)[0] for each in lines[starts + 1 :]] == [
         "  the artwork copy starts now: 1.0 GB. Ctrl-C stops it; the next apply goes on from there",
         "  ok    library: games for 1 system copied", "  ok    library: artwork for 1 system copied",
         "  `reap by-hand` lists what is yours to do, at any time"]
-    assert code == 2 and ws.copied == ["roms", "media"]  # the picks and the system files are yours
+    assert code == 2 and ws.copied == ["bios", "roms", "media"]  # the picks are yours
     _, text = run(ws.root, ["plan"], device(), web())
-    assert [each.split()[1] for each in library_lines(text)] == ["system"]
+    assert library_lines(text) == []
 
 
 def test_the_copying_run_leaves_state_json_to_a_second_one(ws):
@@ -82,6 +83,7 @@ def test_the_copying_run_leaves_state_json_to_a_second_one(ws):
 
 
 def test_ctrl_c_ends_the_run_with_the_next_device_untouched(ws):
+    ws.answers(report(files(PSP, 8, 0), games(PSP, "psp", 3 * GB), artwork("psp", PSP, GB)))
     ws.copies(systems=0, ctrl_c=True)
     second = InstallingDevice("FAKE2", device_props(**{"ro.serialno": "THOR0002"}))
     code, text = run(ws.root, ["apply", "--all", "--yes"], [device(), second], web())
@@ -91,11 +93,9 @@ def test_ctrl_c_ends_the_run_with_the_next_device_untouched(ws):
     assert ESDE not in second.packages
 
 
-def test_by_hand_lists_the_copies(ws):
+def test_by_hand_leaves_the_copies_to_apply(ws):
     code, text = run(ws.root, ["by-hand"], device(), web())
-    assert code == 0
-    under = text.split("\nlibrary\n")[1].split("\n\n")[0].splitlines()
-    assert len(under) == 1 and under[0].startswith("  to do  copy the system files ")  # `apply` copies the rest
+    assert code == 0 and "\nlibrary\n" not in text
     assert "`reap apply` still has changes of its own to make" in text
 
 

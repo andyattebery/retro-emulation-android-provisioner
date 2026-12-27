@@ -1,6 +1,6 @@
 """The library's two steps (docs/topics/library.md#the-two-steps): the system files before the settings step, the games and the
-artwork last. Each asks your copy tool what a copy would do to this device, checks the answer and lists what is left. The games
-step then has the tool copy it; the files step doesn't yet, and lists the same copies as yours to do."""
+artwork last. Each asks your copy tool what a copy would do to this device, checks the answer and lists what is left; `apply` then
+has the tool copy it. What the first step brings is the settings step's to plan from (`LibraryPlan.brings`)."""
 
 from __future__ import annotations
 
@@ -20,7 +20,6 @@ from reap.run import Asked, DeviceRun, Outcome, StepPlan
 
 WORDS = {"system_files": "system files", "games": "games", "artwork": "artwork"}
 ON = {"card": "the card", "internal": "internal storage"}
-NOT_YET = "library: reap doesn't copy the system files yet, so `apply` leaves them to you: run your copy tool"
 GOES_ON = "the next apply goes on from there"
 SPEED_FROM = 10**9  # bytes: a smaller copy is mostly the tool getting ready, and says nothing of how long a large one takes
 
@@ -273,15 +272,10 @@ class LibraryFilesStep(_LibraryStep):
             return plan
         root = your_folder(run.values["device"]["storage"], run.values["settings"]["folders"]["system_files"])
         self._files_or_games(plan, "system_files", root, "settings.folders.system_files", {each: each for each in _systems(run)}, {})
-        for copying in plan.data.copies:
-            plan.asked.append(Asked("library", f"copy the {copying.text} with your copy tool: reap doesn't copy them yet", unseen=False))
-            plan.notes.append(NOT_YET)
-            plan.waiting = True
         return plan
 
     def apply(self, run: DeviceRun, plan: StepPlan, earlier: dict[str, StepPlan]) -> list[Outcome]:
-        return [Outcome(True, f"library: {copying.text} not copied: reap doesn't copy them yet; run your copy tool", pending=True)
-                for copying in plan.data.copies]
+        return self._copy(run, plan)
 
 
 def _something_to_do(earlier: dict[str, StepPlan]) -> bool:
