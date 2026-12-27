@@ -1,7 +1,7 @@
 # Library copy, piece 3: the `library files` step copies, and the settings step plans from what is coming
 
 ## Status: Done
-Started: 2026-12-26 18:29 CST · Updated: 2026-12-26 19:14 CST
+Started: 2026-12-26 18:29 CST · Updated: 2026-12-26 19:16 CST
 Built and reviewed on `claude/silly-easley-c618b2`, which holds piece 4's code too; waiting to be merged after piece 4.
 
 ## Goal
@@ -52,6 +52,9 @@ step brings, and says `once copied from your library`. Built against `tasks/2026
 - 2026-12-26 19:14 CST: the reviewer's random check on the fixed code, 480 cases: no short, unplanned or overwriting copy, no pick listed with a file missing. 21
   mutations of the new code: all caught but three. Two got tests, and the third showed a needless branch, which is gone.
 - 2026-12-26 19:14 CST: piece 4's final code taken over (`e5d1255`). Both suites: 3,582 passed, 1 skipped, on 3.13 and 3.11.
+- 2026-12-26 19:16 CST: joined with `main` at `bb4e788`, which holds piece 4, in a scratch clone: git reports nine conflicts, since this branch holds piece 4's code as a
+  copy. Settled against `e5d1255` none is left to decide. Both suites on the joined tree: 3,582 passed, 1 skipped. The settled files went to the
+  orchestration session.
 
 ## Not verified
 A real handheld, a real copy (check 74), the real tool started by reap, Windows. The stand-in puts nothing on the device itself: the tests do, from its report.
