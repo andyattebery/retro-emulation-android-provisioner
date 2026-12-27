@@ -193,15 +193,12 @@ From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-w
 
 ## Waits on a named plan
 
-- 2026-12-26 library copy 2 → the user, in copy-library's thread: merging its faster report, `c5cf070` on
-  `claude/reap-copy-interface-c1eb6f`. By that thread's timing, games and artwork for the 41 systems take 12 s, not 253 s, with the
-  same fields, so reap needs no change. Not timed: with that machine's cache cold, and a real handheld's side.
-  (tasks/2026-12-26-library-copy-2-plan-lists-copies.md)
 - 2026-12-26 library copy 2 → pieces 3 and 4 of the library copy: the `library files` and `library games` steps are in the pipeline and only
   list. Copying goes in their `apply`; the note, the `by-hand` entry and the pending outcome that say reap doesn't copy yet go
   then, and so does `waiting`. The settings step finds each system file's name and size in `earlier["library files"].data.report`.
   (src/reap/library/step.py; plans/2026-12-25-library-copy-design.md, "The pieces in build order")
-- 2026-12-26 library copy 2 → the first `plan` with a library and a handheld: how long the report takes with a real device's side in it, and that
+- 2026-12-26 library copy 2 → the first `plan` with a library and a handheld: how long the report takes with a real device's side in it
+  and with the library's machine not having read those folders lately (12 s without either, since `c5cf070` there), and that
   the tool's scripts run in its shell. (tasks/2026-12-26-library-copy-2-plan-lists-copies.md)
 - 2026-12-25 library-copy-design → the first real copy through reap (piece 4): whether a handheld that goes to sleep stalls
   an hours-long copy. If it does, reap keeps the device awake while plugged in for the copy and puts the setting back.

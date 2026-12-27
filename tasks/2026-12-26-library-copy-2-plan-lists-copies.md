@@ -1,7 +1,7 @@
 # Library copy, piece 2: `plan` lists the copies
 
 ## Status: Done
-Started: 2026-12-26 10:49 CST · Updated: 2026-12-26 18:54 CST
+Started: 2026-12-26 10:49 CST · Updated: 2026-12-27 00:36 CST
 Built and reviewed on `claude/mystifying-torvalds-b3eff5`; merged into `main`.
 
 ## Goal
@@ -48,6 +48,7 @@ listing the copies. `apply` copies nothing yet and says so. Built against `tasks
 - 2026-12-26 18:54 CST: copy-library's thread reported its faster report, `c5cf070`, not merged there yet: 1 s and 12 s repeated, where
   it was 2 s and 253 s. `wc -c` opened every file; `stat` opens none. `format` stays 1 and the document is the same but for the free
   space. One difference: a file the library's machine can't read no longer refuses the report; it is counted, and the copy fails on it.
+- 2026-12-27 00:36 CST: the faster report is in copy-library's `main`, pushed, on the user's "Merge and push" there.
 
 ## Names that differ from the design
 The tool's `variant`, `sd`, `roms`, `bios`, `media` are the design's `set`, `card`, `games`, `system_files`, `artwork`: `reap.library.report` and
