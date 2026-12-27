@@ -5,11 +5,10 @@ copy tool fill, and the key that points the frontend at the storage `library.art
 from __future__ import annotations
 
 from reap.appdata import Apps
+from reap.config.card import card_root
 from reap.config.library import ARTWORK_FOLDER, library_of
 from reap.config.paths import PRIMARY, alike, volume_of
-from reap.device.adb import DeviceLike
-from reap.device.facts import removable_volumes
-from reap.errors import DeviceError
+from reap.errors import ConfigError, DeviceError
 from reap.library.step import ON, ArtworkFolder
 from reap.run import DeviceRun, StepPlan
 from reap.settings.files import AppWork, FileWork, Reads
@@ -19,14 +18,6 @@ from reap.settings.wanted import KeyChange
 
 ARTWORK = "downloaded_media"  # the place a frontend's stored scan gives its artwork folder
 LINE = "library.artwork"
-
-
-def _card(dev: DeviceLike) -> str:
-    """The folder of the device's one mounted card; a DeviceError, worded to follow "library.artwork is card, and", where there isn't one."""
-    mounted = [volume.path for volume in removable_volumes(dev) if volume.path is not None]
-    if len(mounted) != 1:
-        raise DeviceError(f"this device has {f'{len(mounted)} removable volumes, ' + ' and '.join(mounted) if mounted else 'no SD card'}")
-    return mounted[0]
 
 
 def _now(reads: Reads, work: AppWork, yours: str | None) -> str:
@@ -84,9 +75,10 @@ def plan_artwork(run: DeviceRun, reads: Reads, work: AppWork) -> ArtworkFolder |
         return now
     file, key = keys[0]
     try:
-        target = f"{PRIMARY if on == 'internal' else _card(run.device)}/{ARTWORK_FOLDER}"
-    except DeviceError as exc:
-        return ArtworkFolder(None, f"{LINE} is {on}, and {exc}")
+        root = PRIMARY if on == "internal" else card_root(run.device, f"{LINE} (card)", f"set {LINE} to internal")
+    except ConfigError as exc:  # only the artwork needs the card here, so the rest of the device's plan goes on
+        return ArtworkFolder(None, str(exc))
+    target = f"{root}/{ARTWORK_FOLDER}"
     if alike(now.path) == alike(target):
         return now
     volume, access = volume_of(target), reads.ctx.access

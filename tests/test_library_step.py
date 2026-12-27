@@ -40,7 +40,8 @@ def plans(tmp_path, tool, library="", folders=ON_CARD, media=MEDIA, set_by=None,
     builtin, user = load_configs(ctx)
     device = FakeDevice()
     facts = read_facts(device)
-    run = SimpleNamespace(ctx=ctx, device=device, facts=facts, values=resolve(builtin, user, facts).values)
+    resolved = resolve(builtin, user, facts)
+    run = SimpleNamespace(ctx=ctx, device=device, facts=facts, resolved=resolved, values=resolved.values)
     first = LibraryFilesStep().plan(run, {})
     last = LibraryGamesStep(artwork=lambda run, earlier: ArtworkFolder(media, "no frontend", set_by, lines)).plan(run, {"library files": first})
     assert not [command for command in device.commands if command != "getprop"]  # the tool asks the device, not reap
@@ -479,11 +480,18 @@ def test_folders_on_another_storage_name_the_line_to_write(tmp_path, tool):
     got = plans(tmp_path, tool, folders="")
     assert got.first.problems == [
         f"library: your copy tool puts system files in {CARD}/BIOS and settings.folders.system_files is {INTERNAL}/BIOS: set"
-        f" settings.folders.system_files to {CARD}/BIOS. No system files are copied until they agree"]
+        " settings.folders.system_files to card:BIOS. No system files are copied until they agree"]
     assert got.last.problems == [
         f"library: your copy tool puts games in {CARD}/ROMs and settings.folders.roms is {INTERNAL}/ROMs: set settings.folders.roms"
-        f" to {CARD}/ROMs. No games are copied until they agree"]
+        " to card:ROMs. No games are copied until they agree"]
     assert not got.first.changes and not got.last.changes
+
+
+@pytest.mark.parametrize("card", [402 * GB, None])  # beside a card, and on a device with none
+def test_a_folder_that_isnt_on_the_card_is_named_whole(tmp_path, tool, card):
+    tool.answers(report(games("nintendo_snes", "snes", 3 * GB, root=f"{INTERNAL}/Games"), card=card))
+    [problem] = plans(tmp_path, tool, folders="").last.problems
+    assert f"set settings.folders.roms to {INTERNAL}/Games. No games" in problem
 
 
 def test_one_systems_folder_that_differs_names_both(tmp_path, tool):

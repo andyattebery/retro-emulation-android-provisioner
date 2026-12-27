@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from reap.appdata import Apps
 from reap.commands.common import add_device_options, load_configs, select
+from reap.config.card import put_on_card
 from reap.config.options import listing, options_of, unused_options
 from reap.config.resolve import resolve
 from reap.config.settings import secret_paths
@@ -38,7 +39,7 @@ def _options(ctx, core: str) -> int:
 def _show(ctx, args) -> int:
     builtin, user = load_configs(ctx)
     (chosen,) = select(ctx, builtin, user, args.device, False)
-    resolved = resolve(builtin, user, chosen.facts)
+    resolved = put_on_card(resolve(builtin, user, chosen.facts), chosen.device)
     if resolved.family is None:
         print(
             f"warning: {chosen.facts.soc_model or 'empty ro.soc.model'} is in no chipset family; "

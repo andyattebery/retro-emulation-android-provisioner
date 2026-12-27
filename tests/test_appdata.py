@@ -751,7 +751,9 @@ def test_a_derived_value_names_its_rule_and_a_plain_one_none():
     ({"type": "bool", "derived": ["true"]}, "derived maps a value to the rule"),
     ({"type": "number", "min": 0, "max": 1, "input": "share"}, "input must be one of integer_fit, resolution_fit"),
     ({"type": "bool", "input": "integer_fit"}, "a rule's input is a number with no derived value"),
-    ({"type": "button", "default": "north"}, "a setting holds only type, values, min, max, whole, derived, input, not default"),
+    ({"type": "button", "card": True}, "card is true, and only for a path or a folder"),
+    ({"type": "folder", "card": "yes"}, "card is true, and only for a path or a folder"),
+    ({"type": "button", "default": "north"}, "a setting holds only type, values, min, max, whole, derived, input, card, not default"),
 ])
 def test_a_setting_that_mixes_what_its_type_takes_is_refused(tmp_path, fields, message):
     path = tmp_path / "settings.json"

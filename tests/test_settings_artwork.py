@@ -8,6 +8,7 @@ from reap.library.step import ArtworkFolder, LibraryPlan
 from reap.run import Outcome, StepPlan
 from reap.settings.artwork import artwork_folder
 from reap.settings.step import SettingsStep
+from tests.fakes import with_card
 from tests.test_settings_formats import ES
 from tests.test_settings_step import ES_SETTINGS, ESDE, MANAGE, STORAGE, TREE, bench, install, nova_device, planned, set_lines
 
@@ -85,8 +86,7 @@ def test_no_frontend_and_one_reap_doesnt_set_up_are_told_apart(tmp_path, opened)
 @pytest.fixture
 def carded(opened):
     """The same Nova with an SD card in."""
-    opened.on("sm list-volumes public", lambda command: "public:179,1 mounted 1234-ABCD\n")
-    return opened
+    return with_card(opened)
 
 
 def test_library_artwork_points_es_de_at_the_card_with_es_de_closed(tmp_path, carded):
@@ -133,8 +133,7 @@ def test_where_es_de_looks_there_already_nothing_is_written(tmp_path, opened, he
 
 
 def test_until_es_de_was_opened_the_artwork_waits(tmp_path):
-    dev = nova_device()
-    dev.on("sm list-volumes public", lambda command: "public:179,1 mounted 1234-ABCD\n")
+    dev = with_card(nova_device())
     b = set_up(tmp_path / "a", dev, outcome="install", library="artwork: card")
     assert b.folder == ArtworkFolder(None, "library.artwork puts it on the card, and esde makes es_settings.xml, which says so, when you first"
                                            " open it: open esde, then run reap apply again")
@@ -156,15 +155,13 @@ def test_a_data_folder_still_to_be_picked_holds_the_artwork_back(tmp_path, carde
 
 
 @pytest.mark.parametrize("volumes, why", [
-    ("", "library.artwork is card, and this device has no SD card"),
-    ("public:179,1 unmounted null\n", "library.artwork is card, and this device has no SD card"),
+    ("", "this device has no SD card. Put a card in, or"),
     ("public:179,1 mounted 1234-ABCD\npublic:8,1 mounted 9ABC-0123\n",
-     "library.artwork is card, and this device has 2 removable volumes, /storage/1234-ABCD and /storage/9ABC-0123"),
+     "this device has 2 removable volumes, /storage/1234-ABCD and /storage/9ABC-0123, and reap doesn't guess which is the card: take one out, or"),
 ])
 def test_without_one_card_es_de_is_left_as_it_is(tmp_path, opened, volumes, why):
-    opened.on("sm list-volumes public", lambda command: volumes)
-    b = set_up(tmp_path, opened, library="artwork: card")
-    assert b.folder == ArtworkFolder(None, why) and not b.plan.problems
+    b = set_up(tmp_path, with_card(opened, volumes), library="artwork: card")
+    assert b.folder == ArtworkFolder(None, f"library.artwork (card): {why} set library.artwork to internal") and not b.plan.problems
 
 
 def test_an_es_de_that_cant_write_to_the_card_is_left_as_it_is(tmp_path, carded):

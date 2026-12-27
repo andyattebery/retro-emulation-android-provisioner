@@ -10,7 +10,7 @@ from reap.errors import DeviceError
 from reap.library.tool import Ended
 from tests.apkbuild import make_apk
 from tests.fakelibrary import CARD, GB, INTERNAL, FakeLibrary, Watched, artwork, files, games, refusal, report
-from tests.fakes import FakeAdb, FakeDevice, InstallingDevice, device_props
+from tests.fakes import FakeAdb, FakeDevice, InstallingDevice, device_props, with_card
 from tests.test_doctor import run_doctor
 from tests.test_plan_apply_commands import run, web
 from tests.test_settings_formats import ES
@@ -61,8 +61,7 @@ def unopened(ws):
     """A device with a card and an ES-DE that has never been opened, `library.artwork: card` in the config."""
     config = ws.root / "config.yaml"
     config.write_text(config.read_text(encoding="utf-8").replace("library: {", "library: {artwork: card, "), encoding="utf-8")
-    dev = device()
-    dev.on("sm list-volumes public", lambda command: "public:179,1 mounted 1234-ABCD\n")
+    dev = with_card(device())
     asks = (("android.permission.MANAGE_EXTERNAL_STORAGE", None),)
     (ws.root / "extra-apks" / "ES-DE.apk").write_bytes(make_apk(ESDE, 1, target_sdk=34, permissions=asks))
     run(ws.root, ["apply", "--yes", "--no-library"], dev, web())  # installs ES-DE; it has never been opened
@@ -95,6 +94,22 @@ def test_artwork_isnt_copied_where_es_de_wasnt_told_to_look(ws):
     assert code == 1 and "media" not in ws.copied
     assert (f"  FAIL  library: artwork for 1 system (1.0 GB) to {CARD}/ES-DE/downloaded_media not copied: ES-DE doesn't look there yet") in text
     assert "  FAIL  esde: es_settings.xml: cp: Permission denied" in text
+
+
+def test_your_tool_and_a_folder_written_with_card_agree_by_its_path(ws):
+    config = ws.root / "config.yaml"
+    config.write_text(config.read_text(encoding="utf-8").replace(f"{CARD}/", "card:"), encoding="utf-8")
+    dev = with_card(device())
+    _, text = run(ws.root, ["plan"], dev, web())
+    system_files, roms, _media = library_lines(text)
+    assert "until they agree" not in text and f"-> {CARD}/BIOS " in system_files and f"-> {CARD}/ROMs " in roms
+    config.write_text(config.read_text(encoding="utf-8").replace("card:ROMs", "card:Games"), encoding="utf-8")
+    _, text = run(ws.root, ["plan"], dev, web())
+    assert (f"library: your copy tool puts games in {CARD}/ROMs and settings.folders.roms is {CARD}/Games (card:Games): set"
+            " settings.folders.roms to card:ROMs.") in text
+    ws.answers(report(games(PSP, "PSP2", 3 * GB, root=f"{CARD}/Games")))
+    _, text = run(ws.root, ["plan"], dev, web())
+    assert f"puts games in {CARD}/Games/PSP2, and reap's folder for them is {CARD}/Games/psp (card:Games). No games" in text
 
 
 def applied(text):

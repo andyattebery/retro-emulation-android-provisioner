@@ -7,6 +7,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
+from reap.config.card import card_notes, put_on_card
 from reap.config.resolve import resolve
 from reap.cores.step import CoresStep
 from reap.device.facts import DeviceFacts, installed_packages
@@ -75,7 +76,7 @@ def _load_state(path: Path) -> DeviceState:
 def plan_device(ctx, device, facts: DeviceFacts, builtin, user, steps: list[Step]) -> DevicePlan:
     """A ReapError, before the steps or in one, stops planning this device only (install.md#order-of-an-apply)."""
     try:
-        resolved = resolve(builtin, user, facts)
+        resolved = put_on_card(resolve(builtin, user, facts), device)
         values = resolved.values
         pack = fetch_pack(ctx.http, ctx.workspace.cache / "packs", values["pack"]["version"])
         state = _load_state(ctx.workspace.device_dir(facts.serial) / "state.json")
@@ -135,6 +136,8 @@ def render_plan(plan: DevicePlan) -> str:
     lines = [header + (f": pack {plan.run.pack.tag}" if plan.run else "")]
     for step_plan in plan.steps.values():
         lines += step_plan.lines
+    if plan.run:
+        lines += [f"  {'note':<16} {note}" for note in card_notes(plan.run.resolved)]
     for step_plan in plan.steps.values():
         lines += [f"  {'note':<16} {note}" for note in step_plan.notes]
         lines += [f"  {'problem':<16} {problem}" for problem in step_plan.problems]
@@ -169,6 +172,8 @@ def render_by_hand(plan: DevicePlan) -> str:
         lines.append("something failed in this device's plan, so an app may be missing here: `reap plan` says what")
     if any(step.changes and not step.waiting for step in plan.steps.values()):
         lines.append("`reap apply` still has changes of its own to make")
+    if plan.run:
+        lines += card_notes(plan.run.resolved)
     for app in dict.fromkeys(each.app for each in asked):
         lines += ["", app]
         theirs = sorted((each for each in asked if each.app == app), key=lambda each: each.unseen)
