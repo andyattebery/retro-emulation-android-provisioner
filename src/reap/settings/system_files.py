@@ -61,7 +61,7 @@ def _held(dev: DeviceLike, work: AppWork, folder: str) -> _Files | None:
 
 
 def _there(dev: DeviceLike, work: AppWork, path: str) -> bool:
-    """Whether a file is there, or your library is about to bring it."""
+    """Whether a file or folder is there, or will be once your library has brought its files."""
     return work.arriving.holds(path) or dev.exists(path)
 
 
@@ -257,7 +257,7 @@ def _system_files(
         differ |= {(clash.mine, clash.there) for clash in each.clashes if clash.same_size is False}
         work.notes += _taken(key, each.path, [clash for clash in each.clashes if (clash.mine, clash.there) in differ])
         work.notes += _not_compared(key, each.path, [clash for clash in each.clashes if clash.same_size])
-    return [replace(each, arriving=each.folder is not None and work.arriving.holds(each.folder)) for each in got]
+    return [replace(each, arriving=each.folder is not None and work.arriving.fills(each.folder)) for each in got]
 
 
 def _in_no_folder(systems: Iterable[str], root: str, yours: _Files, filling: Iterable[_Filling | None]) -> _Files:
@@ -327,13 +327,13 @@ def _taken(app: str, place: str, clashes: list[_Clash]) -> list[str]:
 
 
 def _not_compared(app: str, place: str, clashes: list[_Clash]) -> list[str]:
-    """The notes on files of yours whose place is taken by one of the same size, and that can't be compared with it, since your library
-    is still to bring them: one for each of your folders."""
+    """The notes on files of yours whose place another of the same size has, and that can't be compared with it, since your library is
+    still to bring one or the other: one for each of your folders."""
     counts = {source: sum(clash.source == source for clash in clashes) for source in dict.fromkeys(clash.source for clash in clashes)}
     return [
-        f"{app}: {_count_files(count)} in {source} {'is' if count == 1 else 'are'} still to come from your library, and"
-        f" {'a file' if count == 1 else 'files'} of the same size {'has its' if count == 1 else 'have their'} place in {place}: the next plan"
-        " says if they differ"
+        f"{app}: {_count_files(count)} in {source} can't be compared yet with"
+        + (" the one of the same size that has its place" if count == 1 else " those of the same size that have their places")
+        + f" in {place}: your library is still to bring {'one' if count == 1 else 'some'} of them. The next plan says if they differ"
         for source, count in counts.items()
     ]
 

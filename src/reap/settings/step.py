@@ -708,6 +708,11 @@ class SettingsStep:
         outcomes += gone
         outcomes += [Outcome(False, f"{key}: {what}: not in the plan; run plan again") for what in unplanned]
         instructions = [instruction for instruction in now.instructions if instruction.label in labels]
+        there = {instruction.label for instruction in now.instructions}
+        outcomes += [
+            Outcome(False, f"{key}: {pick.text}: not all of what the plan counted on came from your library; run plan again")
+            for pick in planned.instructions if pick.arriving and pick.label not in there
+        ]
         work = replace(
             now, files=[file for file in now.files if (file.place, file.scoped) in files], instructions=instructions,
             folders=_folders(instructions), copies=copies,

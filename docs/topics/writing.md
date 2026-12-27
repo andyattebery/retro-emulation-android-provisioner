@@ -1196,8 +1196,7 @@ for each. Everything below then goes by your folder as it will be ([library.md](
     by name. A second that isn't the same as what's there, or as the first while nothing is, gets a note on every run:
     `<yours> isn't copied: <the first> goes to the same place, and comes first`.
   - One of yours that is still to come from your library can't be compared, unless its size already says it is another file. `plan` notes
-    how many: `<n> files in <yours> are still to come from your library, and files of the same size have their place in <folder>: the next
-    plan says if they differ`.
+    how many: `<n> files in <yours> can't be compared yet with those of the same size that have their places in <folder>`.
   - Up to three such files of one of your folders get a note each. More share one, which names one of them.
   - Files and folders are matched without case, as Android's shared storage does (check 46 in
     [devices.md](devices.md#results)), and a file the app looks for is copied under the name the app writes.
@@ -1208,8 +1207,8 @@ for each. Everything below then goes by your folder as it will be ([library.md](
     gets the file's name, and only while nothing else has it; any other is removed and that file fails: `<file> not copied to
     <folder>: it came out as 12 bytes, not 9`, or `already there`. The system's other files go on. When the device refuses a
     command, that system's copying stops there, with how many files it got to, and the next system's goes on. A file the plan
-    listed that can't be copied any more, since a card was taken out or a file has got there since, say, fails with `run plan
-    again`.
+    listed that can't be copied any more, since a card was taken out, a file has got there since, or yours has another size now, say, fails
+    with `run plan again`.
   - When `system_directory` names `folders.system_files` itself or a folder in it, that is where the cores look, so your files
     are copied there. When it is your own folder for one system, the other systems' files are, and nothing is copied into it
     from itself. A core with a folder of its own then gets a note to move the files there, unless what the system needs is at

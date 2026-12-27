@@ -17,22 +17,24 @@ from reap.settings.wanted import join_and
 
 
 def _planned_copies(now: AppWork, planned: AppWork) -> tuple[list[Copies], list[str], list[Outcome]]:
-    """The copies worked out in `apply`, kept to the files the plan listed; what else there is now, in words; and an
+    """The copies worked out in `apply`, kept to the files the plan listed, each at the size it had there, so that one cut short on its way
+    from your library stays out of the app; what else there is now, in words; and an
     outcome for each system whose listed files aren't all to be copied now (a card taken out, a folder reap can't list, a
     file that has got there since)."""
 
-    def of(work: AppWork) -> set[tuple[str, str, str]]:
-        return {(each.source, each.target, target) for each in work.copies for _name, target, _bytes in each.files}
+    def of(work: AppWork) -> set[tuple[str, str, str, int]]:
+        return {(each.source, each.target, target, size) for each in work.copies for _name, target, size in each.files}
 
     listed, wanted = of(planned), of(now)
+    known = {each[:3] for each in listed}
     kept, more, gone = [], [], []
     for each in now.copies:
-        files = tuple(file for file in each.files if (each.source, each.target, file[1]) in listed)
-        more += [f"copying {each.source}/{file[0]}" for file in each.files if file not in files]
+        files = tuple(file for file in each.files if (each.source, each.target, file[1], file[2]) in listed)
+        more += [f"copying {each.source}/{file[0]}" for file in each.files if (each.source, each.target, file[1]) not in known]
         if files:
             kept.append(replace(each, files=files))
     for each in planned.copies:
-        count = sum((each.source, each.target, target) not in wanted for _name, target, _bytes in each.files)
+        count = sum((each.source, each.target, target, size) not in wanted for _name, target, size in each.files)
         if count:
             why = f"{_count_files(count)} the plan listed can't be copied now, or needn't be; run plan again"
             gone.append(Outcome(False, f"{now.key}: copying {each.source} to {each.target}: {why}"))

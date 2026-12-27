@@ -92,14 +92,16 @@ size the report gives. A file that is on the device at another size counts at it
 ```
 
 - **`(once copied from your library)`** ends the line of a copy whose files are on their way. Where only some are:
-  `(2 of them once copied from your library)`. In `reap by-hand` it ends a pick of a folder whose files are, since that pick has to wait.
+  `(2 of them once copied from your library)`. In `reap by-hand` it ends a pick of a folder with files on their way to its top, where
+  the app looks, since that pick has to wait.
 - **Only what the step is to copy counts.** Where the system files don't fit, the tools disagree on their folder, or the library couldn't
   be asked, the settings step goes by the folder as it is.
 - **A file on its way can't be compared** with one that has its place in an app's folder. One of another size is another file, and gets the
   note it would get once it is there ([writing.md](writing.md#system-files)). For those of the same size `plan` says that it can't tell
   yet, and the next `plan` compares them. Either way nothing is written over.
-- **In `apply`** the settings step looks at the device again. A copy the plan listed whose file didn't arrive fails with `run plan again`,
-  and so does one the plan didn't list, as when the library got a new file in between.
+- **In `apply`** the settings step looks at the device again. A copy or a pick the plan listed whose files didn't all arrive, or arrived cut short,
+  fails with `run plan again`, so half a file never reaches an app. So does a copy the plan didn't list, as when the library got a new file in
+  between. When another run holds the lock by then, the files are that run's to bring, and what waits for them here fails the same way.
 - **What `plan` can't know:** a file a core looks for only beside its games is judged by the ROM folder, and the report gives games as
   counts, not names. The first `plan` can carry a note for such a file that the `plan` after the games are copied doesn't.
 

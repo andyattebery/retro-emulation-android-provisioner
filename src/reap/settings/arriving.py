@@ -24,6 +24,10 @@ class Arriving:
         """Whether a file is on its way, or a folder that one is in."""
         return self.brings(path) or alike(path) in self._folders
 
+    def fills(self, folder: str) -> bool:
+        """Whether a file is on its way to the top of a folder, which is where an app looks in one you pick."""
+        return any(path.rpartition("/")[0] == alike(folder) for path in self._files)
+
     def added(self, folder: str, held: dict[str, int]) -> dict[str, int]:
         """The files in a folder, `held` by their path under it with their sizes, as they will be. One on its way takes the place
         of one there, whose name it keeps, in whatever case."""

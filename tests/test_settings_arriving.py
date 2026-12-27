@@ -30,10 +30,9 @@ def arrive(b, files):
     b.dev.remote_files.update({f"{BIOS}/{name}": bytes(size) for name, size in files.items()})
 
 
-def not_compared(source, place, n=1):
-    are, theirs = ("is", "a file of the same size has its") if n == 1 else ("are", "files of the same size have their")
-    return (f"retroarch: {n} file{'' if n == 1 else 's'} in {source} {are} still to come from your library, and {theirs} place in {place}:"
-            " the next plan says if they differ")
+def not_compared(source, place):
+    return (f"retroarch: 1 file in {source} can't be compared yet with the one of the same size that has its place in {place}: your"
+            " library is still to bring one of them. The next plan says if they differ")
 
 
 def test_five_apps_are_planned_as_if_the_files_were_there(tmp_path):
@@ -107,6 +106,37 @@ def test_a_copy_whose_file_never_came_fails(tmp_path):
         (True, f"retroarch: copied 1 file from {CD} to {SYSTEM}")]
 
 
+def test_a_file_cut_short_on_its_way_never_reaches_the_app(tmp_path):
+    """A copy that stops leaves the file it was at under its own name (docs/topics/library.md#the-long-copy). In the app's folder it would
+    keep the whole one out."""
+    b = retro_bench(tmp_path, enabled("snk_neo_geo"))
+    brings(b, {"snk_neo_geo/neogeo.zip": 5000})
+    plan = b.step.plan(b.run, b.earlier)
+    arrive(b, {"snk_neo_geo/neogeo.zip": 1200})
+    said = [(outcome.ok, outcome.message) for outcome in b.step.apply(b.run, plan, b.earlier) if "neo_geo" in outcome.message]
+    assert said == [(False, f"retroarch: copying {BIOS}/snk_neo_geo to {SYSTEM}/fbneo: 1 file the plan listed can't be copied now, or"
+                            " needn't be; run plan again")]
+    assert not [path for path in b.dev.remote_files if path.startswith(SYSTEM)]
+
+
+def test_a_pick_whose_files_never_came_is_said(tmp_path):
+    b = ps2_bench(tmp_path)
+    brings(b, {"sony_playstation_2/scph90001.bin": 4 * MIB})
+    plan = b.step.plan(b.run, b.earlier)
+    assert of(plan, "pick") == [ASKED]
+    said = [(outcome.ok, outcome.message) for outcome in b.step.apply(b.run, plan, b.earlier)]
+    assert said == [(False, f"armsx2: {ASKED.split('armsx2')[1].strip()}: not all of what the plan counted on came from your library; run"
+                            " plan again")]
+
+
+@pytest.mark.parametrize("name, waits", [("scph39001.bin", True), ("docs/readme.txt", False)])
+def test_a_pick_waits_only_for_files_the_app_takes_from_that_folder(tmp_path, name, waits):
+    b = ps2_bench(tmp_path, {f"{PS2_BIOS}/scph90001.bin": 4 * MIB})
+    brings(b, {"sony_playstation_2/scph90001.bin": 4 * MIB, f"sony_playstation_2/{name}": 4 * MIB})
+    [asked] = [each for each in b.step.plan(b.run, b.earlier).asked if "BIOS page" in each.text]
+    assert asked.text.endswith("(once copied from your library)") == waits
+
+
 def test_a_file_that_came_and_wasnt_in_the_plan_isnt_copied(tmp_path):
     b = retro_bench(tmp_path, SEGA)
     brings(b, {"sega_cd/bios_CD_U.bin": 128 * KIB})
@@ -131,3 +161,4 @@ def test_a_folder_by_any_of_its_names(folder):
     assert coming.added(folder, {}) == {"Sub/X.bin": 3}
     assert coming.holds(folder) and not coming.brings(folder) and coming.brings(f"{folder}/sub/x.bin")
     assert not coming.holds(f"{folder}/su") and coming.holds(STORAGE)
+    assert coming.fills(f"{folder}/sub") and not coming.fills(folder)
