@@ -1,8 +1,8 @@
 # Copying your library
 
-reap can ask your own copy tool what it would copy to a device: your games, your system files and ES-DE's artwork, from the
-machine your library is on. `reap plan` lists those copies with their sizes and whether they fit. `reap apply` doesn't make
-them yet: it says which are left, and you run the tool.
+reap can have your own copy tool copy your library to a device: your games, your system files and ES-DE's artwork, from the
+machine your library is on. `reap plan` lists those copies with their sizes and whether they fit. `reap apply` copies the system
+files, before it sets the apps up. It doesn't copy the games or the artwork yet: it lists them, and you run the tool.
 
 reap copies no game itself and doesn't know where your library is. It starts the command you named, for the device you
 chose, and reads the report it prints. The tool is copy-library, or any other that prints [the report](#the-report).
@@ -57,22 +57,57 @@ Each step does this:
   library          games          37 systems, 320.2 GB -> /storage/1234-ABCD/ROMs   (fits: 71.4 GB spare, keeping 10)
   library          artwork        23 systems, 18.9 GB -> /storage/emulated/0/ES-DE/downloaded_media   (fits: 76.1 GB spare, keeping 10)
   note             library: no games in your library for microsoft_xbox and sega_naomi
-  note             library: reap doesn't copy yet, so `apply` leaves these to you: run your copy tool
+  note             library: reap doesn't copy games or artwork yet, so `apply` leaves these to you: run your copy tool
 ```
 
 - **Part of a kind already there:** `21 systems, 212.4 GB of 395.2 GB still to copy -> …`.
 - **Everything there:** no line. reap asks the tool on every run and keeps no record of its own, so "done" means what the tool
   means by it: every file is there by name and size. New games in your library, and a game you deleted on the device, are both
   listed. A file of the right size with the wrong contents isn't noticed.
-- **`apply`** lists each copy as one that waits for you, and exits 2 ([cli.md](cli.md#exit-codes)). `reap by-hand` lists it
-  under `library` until the report says it's done. A kind that has no room is in `plan` alone.
+- **Games and artwork** are yours to copy: `apply` lists each as one that waits for you, and exits 2 ([cli.md](cli.md#exit-codes)).
+  `reap by-hand` lists it under `library` until the report says it's done. A kind that has no room is in `plan` alone.
 - **When the library couldn't be checked,** `plan` ends with `nothing else to do` where nothing else is left, never with `nothing to
   do`, and `by-hand` lists the library as something to check.
+
+## The system files
+
+`apply` starts your copy tool for the system files of every enabled system, after the cores and before the settings step. They are asked
+for by themselves, so they are copied, and the apps get them, even when the games don't fit.
+
+- **What happened** comes from the tool's exit code and a new report on the system files, never from what the tool prints. They are
+  copied when that report has none left to send. When some are left, the outcome is a failure that names the systems, and the run goes on:
+  the apps get what did arrive. When no report is to be had either, the outcome says only that, and to run `plan`.
+- **Ctrl-C** ends the run there, before any app is set up.
+- **A second `plan`** lists nothing for them: they are there by name and size.
+
+**What `plan` counts on.** The settings step works out what each app gets from your system files, and `apply` makes no copy that `plan`
+didn't list. So `plan` goes by your folder as it will be: what is on the device, and every file the step is to bring, by the name and the
+size the report gives. A file that is on the device at another size counts at its new one.
+
+```
+  library          system files   20 systems, 412.3 MB -> /storage/1234-ABCD/BIOS   (fits: 391.6 GB spare, keeping 10)
+  copy             retroarch      3 files /storage/1234-ABCD/BIOS/sega_cd -> /storage/emulated/0/RetroArch/system   (once copied from your library)
+  pick             armsx2         pick /storage/1234-ABCD/BIOS/sony_playstation_2 on its BIOS page
+```
+
+- **`(once copied from your library)`** ends the line of a copy whose files are on their way. Where only some are:
+  `(2 of them once copied from your library)`. In `reap by-hand` it ends a pick of a folder whose files are, since that pick has to wait.
+- **Only what the step is to copy counts.** Where the system files don't fit, the tools disagree on their folder, or the library couldn't
+  be asked, the settings step goes by the folder as it is.
+- **A file on its way can't be compared** with one that has its place in an app's folder. One of another size is another file, and gets the
+  note it would get once it is there ([writing.md](writing.md#system-files)). For those of the same size `plan` says that it can't tell
+  yet, and the next `plan` compares them. Either way nothing is written over.
+- **In `apply`** the settings step looks at the device again. A copy the plan listed whose file didn't arrive fails with `run plan again`,
+  and so does one the plan didn't list, as when the library got a new file in between.
+- **What `plan` can't know:** a file a core looks for only beside its games is judged by the ROM folder, and the report gives games as
+  counts, not names. The first `plan` can carry a note for such a file that the `plan` after the games are copied doesn't.
 
 ## The command reap runs
 
     <library.command> copy android / <system>,<system>,… --adb --rsync-dry-run --json --only <kind>…
         --keep-free-gb sd=<GB> --keep-free-gb internal=<GB> [--esde-dir sd|internal]
+
+That asks for a report. The copy is the same command for one kind, without `--rsync-dry-run --json`.
 
 - **`ANDROID_SERIAL`** in its environment names the device, as adb does, so another one plugged in is never the one asked about.
 - **`--rsync-dry-run`** makes it a report: the tool connects to your library's machine and to the device, and writes to neither.
@@ -163,7 +198,7 @@ folder that holds an older set reads as having room it doesn't have.
 |---|---|
 | no `library` unless your config has it | a test over the built-in data |
 | nothing is fetched for the library | a test that `reap.library` doesn't import `reap.net` |
-| never `--force`, never a command that deletes, and never without `--rsync-dry-run` | a test over the command lines the caller builds |
+| never `--force`, never a command that deletes, and never a report without `--rsync-dry-run` | a test over the command lines the caller builds |
 | the tool's own config is neither read nor written | convention: nothing checks it |
 
 It deletes and moves nothing on the device for the library: no old set, no macOS file, no artwork. When the report counts files

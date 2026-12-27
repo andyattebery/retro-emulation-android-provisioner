@@ -165,7 +165,7 @@ look. A check is here only while both hold: no result, on any device, answers it
 What tests Android or an app, not the handheld, isn't repeated on another model or for another file.
 
 One is worth running on purpose: 52, which holds back Vulkan, and so every shader, on the Snapdragon 8 Gen 2. 62 needs only the next
-`reap apply` that imports the pack, and your tap. The rest wait for someone who uses that app on such a handheld.
+`reap apply` that imports the pack, and your tap, and 74 the first that copies your system files. The rest wait for someone who uses that app on such a handheld.
 
 The numbers are kept when a check is answered, so a number that isn't here is in [Results](#results). No check has the number 31.
 
@@ -193,6 +193,7 @@ The numbers are kept when a check is answered, so a number that isn't here is in
 | 67 | RetroArch reads a core options file reap wrote | If the option keeps its old value, the file is in the wrong place or form, and reap stops writing options until RetroArch's source says why. | With no `config/Gambatte/Gambatte.opt` on the handheld and `cores.gambatte.options: {gambatte_gb_colorization: internal, gambatte_gb_internal_palette: GB - Pocket}` in the config, run `reap apply` and start a Game Boy game: it is drawn in the grey of a Game Boy Pocket. |
 | 68 | The Jaguar core at `2x` runs its games at full speed, with the picture whole | The 865's profile, or both chipsets', gets a ceiling of 1 for that core, so it stays at its default ([defaults.md](defaults.md#chipset-profiles)). | On an RP5 with no size of your own set in the core, run `reap apply`, then play a Jaguar game that is heavy to run and one that isn't, with the frame rate shown: each keeps its speed, and the picture is whole and in its shape, as at `1x`. |
 | 69 | The Nintendo 64 core at `1280x960` runs at full speed on a Snapdragon 8 Gen 2 | That chipset's profile gets a lower ceiling for the core. | Only once the model's screen is read (`reap-scan models probe --screen`), since nothing sets the size before. On that model run `reap apply` and play a heavy N64 game with the frame rate shown: it keeps its speed. |
+| 74 | Your copy tool copies the system files when `reap apply` starts it, and the settings step uses them | If a second `plan` still lists them, the tool and reap don't compare the same files. If an app's copy that `plan` listed fails with `run plan again`, the files arrive under other names or sizes than the report gave, and what reap counts on is corrected. | On a handheld whose `folders.system_files` is empty, with `library:` in the config and RetroArch and a system that needs a BIOS enabled: `reap plan` lists the system files and, on RetroArch's line, `once copied from your library`. `reap apply` ends with "system files for … systems copied", then "retroarch: copied … files". A second `plan` lists neither, and a game of that system starts ([library.md](library.md#the-system-files)). |
 
 ### Results
 

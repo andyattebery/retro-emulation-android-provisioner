@@ -183,7 +183,7 @@ The steps, in the order [install.md](topics/install.md#order-of-an-apply) gives 
 | `grants` | `install.step.GrantsStep` | `apps` |
 | `cores` | `cores.step.CoresStep` | `apps` (RetroArch's plan) |
 | `library files` | `library.step.LibraryFilesStep` | nothing |
-| `settings` | `settings.step.SettingsStep` | `apps` (the plan), `grants` (the planned grants) |
+| `settings` | `settings.step.SettingsStep` | `apps` (the plan), `grants` (the planned grants), `library files` (the system files it is to bring, in `plan` alone) |
 | `obtainium import` | `obtainium.step.ObtainiumImportStep` | `apps` |
 | `library games` | `library.step.LibraryGamesStep` | `library files` (what it takes, and whether it stopped), `settings` (ES-DE's artwork folder, through the function `pipeline.py` hands it) |
 

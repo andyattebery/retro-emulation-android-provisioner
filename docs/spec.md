@@ -32,10 +32,11 @@ partly built, and so is copying your library (feature 15). Updated 2026-12-26.
     DuckStation, with a warning where one of these apps can't run a system without a file you don't have;
   - an app's first run, where it needs no taps, and `plan`'s warning about files left in an old folder, with `reap apply
     --move-files`.
-- **Copying your library (15) is built as far as `plan`:** reap asks your copy tool what is left to copy, checks that the two
-  agree on the folders, and says what fits. `apply` doesn't copy yet, and says so.
+- **Copying your library (15) is built for system files:** reap asks your copy tool what is left to copy, checks that the two
+  agree on the folders, and says what fits. `apply` copies the system files before it sets the apps up, and `plan` counts on
+  them. The games and the artwork it only lists, and says so.
 - **Not built yet:**
-  - copying your library in `apply`, choosing a set of a system's games, and moving ES-DE's artwork to another storage;
+  - copying your library's games and artwork in `apply`, choosing a set of a system's games, and moving ES-DE's artwork to another storage;
   - core options where RetroArch keeps every core's in one file (`global_core_options`): `plan` says which it leaves out;
   - the import and automation routes;
   - writing a folder into a key that holds a list of them;
@@ -364,7 +365,7 @@ checked, and on which device.
     moves it. An app that takes its ROM folder by a pick, or by hand, is asked for each enabled system's own, such as
     `ROMs/gc`. A pick still to make says so when the app has another system's folder, or `ROMs` itself.
   - Your system files are copied where each app looks for them, never over a file already there. An app that takes them
-    only through its own screens is an instruction.
+    only through its own screens is an instruction. Those your library is about to bring count as there (feature 15).
   - A setting reap can't write itself is listed with what to do, once for each value it takes, unless the app starts with it.
     That holds for an app's button layout too: it's listed only where the app's own buttons start another way on this model.
     `reap by-hand` lists everything there is for you to do on the device whenever you ask, what you were told before
@@ -399,13 +400,18 @@ checked, and on which device.
     to send. It asks twice in a run: about the system files before the settings step, and about the games and the artwork last.
   - It checks that the tool and reap mean the same folders, and works out from the report whether each kind fits. Where
     they differ, or a kind doesn't fit, `plan` says what to change, and that kind isn't copied.
-  - `plan` lists the copies. `apply` doesn't make them yet: it lists them as yours to do.
+  - `plan` lists the copies. `apply` starts the tool for the system files before the settings step, and takes what happened from its exit
+    code and a new report. The games and the artwork aren't copied yet: `apply` lists them as yours to do.
+  - `plan` sets the apps up as if the system files were there already: the report names each one with its size, and the settings step goes
+    by those as well as by what is on the device. A copy to an app that waits for them says `once copied from your library`.
   - When your library's machine can't be reached, `plan` says so in a note, and the other steps go on.
   - `--no-library` leaves all of it out of one run.
 - **Why:**
   - a new handheld needs the apps and the games, and neither tool's plan showed the other's part;
   - the tool is asked on every run, so "done" means the same thing to both, and reap keeps no second opinion that goes stale;
   - reap does the arithmetic for space itself, so a card is never filled to the brim by a copy it started;
+  - the system files are small and some apps can't be set up without them, so they go first and don't wait for room for the games;
+  - `apply` makes no copy that `plan` didn't list, so `plan` has to know the files that are on their way;
   - reap never learns where your library is: that stays in the tool's own config.
 - **Details:** [library.md](topics/library.md)
 
