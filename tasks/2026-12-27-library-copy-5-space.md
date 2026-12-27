@@ -1,7 +1,7 @@
 # Library copy, piece 5: space
 
-## Status: In progress
-Started: 2026-12-27 00:33 CST · Updated: 2026-12-27 01:25 CST
+## Status: Done
+Started: 2026-12-27 00:33 CST · Updated: 2026-12-27 01:27 CST
 Built and reviewed on `claude/brave-lederberg-f80049`; it waits for the orchestration session to merge it.
 
 ## Goal
@@ -51,6 +51,10 @@ Row 5 of `plans/2026-12-25-library-copy-design.md`, and only it: the lines for w
   on a card that isn't in stopped the games too. Left as it is: a raw `MediaDirectory` on an ES-DE never opened gets its artwork before ES-DE has the key, as before.
 - 2026-12-27 01:25 CST: the reviewer's random check on the fixed code, 1,990 runs: what it still flags is an ES-DE whose folder pick Android's grant table doesn't show, which reap
   takes for one never opened (as before), and the check's own limits. 31 more mutations: two uncaught, both with tests now.
+- 2026-12-27 01:27 CST: joined with `main` at `956b974` (piece 6 in it) in a scratch clone. Both suites there: 3,661 passed, 1 skipped, on 3.13 and 3.11. `reap-scan apps scan --reviewed`
+  reproduces the stored scan for all nine apps. `reap plan` and `apply` there on the simulated device with the stand-in tool: games 15 GB too many named three systems with their sets, and
+  only the system files and the artwork were copied; with a smaller set and `none` the new total fitted; artwork that didn't fit internal storage named `library.artwork: card`; with
+  that line the artwork waited until ES-DE had been opened, and the next `apply` set the key and copied it to the card. A `plan` after it listed nothing for the library.
 
 ## Not verified
 A real handheld (check 76), the real copy tool started by reap with `--rom-variant` or `--esde-dir sd`, Windows.
