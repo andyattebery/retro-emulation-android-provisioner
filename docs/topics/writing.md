@@ -1207,7 +1207,7 @@ for each. Everything below then goes by your folder as it will be ([library.md](
     gets the file's name, and only while nothing else has it; any other is removed and that file fails: `<file> not copied to
     <folder>: it came out as 12 bytes, not 9`, or `already there`. The system's other files go on. When the device refuses a
     command, that system's copying stops there, with how many files it got to, and the next system's goes on. A file the plan
-    listed that can't be copied any more, since a card was taken out, a file has got there since, or yours has another size now, say, fails
+    listed that can't be copied any more, since a card was taken out, a file has got there since, or your library didn't bring it, say, fails
     with `run plan again`.
   - When `system_directory` names `folders.system_files` itself or a folder in it, that is where the cores look, so your files
     are copied there. When it is your own folder for one system, the other systems' files are, and nothing is copied into it

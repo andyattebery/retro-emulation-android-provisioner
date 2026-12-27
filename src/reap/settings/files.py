@@ -131,7 +131,7 @@ class AppWork:
     maps a core options file to its options that are as wanted already and aren't on record so: `plan` lists it and `apply` records
     them. `in_effect` maps each options file's path to the options in effect for it, each with whether you typed it for that file, and `right`
     holds the paths of those that need nothing written: all is as the config wants. `arriving` holds the system files your library is
-    about to bring, which count as there: none in `apply`."""
+    about to bring, which count as there, and those that are late, which don't."""
 
     key: str
     package: str

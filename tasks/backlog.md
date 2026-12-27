@@ -204,6 +204,10 @@ From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-w
   device awake while plugged in for the copy and puts the setting back. (docs/topics/devices.md, "Open checks")
 - 2026-12-26 library copy 4 → the first run of reap on Windows: the lock of a copy (`msvcrt`) and Ctrl-C during one were only read, never run there. There the
   tool doesn't hold the lock with reap, so one that outlives a killed reap isn't noticed. (src/reap/library/record.py, src/reap/library/tool.py)
+- 2026-12-26 library copy 3 → whoever next works on the system files: a file cut short by a stopped copy keeps its own name until the next copy. A run that
+  gets no report (`--no-library`, or the library can't be reached) can't tell, so where the app's mapping gives no size for the file it is
+  copied to the app, and later keeps the whole one out: `plan` then says to delete it. `library.json` holds how much was left, not of which files; a
+  warning from that, or the names kept there, would close it. (src/reap/settings/step.py, `_from_library`; src/reap/library/record.py)
 - 2026-12-25 library-copy-design → piece 5 of the library copy: an old set left on a device counts against the room and
   nothing in reap lists it; `copy-library leftovers` does. Whether `plan` should name it. (plans/2026-12-25-library-copy-design.md)
 - 2026-12-24 shader plan S3 → whoever first gives the N64 or the Saturn a look: whether a Slang look shows for their cores, which

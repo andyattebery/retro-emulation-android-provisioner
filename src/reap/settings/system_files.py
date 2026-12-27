@@ -49,7 +49,7 @@ def _tree(dev: DeviceLike, folder: str) -> _Files:
 
 
 def _held(dev: DeviceLike, work: AppWork, folder: str) -> _Files | None:
-    """`_tree`, with what your library is about to bring there, or None, with a note, for a folder the device won't list. A lost
+    """`_tree` as your library's copy leaves it (`Arriving`), or None, with a note, for a folder the device won't list. A lost
     device is raised: what `apply` was to copy then fails, rather than going unsaid."""
     try:
         return work.arriving.added(folder, _tree(dev, folder))
@@ -65,18 +65,18 @@ def _there(dev: DeviceLike, work: AppWork, path: str) -> bool:
     return work.arriving.holds(path) or dev.exists(path)
 
 
-def system_files_to_come(dev: DeviceLike, root: str, files: _Files) -> Arriving:
-    """Of the files your library brings to your folder `root`, each by its path there with its size, those that aren't there yet at
-    that size. Hidden ones are left out, as in `_tree`. A folder the device won't list holds none as far as this goes: its note comes
-    with each app that looks in it."""
+def system_files_to_come(dev: DeviceLike, root: str, files: _Files, copying: bool) -> tuple[Arriving, int]:
+    """Of the files your library has for your folder `root`, each by its path there with its size, those that aren't there at that size:
+    on their way while the library's step is still to copy them (`copying`), else late. Also how many of them are there at another
+    size. Hidden ones are left out, as in `_tree`. A folder the device won't list holds none as far as this goes: its note, or the lost
+    device, comes with the first app that looks in it."""
     try:
         held = {name.casefold(): size for name, size in _tree(dev, root).items()}
     except DeviceError:
-        if _lost(dev):
-            raise
         held = {}
-    coming = {name: size for name, size in files.items() if not _hidden(name) and held.get(name.casefold()) != size}
-    return Arriving({f"{root}/{name}": size for name, size in coming.items()})
+    others = {name: size for name, size in files.items() if not _hidden(name) and held.get(name.casefold()) != size}
+    paths = {f"{root}/{name}": size for name, size in others.items()}
+    return Arriving(paths) if copying else Arriving(late=paths), sum(name.casefold() in held for name in others)
 
 
 def _inside(name: str, folder: str) -> str | None:

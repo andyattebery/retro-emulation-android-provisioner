@@ -98,12 +98,18 @@ def test_the_system_files_are_copied_by_themselves(tmp_path, tool, monkeypatch):
     assert plans(tmp_path, tool).first.idle
 
 
-def test_the_files_a_copy_brings_are_named_with_their_sizes(tmp_path, tool):
+def test_the_librarys_system_files_are_named_with_their_sizes_while_any_is_left(tmp_path, tool):
     tool.answers(report(files("sony_playstation", 8), files("nintendo_snes", 5, 0)))  # the SNES's are there already
-    assert plans(tmp_path, tool).first.data.brings == (f"{CARD}/BIOS", {"sony_playstation/sub/a.bin": 8, "nintendo_snes/sub/a.bin": 5})
+    whole = (f"{CARD}/BIOS", {"sony_playstation/sub/a.bin": 8, "nintendo_snes/sub/a.bin": 5})
+    assert plans(tmp_path, tool).first.data.system_files == whole
+    tool.answers(report(files("sony_playstation", 8), files("nintendo_snes", 5, 0), card=0))
+    got = plans(tmp_path, tool).first
+    assert got.data.system_files == whole and got.data.copies == []  # no room: known, and not to be copied
     tool.answers(report(files("nintendo_snes", 5, 0), games("sony_playstation", "psx", GB)))
     got = plans(tmp_path, tool)
-    assert got.first.data.brings is None and got.last.data.brings is None  # nothing to copy; games
+    assert got.first.data.system_files is None and got.last.data.system_files is None
+    tool.answers(report(files("sony_playstation", 8)))
+    assert plans(tmp_path, tool, folders="").first.data.system_files is None  # another folder than reap's
 
 
 def test_the_games_are_copied_and_then_the_artwork(tmp_path, tool, monkeypatch):

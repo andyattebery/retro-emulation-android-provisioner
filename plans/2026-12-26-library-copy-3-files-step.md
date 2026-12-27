@@ -1066,3 +1066,15 @@ index f9ff585..fc31d03 100644
 - A fresh independent review of the branch against `docs/topics/library.md#the-system-files` and the design's row 3.
 - `reap plan` and `reap apply` on the simulated device with a `library:` block and the stand-in, and what they printed in the task file.
 - Leftovers in `tasks/backlog.md`.
+
+## What the build and the review changed
+
+The code blocks above are what was pre-flighted. Running the code, first by the builder and then by the reviewer over some 4,200 random cases,
+found what they lacked, and the branch differs from them in this:
+
+- `LibraryPlan.brings` became `LibraryPlan.system_files`, set while any system file is left, whether or not there is room for them.
+- `Arriving` also holds the files that are *late*: not to be copied now, or not come by the time `apply` looks. One of those on the device at another
+  size is cut short, and no app gets it. In the blocks above it went to the app and then kept the whole one out.
+- A pick whose files didn't all come whole fails, where it was listed as ready or passed over.
+- `_planned_copies` knows a file by its own name too, so the other of two files for one place isn't copied in its stead, and without case.
+- The note on files that can't be compared yet is true of either file, and a pick is said to wait only for files at its folder's top.

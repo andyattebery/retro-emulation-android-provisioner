@@ -1,6 +1,6 @@
 """The library's two steps (docs/topics/library.md#the-two-steps): the system files before the settings step, the games and the
 artwork last. Each asks your copy tool what a copy would do to this device, checks the answer and lists what is left; `apply` then
-has the tool copy it. What the first step brings is the settings step's to plan from (`LibraryPlan.brings`)."""
+has the tool copy it. What the first step brings is the settings step's to plan from (`LibraryPlan.system_files`)."""
 
 from __future__ import annotations
 
@@ -42,23 +42,16 @@ class Copying:
 @dataclass
 class LibraryPlan:
     """One step's data. `taken` is what its copies add to each storage. `stopped` says the tool gave no report or a copy is
-    running, so the other step doesn't ask. `speed` is what the last games copy to this device ran at, in bytes a second."""
+    running, so the other step doesn't ask. `speed` is what the last games copy to this device ran at, in bytes a second.
+    `system_files` is for the settings step, while any of them is left to copy: your folder for them, and every file your library has for it,
+    there already or not, by its path under that folder, with its size."""
 
     report: Report | None = None
     copies: list[Copying] = field(default_factory=list)
     taken: dict[str, int] = field(default_factory=dict)
     stopped: bool = False
     speed: float | None = None
-
-    @property
-    def brings(self) -> tuple[str, dict[str, int]] | None:
-        """The system files this step's copy brings, for the settings step: your folder for them, and every file that will be in it,
-        there already or not, by its path under that folder, with its size. None where it copies none."""
-        root = next((copying.to for copying in self.copies if copying.kind == "system_files"), None)
-        if root is None:
-            return None
-        files = {f"{each.system}/{name}": size for each in self.report.of("system_files") for name, size in each.names.items()}
-        return root, files
+    system_files: tuple[str, dict[str, int]] | None = None
 
 
 def _count(number: int, what: str) -> str:
@@ -279,7 +272,11 @@ class LibraryFilesStep(_LibraryStep):
         if not kinds or self._ask(run, plan, library, kinds) is None:
             return plan
         root = your_folder(run.values["device"]["storage"], run.values["settings"]["folders"]["system_files"])
-        self._files_or_games(plan, "system_files", root, "settings.folders.system_files", {each: each for each in _systems(run)}, {})
+        folders = {system: system for system in _systems(run)}
+        self._files_or_games(plan, "system_files", root, "settings.folders.system_files", folders, {})
+        transfers = plan.data.report.of("system_files")
+        if any(each.send_files for each in transfers) and disagreement(plan.data.report, "system_files", root, folders) is None:
+            plan.data.system_files = root, {f"{each.system}/{name}": size for each in transfers for name, size in each.names.items()}
         return plan
 
     def apply(self, run: DeviceRun, plan: StepPlan, earlier: dict[str, StepPlan]) -> list[Outcome]:

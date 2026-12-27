@@ -32,7 +32,7 @@ partly built, and so is copying your library (feature 15). Updated 2026-12-26.
     DuckStation, with a warning where one of these apps can't run a system without a file you don't have;
   - an app's first run, where it needs no taps, and `plan`'s warning about files left in an old folder, with `reap apply
     --move-files`.
-- **Copying your library (15) is built:** reap asks your copy tool what is left to copy, checks that the two agree on the
+- **Copying your library (15) is built, but for sets and moving the artwork:** reap asks your copy tool what is left to copy, checks that the two agree on the
   folders, and says what fits. `apply` has the tool copy the system files before it sets the apps up, and `plan` counts on them; the
   games and the artwork are copied at the end.
 - **Not built yet:**
