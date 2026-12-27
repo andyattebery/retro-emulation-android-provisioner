@@ -208,6 +208,10 @@ From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-w
   gets no report (`--no-library`, or the library can't be reached) can't tell, so where the app's mapping gives no size for the file it is
   copied to the app, and later keeps the whole one out: `plan` then says to delete it. `library.json` holds how much was left, not of which files; a
   warning from that, or the names kept there, would close it. (src/reap/settings/step.py, `_from_library`; src/reap/library/record.py)
+- 2026-12-27 library copy 6 → whoever has a handheld with a card out: check 75, that reap finds the card a `card:` folder is on; and, with a USB stick in
+  place of the card, that reap says there is no folder of it. (docs/topics/devices.md, "Open checks"; src/reap/config/card.py)
+- 2026-12-27 library copy 6 → the user, if they want it: `card:` for `folders.saves`, `folders.states` and `data_folder` too. The design doesn't list the keys, so
+  only the two folders the copy tool fills take it; the others take the card's whole path. (tasks/2026-12-27-library-copy-6-card.md, "Decisions")
 - 2026-12-25 library-copy-design → piece 5 of the library copy: an old set left on a device counts against the room and
   nothing in reap lists it; `copy-library leftovers` does. Whether `plan` should name it. (plans/2026-12-25-library-copy-design.md)
 - 2026-12-24 shader plan S3 → whoever first gives the N64 or the Saturn a look: whether a Slang look shows for their cores, which
