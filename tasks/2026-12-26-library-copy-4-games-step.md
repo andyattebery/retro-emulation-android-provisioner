@@ -1,8 +1,8 @@
 # Library copy, piece 4: the `library games` step copies
 
 ## Status: In progress
-Started: 2026-12-26 18:27 CST · Updated: 2026-12-26 18:41 CST
-Docs written, code drafted in a scratch copy; the plan is being written from the draft.
+Started: 2026-12-26 18:27 CST · Updated: 2026-12-26 18:39 CST
+Docs and plan written and pre-flighted; the build is running.
 
 ## Goal
 Row 4 of `plans/2026-12-25-library-copy-design.md`, and only it: `library games` copies games, then artwork, as the run's last step.
@@ -38,6 +38,11 @@ With it: the terminal handed to the tool, each step's outcomes printed as it end
   and an `apply` run while the first copied left the library out, and `state.json` was afterwards byte for byte as that `apply` left it.
 - A test may not rely on SIGINT raised in its own process: in a shell's background job SIGINT is ignored from the start, and Python then
   installs no handler. The tests of a second Ctrl-C raise `KeyboardInterrupt` themselves.
+- 2026-12-26 18:39 CST: `plans/2026-12-26-library-copy-4-games-step.md` written from the draft. Pre-flight: a script applied the plan's own blocks to a fresh
+  copy, task by task. Each task's tests failed before its code and passed after, and the result is the draft, file for file.
+  Backlog lines that touch these files: "pieces 3 and 4 of the library copy" (this piece's half is done here; the files step's stays), "the first
+  `plan` with a library and a handheld" and "whether a handheld that goes to sleep stalls" (now check 71 in devices.md), and "a local `OSError` … escapes
+  `apply_device`" (unchanged: `library.json` that can't be written ends the run the same way as `state.json`).
 
 ## Open / blocked
 - Piece 3's answer on the helper.
