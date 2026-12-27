@@ -209,8 +209,10 @@ From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-w
   place of the card, that reap says there is no folder of it. (docs/topics/devices.md, "Open checks"; src/reap/config/card.py)
 - 2026-12-27 library copy 6 → the user, if they want it: `card:` for `folders.saves`, `folders.states` and `data_folder` too. The design doesn't list the keys, so
   only the two folders the copy tool fills take it; the others take the card's whole path. (tasks/2026-12-27-library-copy-6-card.md, "Decisions")
-- 2026-12-25 library-copy-design → piece 5 of the library copy: an old set left on a device counts against the room and
-  nothing in reap lists it; `copy-library leftovers` does. Whether `plan` should name it. (plans/2026-12-25-library-copy-design.md)
+- 2026-12-27 library copy 5 → the first real copy of artwork to a card: check 76, that ES-DE shows it from a `MediaDirectory` reap set, and that the copy tool takes
+  `--esde-dir sd` and `--rom-variant` from reap. (docs/topics/devices.md, "Open checks")
+- 2026-12-27 library copy 5 → whoever next works on ES-DE's places: with `apps.esde.raw` naming a `MediaDirectory` and an ES-DE never opened, the artwork is copied
+  there before ES-DE has the key, which the next `apply` writes; with `library.artwork` it waits. (src/reap/settings/artwork.py, `plan_artwork`)
 - 2026-12-24 shader plan S3 → whoever first gives the N64 or the Saturn a look: whether a Slang look shows for their cores, which
   draw with OpenGL ES themselves. Neither has one by default. (docs/topics/writing.md, "RetroArch's shader presets")
 - 2026-12-24 shader plan S3 → the other half of display plan 4's Task 10 (the 8 Gen 2): thirteen systems have a built-in

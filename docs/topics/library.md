@@ -13,12 +13,17 @@ chose, and reads the report it prints. The tool is copy-library, or any other th
 library:
   command: copy-library                  # how to start your copy tool; without this line nothing is asked or copied
   copy: [games, system_files, artwork]   # the kinds; all three unless you say
+  artwork: card                          # or internal; left out, wherever ES-DE keeps its artwork
   keep_free: {card: 10, internal: 10}    # GB left free on each storage; these are the defaults
 
 settings:
   folders:
     roms: card:ROMs                      # the folders the tool fills; `card:` is the device's SD card
     system_files: card:BIOS
+
+systems:
+  sony_playstation: {library: {set: minimal}}   # which of your library's sets of this system's games
+  snk_neo_geo_cd: {library: {set: none}}        # none of its games; its system files still come
 ```
 
 - **`library.command`** is a command line, split into words as a shell splits one: `copy-library` on your `PATH`, or
@@ -28,7 +33,13 @@ settings:
   the copy off with it for the devices it matches.
 - **`library.keep_free`** is in GB of 1,000,000,000 bytes, 0 or more. The built-in 10 GB covers what the sizes leave out: they
   are the files' lengths, and a card formatted with large clusters takes more than that for many small files.
+- **`library.artwork`** puts ES-DE's artwork on that storage ([Where the artwork goes](#where-the-artwork-goes)).
 - **Which systems:** those enabled for the device. One list decides what a handheld runs and what it holds.
+- **`systems.<system>.library.set`** picks a set by the name your library gives it. Left out, it is the one your copy tool's own config picks. A
+  profile for a handheld with a small card can pick smaller sets than one with a large card. A name your library doesn't have is refused by
+  the tool: `plan` shows its message, and no games or artwork are copied until it is right.
+- **`set: none`** leaves the system's games out, and with them its artwork. Its system files still come, and what is on the device stays: it
+  is the value for a system whose games you picked by hand, since a set is copied whole or not at all.
 - **`library` merges through the waterfall** like every other key ([configuration.md](configuration.md#merging)). The built-in
   data has none, so a config without it never starts a command.
 - **`card:`** in the two folders the tool fills stands for the device's SD card, so one config serves handhelds with different cards
@@ -36,20 +47,21 @@ settings:
 - **`folders.roms: none` with `games` in `copy`** is an error: reap couldn't tell an app where the games are.
 - **`--no-library`,** on `plan`, `apply` and `by-hand`, leaves the library out of one run.
 
-## The two steps
+## The steps
 
-| step | where in the run | asks about |
+| step | where in the run | does |
 |---|---|---|
-| `library files` | before the settings step | system files |
-| `library games` | last, after the Obtainium import | games, then artwork |
+| `library files` | before the settings step | copies the system files |
+| `library artwork` | after the settings step, before the Obtainium import | asks about the games and the artwork, and points ES-DE at [`library.artwork`'s folder](#where-the-artwork-goes) |
+| `library games` | last, after the Obtainium import | copies the games, then the artwork |
 
-*Why two:* the apps need their system files to be set up, and those are small. The games are large, and nothing else in a run
-needs them. *Why each asks for its own report:* where the artwork goes depends on where ES-DE's artwork folder is, which the
+*Why two copies:* the apps need their system files to be set up, and those are small. The games are large, and nothing else in a run
+needs them. *Why each has a report of its own:* where the artwork goes depends on where ES-DE's artwork folder is, which the
 settings step works out.
 
-Each step does this:
+For each copy:
 
-1. It starts the tool for this device and reads the report.
+1. reap starts the tool for this device and reads the report.
 2. It checks that the tool and reap [agree](#how-the-two-tools-stay-in-step) on the folders.
 3. It works out whether each kind [fits](#space).
 4. It lists a line for each kind that has something left to copy, and `apply` has the tool copy it.
@@ -150,13 +162,57 @@ next `apply` goes on from there the same way.
 Some apps make their files only after you've opened them, and the `apply` after that writes to them. That `apply` can run from
 another terminal while the first is still copying:
 
-- **The copying run holds a lock,** `library.lock` beside the device's `state.json`. A run that finds it held leaves both library
+- **The copying run holds a lock,** `library.lock` beside the device's `state.json`. A run that finds it held leaves the library's
   steps out, asks the tool nothing, and says so: `library: reap is copying to this device now (begun by process 4711 at 21:40): left out of this run`.
   An `apply` whose plan was made before the copy began says the same when it gets to the games, and leaves them to the other run.
 - **It is the operating system's lock on the file,** which goes when the process does. A run that was killed never blocks the next, and the
   file itself means nothing: it stays where it is. The tool holds it with reap, so a tool that goes on after reap was killed still counts, but for on
   Windows, where only reap holds it.
 - **`state.json` isn't written by the copying run** once the copy has begun, so what the second run records there stays.
+
+## Where the artwork goes
+
+ES-DE looks for its artwork in one folder, and the copy goes there:
+
+1. its `MediaDirectory`, where that is set, by your config (`apps.esde.raw`) before ES-DE's own file;
+2. else `downloaded_media` in its data folder: where that folder is, or where it will be once you have picked it;
+3. on a device where ES-DE has never been opened, that is `ES-DE` on internal storage, or your `apps.esde.data_folder`.
+
+**A device without ES-DE** gets no artwork, and `plan` notes that. Nor does one with an ES-DE that reap isn't setting up: reap doesn't know where
+that one looks, and the note says how to have reap set it up.
+
+**`library.artwork: card`** (or `internal`) keeps the artwork on that storage. The `library artwork` step sets `MediaDirectory` to
+`ES-DE/downloaded_media` there, the one folder on a storage your copy tool puts artwork in, and the last step has it copied to it:
+
+```
+  set              esde           es_settings.xml          MediaDirectory                 '' -> '/storage/1234-ABCD/ES-DE/downloaded_media'   (library.artwork)
+  library          artwork        23 systems, 18.9 GB -> /storage/1234-ABCD/ES-DE/downloaded_media   (fits: 52.5 GB spare, keeping 10)
+```
+
+- **Where ES-DE looks there already,** nothing is written.
+- **Only where the artwork is about to be copied there, or is there already.** Where it doesn't fit, waits for the games, or the library couldn't be asked,
+  ES-DE keeps the folder it has, with what is in it. *Why a step of its own:* the settings step plans before reap knows that.
+- **ES-DE is closed for it** ([writing.md](writing.md#closing-an-app)), so it comes before the Obtainium import, whose dialog nothing may cover, and before the
+  games: hours later you may be using ES-DE. Until the games are done and the artwork follows, ES-DE shows none; where a copy is stopped before that, until the
+  `apply` that finishes it.
+- **Where the key can't be written,** the games are copied and the artwork isn't, since ES-DE wouldn't find it. The same goes for a `MediaDirectory` under
+  `apps.esde.raw`. And where reap can't read ES-DE's file, it can't tell where ES-DE looks: no artwork is copied, and a note says so.
+- **On a new device it takes another `apply`,** after you have opened ES-DE, which makes the file that holds the key. The same goes while ES-DE's data folder, which
+  has that file, is still to be picked. Until then the artwork waits, and `plan` says so. The games don't wait.
+- **Artwork in the old folder stays there,** and ES-DE no longer sees it: `plan` warns how many items that is. reap moves none of it, and the copy brings your library's again. A
+  `downloaded_media` in ES-DE's data folder does go along when `--move-files` moves that folder ([writing.md](writing.md#moving-files-when-a-folder-changes)).
+- **`apps.esde.raw` with a `MediaDirectory` of its own** beats it, and `plan` notes that.
+- **On a device with no card, or with two removable volumes,** `card` changes nothing in ES-DE and no artwork is copied. A note says why, and the rest
+  of the plan goes on.
+- **It goes with the artwork's copy:** where `library.copy` has no `artwork`, or with `--no-library`, reap leaves ES-DE's folder alone. Taking the line out
+  again leaves it where it is.
+
+**A folder the tool can't fill.** Where ES-DE looks anywhere else, as when you picked another data folder in ES-DE's setup than the one reap went by, no artwork
+is copied. A note names both folders, says how much is in the tool's already, and, where there is room, gives the line that points ES-DE at it:
+
+```
+  note             library: artwork isn't copied: ES-DE looks in /storage/emulated/0/Frontend/downloaded_media, and your copy tool puts it in /storage/emulated/0/ES-DE/downloaded_media, where 18.9 GB of it is already. library.artwork: internal points ES-DE there
+```
 
 ## What reap records
 
@@ -173,12 +229,14 @@ device. A file reap can't read counts as missing, and one it can't write is let 
 ## The command reap runs
 
     <library.command> copy android / <system>,<system>,… --adb --rsync-dry-run --json --only <kind>…
-        --keep-free-gb sd=<GB> --keep-free-gb internal=<GB> [--esde-dir sd|internal]
+        [--rom-variant <system>=<set>]… --keep-free-gb sd=<GB> --keep-free-gb internal=<GB> [--esde-dir sd|internal]
 
 That asks for a report. The copy is the same command for one kind, without `--rsync-dry-run --json`.
 
 - **`ANDROID_SERIAL`** in its environment names the device, as adb does, so another one plugged in is never the one asked about.
 - **`--rsync-dry-run`** makes it a report: the tool connects to your library's machine and to the device, and writes to neither.
+- **`--rom-variant`** goes with games, once for each system whose set you picked. The systems with `set: none` are left out of the list of systems, for games
+  and for artwork.
 - **`--esde-dir`** goes with artwork: the storage ES-DE's artwork folder is on.
 - **A report's standard input is empty,** so it can't take the answer meant for reap. ssh asks for a password on the terminal itself.
   A copy has reap's own input and output.
@@ -213,9 +271,9 @@ What comes back in place of a report:
 | a refusal that says `unreachable`: your library's machine or the device couldn't be reached | a note with the tool's message, and what the last report had left: `It last reported everything copied on 2026-12-25`; nothing was checked, and the other steps plan as before |
 | any other refusal: a set it doesn't have, two removable volumes, a mistake in its config | a problem with the tool's message |
 | the command can't be started, ends with no report, or prints one reap can't read | a problem that says which |
-| a report about another device, that names a system or a kind reap didn't ask about or says nothing of one it did, or that keeps another room free than `library.keep_free` | a problem |
+| a report about another device, that names a system or a kind reap didn't ask about or says nothing of one it did, that has another set than the one you picked, or that keeps another room free than `library.keep_free` | a problem |
 
-After any of these the library's second step doesn't ask again. Only the library stops: the run's other steps carry on.
+After any of these reap doesn't ask again in that run. Only the library stops: the run's other steps carry on.
 
 **Folders missing from your library.** The report leaves out a folder your library's machine doesn't have, and says so. reap
 notes which systems that is, but for artwork, which some systems don't have. When every folder of a kind is missing, that kind has
@@ -230,17 +288,12 @@ Each folder in the report is compared with the one reap goes by, equal by any of
 |---|---|---|
 | each games folder | `folders.roms`, then the system's folder in the folder table ([scanning.md](scanning.md#the-folder-table)) | a problem that names both; no games are copied |
 | each system-files folder | `folders.system_files`, then the system's id | the same, for system files |
-| each artwork folder | ES-DE's artwork folder, then the system's folder | a note that names both; no artwork is copied |
+| each artwork folder | [ES-DE's artwork folder](#where-the-artwork-goes), then the system's folder | a note that names both; no artwork is copied |
 
 - **The usual difference is the card:** the tool puts games and system files on the card whenever there is one, and reap's
   built-in folders are on internal storage. The problem names the line to write: `set settings.folders.roms to card:ROMs`. A folder you wrote
   with `card:` is named by its path and by what you wrote: `/storage/1234-ABCD/Games (card:Games)`.
 - **A `folders.*` you set for one app** isn't compared: the tool fills the folders every app goes by.
-- **ES-DE's artwork folder** is its `MediaDirectory` where that is set, by your config (`apps.esde.raw`) before the file, else `downloaded_media` in its data folder: where that
-  folder is, or where it will be once you have picked it. On a device where ES-DE has never been opened that is `ES-DE` on
-  internal storage, or your `apps.esde.data_folder`.
-- **A device without ES-DE** gets no artwork, and `plan` notes that. Nor does one with an ES-DE that reap isn't setting up: reap
-  doesn't know where that one looks, and the note says how to have reap set it up.
 - **A system the tool doesn't know** makes it refuse the whole list, naming the system.
 
 ## Space
@@ -250,12 +303,18 @@ in the order system files, games, artwork.
 
 - **A kind that doesn't fit isn't copied,** and no part of it is. For system files and games that is a problem that says by how
   much; for artwork, a warning.
+- **For games the problem names the largest systems:** what each still has to copy, the set it takes, and what your library's other sets of it measure, since a set's name
+  says nothing of its size. It names three, and up to six where three don't come to what is lacking. Pick another set for one, or `none`, and
+  `plan` again shows the new total.
+- **Games of a set you no longer copy stay on the device,** and count against the room: reap deletes nothing, and the report doesn't tell of them. Where
+  the games don't fit, a note says so and names the tool's `leftovers`, which lists such files.
+- **Where the artwork would fit on the other storage,** after the system files and games that are to go there, the warning says so, with the line that moves it.
 - **Artwork on the games' storage waits for them:** when the games don't fit, or the tools don't agree on their folder, it isn't
   copied either. On a storage of its own it doesn't wait.
 
 ```
-  problem          library: the games need 431.2 GB; the card has 402.0 GB free, keeping 10: short by 39.2 GB. No games are copied
-  warning          library: artwork (18.9 GB) doesn't fit internal storage (12.1 GB free, keeping 10): not copied
+  warning          library: artwork (18.9 GB) doesn't fit internal storage (12.1 GB free, keeping 10): not copied. It fits the card: library.artwork: card
+  problem          library: the games need 431.2 GB; the card has 402.0 GB free, keeping 10: short by 39.2 GB. No games are copied. The largest are sony_playstation_2 102.0 GB (best, its only set), sony_playstation 75.0 GB (tiny; minimal is 23.0 GB) and nintendo_gamecube 39.0 GB (minimal; best is 86.0 GB). systems.<system>.library.set picks another set, or `none` of a system's games
 ```
 
 *Why not leave it to the tool:* copy-library checks the room too, by comparing each folder's total size on the two sides, so a
@@ -270,7 +329,7 @@ folder that holds an older set reads as having room it doesn't have.
 | never `--force`, never a command that deletes, and never a report without `--rsync-dry-run` | a test over the command lines the caller builds |
 | the tool's own config is neither read nor written | convention: nothing checks it |
 
-It deletes and moves nothing on the device for the library: no old set, no macOS file, no artwork. When the report counts files
+It deletes and moves nothing on the device for the library: no old set, no macOS file, no artwork. `library.artwork` changes where ES-DE looks, and nothing else. When the report counts files
 macOS left, the games step notes how many and that the tool's `clean` removes them.
 
 ## `reap doctor`

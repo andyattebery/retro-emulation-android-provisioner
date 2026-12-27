@@ -235,7 +235,8 @@ reap validates each tier and each device's merged result before doing anything:
     mapping may refuse a folder name the app treats specially, with the reason
     ([settings.md](settings.md#an-apps-data-folder)).
 - **`library`** ([library.md](library.md#what-you-write)): `command` is text that splits into words as a shell splits a line, and
-  isn't empty; `copy` is a list of kinds, none twice; `keep_free` gives `card` and `internal` a number of GB, 0 or more. Once the
+  isn't empty; `copy` is a list of kinds, none twice; `artwork` is `card` or `internal`; `keep_free` gives `card` and `internal` a number of GB, 0 or
+  more. `systems.<system>.library` holds `set` alone, text: your copy tool, not reap, knows the names. Once the
   tiers merge, a config with a `command` and with `games` in `copy` needs a `settings.folders.roms` other than `none`.
 - **`controller` and `screen`:** each is allowed only in a profile that matches by model or by serial, because it
   describes one model's pad or screens, or one unit's ([devices.md](devices.md#controllers)). Each is checked as
@@ -295,6 +296,7 @@ A raw key that the app's stored scan marks `secret` shows `(secret)` instead of 
 | `systems.<system>.core` | a core's name | [defaults.md](defaults.md#systems) | The RetroArch core. Only used when `emulator` is `retroarch`. |
 | `systems.<system>.settings` | the keys of `settings` | none, but a shader for thirteen systems ([defaults.md](defaults.md#shaders)) | Settings for this system only ([settings.md](settings.md#overrides-for-one-app-core-or-system)). |
 | `systems.<system>.options` | map: option, value | none | The options of the core the system runs on, for this system only ([settings.md](settings.md#a-cores-options)). |
+| `systems.<system>.library.set` | a set's name, or `none` | your copy tool's own choice | Which of your library's sets of this system's games to copy; `none` for no games ([library.md](library.md#what-you-write)). |
 | `apps.<app>.pack_id` | string | built-in | The pack entry's `id`. |
 | `apps.<app>.package` | string | `pack_id` when that is a package name | The Android package the APK must have ([install.md](install.md#package-identity)). With no `pack_id` or `source`, the app comes only from `extra-apks/`. |
 | `apps.<app>.source` | Obtainium-format entry | built-in only | For an app that isn't in the pack. Only Obtainium itself uses it. |
@@ -310,6 +312,7 @@ A raw key that the app's stored scan marks `secret` shows `(secret)` instead of 
 | `obtainium.import` | bool | `true` | Send the import link to Obtainium. |
 | `library.command` | a command line | none | How to start your copy tool. Without it reap asks and copies nothing ([library.md](library.md#what-you-write)). |
 | `library.copy` | list of `games`, `system_files`, `artwork` | all three | The kinds to copy; `[]` for none. |
+| `library.artwork` | `card` \| `internal` | none: where ES-DE keeps it | The storage ES-DE's artwork is on ([library.md](library.md#where-the-artwork-goes)). |
 | `library.keep_free.<storage>` | GB | `10` | What a copy leaves free; `<storage>` is `card` or `internal` ([library.md](library.md#space)). |
 | `updates.apps` | bool | `true` | Upgrade installed apps when a higher versionCode resolves. |
 | `updates.cores` | bool | `true` | Re-sideload a core when its buildbot CRC changes. |

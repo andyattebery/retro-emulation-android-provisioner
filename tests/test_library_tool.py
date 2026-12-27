@@ -42,6 +42,14 @@ def test_the_command_line():
     ]
 
 
+def test_a_set_goes_with_the_games_of_a_system_asked_about():
+    got = library_of({"library": {"command": "copy-library"}, "systems": {
+        "nintendo_snes": {"library": {"set": "minimal"}}, "sony_playstation": {}, "sega_cd": {"library": {"set": "best"}}}})
+    asked = arguments(got, ["games", "artwork"], ["nintendo_snes", "sony_playstation"], "card")
+    assert [word for word in asked if "=" in word][0] == "nintendo_snes=minimal" and asked.count("--rom-variant") == 1
+    assert "--rom-variant" not in arguments(got, ["artwork"], ["nintendo_snes"], "card") + arguments(got, ["system_files"], ["nintendo_snes"])
+
+
 def test_every_command_line_only_asks_or_only_copies():
     """docs/topics/library.md#what-reap-never-does: a report always with the dry run; never --force, never `clean`."""
     for count in range(1, len(KINDS) + 1):
@@ -147,7 +155,7 @@ def test_a_refusal_is_an_answer_though_it_exits_1(tmp_path):
     ({"stdout": "", "exit": 0}, r"gave no report \(exit 0\)"),
     ({"stdout": "12 systems, 40 transfers"}, "something other than its report"),
     ({"stdout": report(serial="OTHER")}, "reported on the device OTHER, and reap asked about FAKE1"),
-    ({"stdout": report(games("sony_psp", "psp", GB))}, "has games of sony_psp, which reap didn't ask about"),
+    ({"stdout": report(games("sony_psp", "psp", GB)), "only": False}, "has games of sony_psp, which reap didn't ask about"),
     ({"stdout": report(files("nintendo_snes", 8)), "only": False}, "has system_files of nintendo_snes, which reap didn't ask about"),
     ({"stdout": report(), "fill": False}, "says nothing of games of nintendo_snes"),  # an empty report is no sign it's all copied
 ])
@@ -156,6 +164,15 @@ def test_an_answer_that_is_no_report_on_what_was_asked(tmp_path, answer, says):
     tool.answers(**answer)
     with pytest.raises(LibraryError, match=says):
         ask(library(tool.command), "FAKE1", ["games"], ["nintendo_snes"])
+
+
+def test_a_tool_that_takes_another_set_is_refused(tmp_path, monkeypatch):
+    tool = FakeLibrary(tmp_path)
+    tool.answers(report(games("nintendo_snes", "snes", GB)))
+    picked = library_of({"library": {"command": tool.command}, "systems": {"nintendo_snes": {"library": {"set": "minimal"}}}})
+    monkeypatch.setattr("reap.library.tool.arguments", lambda *given: arguments(library(), *given[1:]))  # it doesn't hear of the set
+    with pytest.raises(LibraryError, match="takes the set best of nintendo_snes, and systems.nintendo_snes.library.set says minimal"):
+        ask(picked, "FAKE1", ["games"], ["nintendo_snes"])
 
 
 def test_a_tool_that_keeps_another_room_free_is_refused(tmp_path):

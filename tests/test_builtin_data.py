@@ -241,4 +241,5 @@ def test_a_models_file_named_for_another_profile_is_refused(tmp_path):
 
 def test_no_built_in_tier_turns_the_library_on():
     builtin = load_builtin()
-    assert [tier for tier in (builtin.defaults, *builtin.profiles) if "library" in tier] == []
+    tiers = (builtin.defaults, *builtin.profiles)
+    assert [tier for tier in tiers if "library" in tier or any("library" in spec for spec in tier.get("systems", {}).values())] == []

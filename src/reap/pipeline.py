@@ -13,11 +13,11 @@ from reap.cores.step import CoresStep
 from reap.device.facts import DeviceFacts, installed_packages
 from reap.errors import ReapError
 from reap.install.step import AppsStep, GrantsStep
-from reap.library.step import LibraryFilesStep, LibraryGamesStep
+from reap.library.step import LibraryArtworkStep, LibraryFilesStep, LibraryGamesStep
 from reap.obtainium.step import ObtainiumImportStep
 from reap.pack.fetch import fetch_pack
 from reap.run import Asked, DeviceRun, Outcome, Step, StepPlan
-from reap.settings.artwork import artwork_folder
+from reap.settings.artwork import artwork_folder, artwork_missed
 from reap.settings.step import SettingsStep
 from reap.state import DeviceState
 
@@ -50,14 +50,19 @@ class DevicePlan:
 def default_steps(ctx, args) -> list[Step]:
     """The pipeline, in docs/topics/install.md#order-of-an-apply order. The order lives here and nowhere else."""
     library = not getattr(args, "no_library", False)
+    settings = SettingsStep(move_files=getattr(args, "move_files", False))
     return [
         AppsStep(ctx.http),
         GrantsStep(),
         CoresStep(ctx.http, reinstall=getattr(args, "reinstall_cores", False)),
         *([LibraryFilesStep()] if library else []),
-        SettingsStep(move_files=getattr(args, "move_files", False)),
+        settings,
+        *([LibraryArtworkStep(
+            artwork=lambda run, earlier: artwork_folder(run, earlier["settings"]),
+            point=lambda run, earlier: settings.point_artwork(run, earlier["settings"]),
+        )] if library else []),
         ObtainiumImportStep(reimport=getattr(args, "reimport", False)),
-        *([LibraryGamesStep(artwork=lambda run, earlier: artwork_folder(run, earlier["settings"]))] if library else []),
+        *([LibraryGamesStep(missed=lambda run, earlier: artwork_missed(run, earlier["settings"]))] if library else []),
     ]
 
 

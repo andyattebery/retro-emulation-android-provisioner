@@ -28,7 +28,7 @@ from reap.install.plan import AppPlan
 from reap.install.step import CHANGES, AppsPlan
 from reap.run import Asked, DeviceRun, Outcome, StepPlan
 from reap.settings.arriving import Arriving
-from reap.settings.artwork import _artwork
+from reap.settings.artwork import plan_artwork
 from reap.settings.controller import ModePlan, apply_mode, plan_mode
 from reap.settings.copying import _copy, _planned_copies
 from reap.settings.files import AppWork, FileWork, Reads, _lost, rewrite, same, shown_name
@@ -258,14 +258,7 @@ def _options(values: dict[str, str]) -> str:
 def _lines(work: AppWork, moving: bool) -> list[str]:
     lines = []
     for file in work.files:
-        for change in file.changes:
-            old = file.old.get(change.key)
-            was = "(absent)" if old is None else repr(old)
-            was, now = ("(secret)", "(secret)") if change.key in file.secret else (was, repr(change.value))
-            name = "/".join(change.key)
-            why = f"   ({change.why})" if change.why is not None else ""
-            shown = f"{file.shown} (new)" if file.options is not None and file.created else file.shown
-            lines.append(f"  {'set':<16} {work.key:<14} {shown:<24} {name:<30} {was} -> {now}{why}")
+        lines += file.lines(work.key)
     for folder in work.moves:
         if folder.stays:
             lines.append(
@@ -409,6 +402,10 @@ class SettingsStep:
         if closes:
             closing = join_and(closes)
             lines.append(f"  {'warning':<16} writing settings closes {closing}: save any game in progress first")
+        for work in works:
+            if work.pointing is not None and work.key not in closes:
+                closing = f"  {'warning':<16} {work.key:<14} is closed for this change"
+                work.artwork = replace(work.artwork, lines=(*work.artwork.lines, closing))
         own = mode_plan.changes or any(
             work.files or work.copies or work.adopt or work.recorded or _to_move(work, moving) for work in works
         )
@@ -511,7 +508,7 @@ class SettingsStep:
             placed = set(work.located.values())
             work.picked = [grant for grant in reads.ctx.grants if grant not in placed and reads.exists(grant)]
             work.problems += [problem for problem in reads.problems.values() if problem not in work.problems]
-            work.artwork = _artwork(reads, work)  # last: what it reads is no part of the app's own work
+            work.artwork = plan_artwork(run, reads, work)  # last: what it reads is no part of the app's own work
         else:  # every setting by hand, so no file per folder: a system's own settings don't reach it
             work.notes += [note.text for note in _no_folder_notes(run.resolved, self.settings, key)]
             _system_files(run, None, work, yours, rom_folders)
@@ -798,6 +795,18 @@ class SettingsStep:
                     run.state.record_options(key, path, each.values, each.typed, work.first_install_time, there=each.there)
                     outcomes.append(Outcome(True, f"{key}: {_options(each.values)} of {each.shown} on record"))
         return outcomes, lost
+
+    def point_artwork(self, run: DeviceRun, plan: StepPlan) -> Outcome:
+        """For the `library artwork` step: the key written that points the frontend at the folder its artwork is to be in
+        (docs/topics/library.md#where-the-artwork-goes), with the app closed."""
+        work = next(work for work in plan.data.apps if work.pointing is not None)
+        [change] = work.pointing.changes
+        try:
+            run.device.shell(f"mkdir -p {shlex.quote(change.folder)}")
+            _close(run.device, work.package)
+            return self._write(run, work, work.pointing)
+        except DeviceError as exc:
+            return Outcome(False, f"{work.key}: {work.pointing.shown}: {exc}")
 
     def _await_unpack(
         self, run: DeviceRun, work: AppWork, whole: list[FileWork], close: _Closing, outcomes: list[Outcome]

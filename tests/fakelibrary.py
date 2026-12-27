@@ -1,5 +1,6 @@
 """A stand-in for your copy tool: a script `library.command` starts like the real one. It prints the parts of a made-up report
-that its `--only` asks for, or pretends to copy them, after which its report has less left; and it writes down how it was started.
+that its `--only` asks for, with the sets and the artwork's storage it is told, or pretends to copy them, after which its report has less
+left; and it writes down how it was started.
 Nothing here is a real library, device or tool."""
 
 from __future__ import annotations
@@ -23,6 +24,23 @@ with open(here / "calls.jsonl", "a") as calls:  # a copy's input is the terminal
     calls.write(json.dumps({"argv": sys.argv[1:], "serial": os.environ.get("ANDROID_SERIAL"),
                             "stdin": None if copying else sys.stdin.read()}) + "\\n")
 answer = json.loads((here / "answer.json").read_text())
+said, given = answer["stdout"], dict(zip(sys.argv, sys.argv[1:]))
+if not isinstance(said, str) and "transfers" in said:  # the sets and the storage it was told to go by, as the real one goes by them
+    picked = dict(word.split("=", 1) for before, word in zip(sys.argv, sys.argv[1:]) if before == "--rom-variant")
+    wrong = [f"{each['system']} has no `{picked[each['system']]}` ROM directory" for each in said["transfers"]
+             if each["kind"] == "roms" and each["variants"].get(picked.get(each["system"], each["variant"])) is None]
+    if wrong:
+        said = answer["stdout"] = {"format": 1, "refused": {"why": "refused", "message": wrong[0]}}
+        answer["exit"] = 1
+    for each in said.get("transfers", []):
+        whole = {"files": each["files"], "bytes": each["bytes"]}
+        if each["kind"] == "roms" and picked.get(each["system"], each["variant"]) != each["variant"]:
+            each["variant"] = picked[each["system"]]
+            each["bytes"] = whole["bytes"] = each["variants"][each["variant"]]
+            each["send"] = whole
+        elif each["kind"] == "media" and given.get("--esde-dir", each["storage"]) != each["storage"]:
+            each["storage"], each["send"] = given["--esde-dir"], whole
+            each["to"] = said["storages"][each["storage"]]["root"] + "/ES-DE/downloaded_media/" + each["to"].rpartition("/")[2]
 if copying:
     kind, how = sys.argv[sys.argv.index("--only") + 1], json.loads((here / "copy.json").read_text())
     sys.stdout.write(how["says"])
@@ -47,7 +65,7 @@ if not isinstance(said, str):
     only = [sys.argv[i + 1] for i, word in enumerate(sys.argv) if word == "--only"]
     for part in ("transfers", "not_copied"):
         if part in said and answer["only"]:
-            said[part] = [each for each in said[part] if each["kind"] in only]
+            said[part] = [each for each in said[part] if each["kind"] in only and each["system"] in sys.argv[4].split(",")]
     if answer["fill"] and "transfers" in said:  # what the test left out is in the library as empty folders: every system has an answer
         roots = {name: each["root"] for name, each in said["storages"].items()}
         media = sys.argv[sys.argv.index("--esde-dir") + 1] if "--esde-dir" in sys.argv else "internal"
@@ -70,7 +88,7 @@ sys.exit(answer["exit"])
 
 class FakeLibrary:
     """`command` goes in a config. `answers` sets what it says: a report or a refusal as the tool prints it, or bare text. A report
-    gets an empty folder for each system asked about that it leaves out, unless `fill` is off; with `only` off, the kinds not asked about stay in."""
+    gets an empty folder for each system asked about that it leaves out, unless `fill` is off; with `only` off, the kinds and the systems not asked about stay in."""
 
     def __init__(self, folder: Path):
         self.folder = folder / "copy tool"  # a space, as a real path may have
@@ -119,12 +137,13 @@ def report(*transfers: dict, not_copied=(), serial="FAKE1", card=402 * GB, inter
 def _transfer(kind, system, to, held, send) -> dict:
     left = held if send is None else send
     return {"kind": kind, "system": system, "storage": "sd" if to.startswith(CARD) else "internal", "to": to,
-            "files": 3, "bytes": held, "send": {"files": 3 if left else 0, "bytes": left}}
+            "files": 3, "bytes": held, "send": {"files": 3 if left == held else 2 if left else 0, "bytes": left}}
 
 
-def games(system, folder, held, send=None, root=f"{CARD}/ROMs") -> dict:
-    """One system's games, `held` bytes in the library, `send` of them (all, unless given) still to copy."""
-    return {**_transfer("roms", system, f"{root}/{folder}", held, send), "variant": "best", "variants": {"best": held, "tiny": None}}
+def games(system, folder, held, send=None, root=f"{CARD}/ROMs", **others) -> dict:
+    """One system's games, `held` bytes in the library, `send` of them (all, unless given) still to copy: the set `best`, with the
+    sizes of the `others`."""
+    return {**_transfer("roms", system, f"{root}/{folder}", held, send), "variant": "best", "variants": {"best": held, "tiny": None, **others}}
 
 
 def files(system, held, send=None, root=f"{CARD}/BIOS") -> dict:

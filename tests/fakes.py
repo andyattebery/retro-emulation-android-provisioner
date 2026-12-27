@@ -245,7 +245,7 @@ _QUIET = {
 class InstallingDevice(FakeDevice):
     """A FakeDevice whose successful installs show up in `pm list packages` and `dumpsys package`, as on a real
     device. A new install, not an upgrade, gets a new `firstInstallTime`: 2026-10-12 11:00:<n>, for the device's
-    n-th new install, and `userId=` 10000 + n, as Android numbers apps; its `targetSdk=` is the APK's. Grants take
+    n-th new install, and `userId=` 10000 + n, as Android numbers apps; its `targetSdk=` and `requested permissions:` are the APK's. Grants take
     effect as on a device: `pm grant` adds the permission to the app's `dumpsys package` as granted, and `appops set`
     changes what `appops get` shows for that app and op. The settings step's other commands get the quiet answers in
     `_QUIET`. A handler a test sets comes before all of these.
@@ -291,10 +291,12 @@ class InstallingDevice(FakeDevice):
         if result.ok:
             if info.package not in self.packages:
                 self.new_installs += 1
+                asks = "".join(f"      {permission.name}\n" for permission in info.permissions)
                 self.dumpsys[info.package] = (
                     f"    userId={10000 + self.new_installs}\n"
                     f"    versionCode={info.version_code} minSdk={info.min_sdk} targetSdk={info.target_sdk}\n"
                     f"    versionName={info.version_name}\n    firstInstallTime=2026-10-12 11:00:{self.new_installs:02d}\n"
+                    + (f"    requested permissions:\n{asks}" if asks else "")
                 )
             self.packages[info.package] = info.version_code
         return result

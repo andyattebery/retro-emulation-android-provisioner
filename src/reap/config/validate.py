@@ -50,11 +50,12 @@ MOVED_KEYS = {("obtainium", "install"): "apps.obtainium.install"}  # still unkno
 GONE_KEYS = {("pack", "variant"): "the pack has shipped one file since v8.0.0; remove this key"}
 ENTRY_KEYS = {
     "chipsets": ("description", "soc_models"),
-    "systems": ("enabled", "emulator", "core", "settings", "options"),
+    "systems": ("enabled", "emulator", "core", "settings", "options", "library"),
     "apps": ("pack_id", "package", "source", "install", "hold", "settings", "raw", "data_folder"),
     "cores": ("builds", "settings", "options"),
 }
-LIBRARY_KEYS = ("command", "copy", "keep_free")
+LIBRARY_KEYS = ("command", "copy", "artwork", "keep_free")
+SYSTEM_LIBRARY_KEYS = ("set",)
 SHADER_KEYS = ("presets", "parameters")  # what a look in the table of shader names holds
 NO_SET = "none"  # the `system_set` that turns nothing on
 BUILD_KEYS = ("id", "min_gles")
@@ -174,6 +175,9 @@ def _check_library(value, path, problems) -> None:
                     problems.add(f"{here}: `{kind}` isn't a kind{hint}")
             for kind in sorted({kind for kind in KINDS if val.count(kind) > 1}):
                 problems.add(f"{here}: `{kind}` is listed twice")
+        elif key == "artwork":
+            if val not in STORAGES:
+                problems.add(f"{here}: expected {' or '.join(STORAGES)}, not {val!r}")
         elif not isinstance(val, dict):
             problems.add(f"{here}: expected a map of a storage to a number of GB")
         else:
@@ -182,6 +186,19 @@ def _check_library(value, path, problems) -> None:
                     problems.unknown(here, storage, STORAGES)
                 elif isinstance(gb, bool) or not isinstance(gb, (int, float)) or not 0 <= gb < math.inf:
                     problems.add(f"{here}.{storage}: expected a number of GB, 0 or more, not {gb!r}")
+
+
+def _check_system_library(value, path, problems) -> None:
+    """A tier's `systems.<system>.library`: the set of its games to copy (docs/topics/library.md#what-you-write). Which sets there
+    are only your copy tool knows, and it refuses a name it doesn't have."""
+    if not isinstance(value, dict):
+        problems.add(f"{path}: expected a map, such as {{set: minimal}}")
+        return
+    for key, val in value.items():
+        if key not in SYSTEM_LIBRARY_KEYS:
+            problems.unknown(path, key, SYSTEM_LIBRARY_KEYS)
+        elif not isinstance(val, str) or not val.strip():
+            problems.add(f"{path}.set: expected the name of one of your library's sets, or none, not {val!r}")
 
 
 def _check_section(section, value, path, problems) -> None:
@@ -237,6 +254,8 @@ def _check_entries(kind, value, path, problems, *, user, system_ids, settings, a
                 _check_options(val, f"{here}.options", problems, core=name if kind == "cores" else None, apps=apps)
             elif key == "data_folder":
                 _check_data_folder(val, here, name, problems, apps)
+            elif key == "library":
+                _check_system_library(val, f"{here}.library", problems)
 
 
 def _check_builds(value, path, problems) -> None:

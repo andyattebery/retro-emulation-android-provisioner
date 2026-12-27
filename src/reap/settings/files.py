@@ -15,6 +15,7 @@ from pathlib import Path
 from reap.appdata import Facts, Key, Mapping, find_key, same_value
 from reap.device.adb import DeviceLike, MissingFile
 from reap.errors import DeviceError
+from reap.library.step import ArtworkFolder
 from reap.run import Asked
 from reap.settings.arriving import Arriving
 from reap.settings.formats import Document, FormatError, parse
@@ -84,6 +85,18 @@ class FileWork:
     def shown(self) -> str:
         return shown_name(self.place, self.path, self.scoped, self.whole is not None)
 
+    def lines(self, app: str) -> list[str]:
+        """What `plan` prints of its changes, a line for each key."""
+        got = []
+        for change in self.changes:
+            old = self.old.get(change.key)
+            was = "(absent)" if old is None else repr(old)
+            was, now = ("(secret)", "(secret)") if change.key in self.secret else (was, repr(change.value))
+            why = f"   ({change.why})" if change.why is not None else ""
+            shown = f"{self.shown} (new)" if self.options is not None and self.created else self.shown
+            got.append(f"  {'set':<16} {app:<14} {shown:<24} {'/'.join(change.key):<30} {was} -> {now}{why}")
+        return got
+
     @property
     def created(self) -> bool:
         """A file that isn't there and that reap makes itself: a scoped place's, one written whole, or one the app makes
@@ -127,7 +140,7 @@ class AppWork:
     that. `build` is the app's versionCode once the apps step has run. `later` says the app's own files weren't there, so
     its per-core and per-system files follow on a later run. `raw` holds your keys of the app's own (`apps.<app>.raw`) that
     adb can write, and `asked` everything there is for you to do in the app, what you were told before included. `artwork` is a
-    frontend's artwork folder (reap.settings.artwork). `recorded`
+    frontend's artwork folder (reap.settings.artwork), and `pointing` the key that moves it, which the library's games step has written. `recorded`
     maps a core options file to its options that are as wanted already and aren't on record so: `plan` lists it and `apply` records
     them. `in_effect` maps each options file's path to the options in effect for it, each with whether you typed it for that file, and `right`
     holds the paths of those that need nothing written: all is as the config wants. `arriving` holds the system files your library is
@@ -159,7 +172,8 @@ class AppWork:
     later: bool = False
     raw: list[KeyChange] = field(default_factory=list)
     asked: list[Asked] = field(default_factory=list)
-    artwork: str | None = None
+    artwork: ArtworkFolder | None = None
+    pointing: FileWork | None = None
     recorded: dict[str, Recorded] = field(default_factory=dict)
     in_effect: dict[str, dict[str, bool]] = field(default_factory=dict)
     right: set[str] = field(default_factory=set)

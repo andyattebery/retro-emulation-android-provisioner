@@ -48,7 +48,7 @@ def planned(tmp_path, monkeypatch, steps):
 def test_the_steps_in_order_with_the_library_around_the_settings(tmp_path):
     ctx = Context(Workspace(tmp_path), None, io.StringIO(), io.StringIO())
     steps = pipeline.default_steps(ctx, SimpleNamespace())
-    assert [s.name for s in steps] == ["apps", "grants", "cores", "library files", "settings", "obtainium import", "library games"]
+    assert [s.name for s in steps] == ["apps", "grants", "cores", "library files", "settings", "library artwork", "obtainium import", "library games"]
     steps = pipeline.default_steps(ctx, SimpleNamespace(no_library=True))
     assert [s.name for s in steps] == ["apps", "grants", "cores", "settings", "obtainium import"]
 

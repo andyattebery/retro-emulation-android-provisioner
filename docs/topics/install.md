@@ -120,9 +120,10 @@ this and leaves the choice to you.
    apps' settings go by them.
 6. App settings ([writing.md](writing.md)). They come after the cores: a core sideload starts
    RetroArch, and RetroArch rewrites its config when it exits normally.
-7. The Obtainium import ([obtainium.md](obtainium.md#import)), which needs Obtainium installed. It
+7. Where ES-DE looks for its artwork, when `library.artwork` in your config moves it ([library.md](library.md#where-the-artwork-goes)). It closes ES-DE.
+8. The Obtainium import ([obtainium.md](obtainium.md#import)), which needs Obtainium installed. It
    comes after everything else that opens something on the device, so that nothing reap starts afterwards covers its dialog.
-8. Your library's games and artwork, which your copy tool copies ([library.md](library.md#the-long-copy)). They can take hours, and nothing else
+9. Your library's games and artwork, which your copy tool copies ([library.md](library.md#the-long-copy)). They can take hours, and nothing else
    in a run needs them.
 
 What each step did is printed as it ends. State is written after each step that changes something in it: the last step never does,

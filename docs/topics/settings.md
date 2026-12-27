@@ -217,7 +217,7 @@ on the SD card of whichever device the run is for.
   everything else; and [an app's own keys](#an-apps-own-keys), which are written as they are in the config. The card's whole path can be
   written in each of them, where the app's data folder can move and the key takes a path.
 - **Which card:** the device's one removable volume, by Android's own list (`sm list-volumes public`), once its folder is there. reap asks for it
-  only when the merged config has a `card:`.
+  only when the merged config has a `card:`, or a library's `artwork: card` ([library.md](library.md#where-the-artwork-goes)).
 - **No card, one that isn't mounted, or more than one removable volume,** mounted or not, stops the device's `plan` with a problem that names each
   such key and changes nothing on the device: reap doesn't guess. A USB stick counts as a removable volume. For a handheld with no card, give the
   folders another path in a profile.
