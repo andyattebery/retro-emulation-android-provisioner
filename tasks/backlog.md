@@ -197,15 +197,17 @@ From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-w
   minutes: "Every run, but faster". For the 41 systems it took 57 s and 375 s the first time, 3 s and 254 s right after. If a change
   to the report's fields comes of it, `format` goes up and reap's closed schema has to follow (src/reap/library/report.py).
   (tasks/2026-12-26-library-copy-2-plan-lists-copies.md)
-- 2026-12-26 library copy 2 → pieces 3 and 4 of the library copy: the `library files` and `library games` steps are in the pipeline and only
-  list. Copying goes in their `apply`; the note, the `by-hand` entry and the pending outcome that say reap doesn't copy yet go
-  then, and so does `waiting`. The settings step finds each system file's name and size in `earlier["library files"].data.report`.
-  (src/reap/library/step.py; plans/2026-12-25-library-copy-design.md, "The pieces in build order")
+- 2026-12-26 library copy 2 → piece 3 of the library copy, being built: the `library files` step only lists. Copying goes in its `apply`; `NOT_YET`,
+  the `by-hand` entry, the pending outcome and `waiting` go then. The helper for a real copy is there (`_LibraryStep._copy`), and the settings
+  step finds each system file's name and size in `earlier["library files"].data.report`.
+  (src/reap/library/step.py; tasks/2026-12-26-library-copy-4-games-step.md, "For piece 3")
 - 2026-12-26 library copy 2 → the first `plan` with a library and a handheld: how long the report takes with a real device's side in it, and that
   the tool's scripts run in its shell. (tasks/2026-12-26-library-copy-2-plan-lists-copies.md)
-- 2026-12-25 library-copy-design → the first real copy through reap (piece 4): whether a handheld that goes to sleep stalls
-  an hours-long copy. If it does, reap keeps the device awake while plugged in for the copy and puts the setting back.
-  (plans/2026-12-25-library-copy-design.md, "What it leaves open")
+- 2026-12-25 library-copy-design → the first real copy through reap: checks 71 to 73, the copy itself, Ctrl-C and going on, and a password
+  asked while the tool has the terminal. 71 also shows whether a handheld that goes to sleep stalls an hours-long copy. If it does, reap keeps the
+  device awake while plugged in for the copy and puts the setting back. (docs/topics/devices.md, "Open checks")
+- 2026-12-26 library copy 4 → the first run of reap on Windows: the lock of a copy (`msvcrt`) and Ctrl-C during one were only read, never run there. There the
+  tool doesn't hold the lock with reap, so one that outlives a killed reap isn't noticed. (src/reap/library/record.py, src/reap/library/tool.py)
 - 2026-12-25 library-copy-design → piece 5 of the library copy: an old set left on a device counts against the room and
   nothing in reap lists it; `copy-library leftovers` does. Whether `plan` should name it. (plans/2026-12-25-library-copy-design.md)
 - 2026-12-24 shader plan S3 → whoever first gives the N64 or the Saturn a look: whether a Slang look shows for their cores, which

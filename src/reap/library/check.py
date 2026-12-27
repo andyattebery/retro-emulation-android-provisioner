@@ -44,6 +44,15 @@ def room(report: Report, kind: str, taken: Mapping[str, int]) -> Room:
     return Room(name, sum(each.send_bytes for each in transfers), storage.free - taken.get(name, 0), storage.keep_free)
 
 
+def duration(seconds: float) -> str:
+    """A time as a person says it: `1 h 22 min`, `3 min 1 s`, `45 s`."""
+    minutes, rest = divmod(round(seconds), 60)
+    hours, minutes = divmod(minutes, 60)
+    if hours:
+        return f"{hours} h {minutes} min"
+    return f"{minutes} min {rest} s" if minutes else f"{rest} s"
+
+
 def size(count: int) -> str:
     """Bytes as a person reads them, in decimal units, as on a card's label."""
     for unit, factor in (("GB", 10**9), ("MB", 10**6), ("KB", 10**3)):

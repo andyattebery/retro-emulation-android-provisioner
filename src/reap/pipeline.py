@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -86,26 +87,41 @@ def plan_device(ctx, device, facts: DeviceFacts, builtin, user, steps: list[Step
     return DevicePlan(facts, run, plans)
 
 
-def apply_device(plan: DevicePlan, steps: list[Step]) -> list[Outcome]:
-    """Each step in order. A ReapError stops this device, and what was already done is still returned."""
+def apply_device(
+    plan: DevicePlan, steps: list[Step], show: Callable[[list[Outcome]], None] = lambda outcomes: None
+) -> list[Outcome]:
+    """Each step in order, with `show` given its outcomes as it ends. A ReapError stops this device, and so does your Ctrl-C in a
+    step that catches it; what was already done is still returned."""
     run = plan.run
+    try:
+        # Another run may have written the record since the plan: hours ago, when the device before this one had a library to copy.
+        run.state = _load_state(run.state.path)
+    except ReapError as exc:
+        outcomes = [Outcome(False, str(exc))]
+        show(outcomes)
+        return outcomes
     run.state.record_pack(run.pack.tag)
     run.state.save()
     outcomes: list[Outcome] = []
     active = [step for step in steps if not plan.steps[step.name].idle]
     for index, step in enumerate(active):
         earlier = {s.name: plan.steps[s.name] for s in steps[: steps.index(step)]}  # an idle step's plan is there to read
+        rest = ", ".join(s.name for s in active[index + 1 :])
         try:
-            if index:
-                # Earlier steps changed the device: each step's apply sees what is installed now.
-                run.installed = installed_packages(run.device)
-            outcomes += step.apply(run, plan.steps[step.name], earlier)
+            # Earlier steps changed the device, and before the first one another run may have: each step sees what is installed now.
+            run.installed = installed_packages(run.device)
+            done = step.apply(run, plan.steps[step.name], earlier)
+            over = any(outcome.stopped for outcome in done)
+            if over and rest:
+                done = [*done, Outcome(False, f"{step.name}: stopped, so {rest} did not run")]
         except ReapError as exc:
-            rest = ", ".join(s.name for s in active[index + 1 :])
-            outcomes.append(Outcome(False, f"{step.name}: {exc}" + (f"; stopped, so {rest} did not run" if rest else "")))
-            break
+            done, over = [Outcome(False, f"{step.name}: {exc}" + (f"; stopped, so {rest} did not run" if rest else ""))], True
         finally:
             run.state.save()
+        outcomes += done
+        show(done)
+        if over:
+            break
     return outcomes
 
 
@@ -130,11 +146,8 @@ def render_plan(plan: DevicePlan) -> str:
     return "\n".join(lines)
 
 
-def render_outcomes(serial: str, outcomes: list[Outcome]) -> str:
-    lines = [f"{serial}:"] + [f"  {'ok  ' if o.ok else 'FAIL'}  {o.message}" for o in outcomes]
-    if any(o.pending for o in outcomes):
-        lines.append("  `reap by-hand` lists what is yours to do, at any time")
-    return "\n".join(lines)
+def render_outcomes(outcomes: list[Outcome]) -> str:
+    return "\n".join(f"  {'ok  ' if o.ok else 'FAIL'}  {o.message}" for o in outcomes)
 
 
 _POSITION = re.compile(r"\b(?:north|east|south|west)\b")

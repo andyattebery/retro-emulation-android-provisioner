@@ -1,10 +1,14 @@
 """`library:` through the commands: `plan`, `apply`, `by-hand` and `doctor` on a device whose games go on its card, with ES-DE from
 extra-apks/, against the stand-in tool."""
 
+import json
+
 import pytest
 
+from reap import cli
+from reap.library.tool import Ended
 from tests.apkbuild import make_apk
-from tests.fakelibrary import CARD, GB, INTERNAL, FakeLibrary, artwork, files, games, refusal, report
+from tests.fakelibrary import CARD, GB, INTERNAL, FakeLibrary, Watched, artwork, files, games, refusal, report
 from tests.fakes import FakeAdb, FakeDevice, InstallingDevice, device_props
 from tests.test_doctor import run_doctor
 from tests.test_plan_apply_commands import run, web
@@ -44,26 +48,75 @@ def test_plan_lists_the_copies_around_the_settings(ws):
     system_files, roms, media = library_lines(text)
     assert system_files.split()[1:3] == ["system", "files"] and f"-> {CARD}/BIOS" in system_files
     assert f"-> {CARD}/ROMs" in roms and f"-> {INTERNAL}/ES-DE/downloaded_media" in media  # ES-DE was never opened
-    assert text.count("reap doesn't copy yet") == 1
+    assert text.count("reap doesn't copy the system files yet") == 1
+    assert "library: `apply` copies the games and artwork last; what is yours to do can be done meanwhile" in text
     lines = text.splitlines()
     [pick] = [at for at, each in enumerate(lines) if "pick" in each and "esde's roms folder" in each]
     assert lines.index(system_files) < pick < lines.index(roms)
     assert [call["serial"] for call in ws.calls] == ["FAKE1", "FAKE1"]
 
 
-def test_apply_says_plainly_that_it_copies_nothing(ws):
+def applied(text):
+    """What `apply` printed after its plan."""
+    return text.split("\nTHOR0001:\n")[1].splitlines()
+
+
+def test_apply_copies_last_with_everything_else_on_screen(ws):
     code, text = run(ws.root, ["apply", "--yes"], device(), web())
-    assert code == 2
-    outcomes = [each for each in text.splitlines() if "library:" in each and each.startswith("  ok")]
-    assert len(outcomes) == 3 and all("not copied: reap doesn't copy yet; run your copy tool" in each for each in outcomes)
-    assert all({"--rsync-dry-run", "--json"} <= set(call["argv"]) for call in ws.calls)
+    lines = applied(text)
+    starts = lines.index("  the games copy starts now: 3.0 GB. What is listed above is yours to do meanwhile. Ctrl-C stops it; the next apply"
+                         " goes on from there")
+    assert any("esde's roms folder" in each for each in lines[:starts])
+    assert [each.rsplit(" in ", 1)[0] for each in lines[starts + 1 :]] == [
+        "  the artwork copy starts now: 1.0 GB. Ctrl-C stops it; the next apply goes on from there",
+        "  ok    library: games for 1 system copied", "  ok    library: artwork for 1 system copied",
+        "  `reap by-hand` lists what is yours to do, at any time"]
+    assert code == 2 and ws.copied == ["roms", "media"]  # the picks and the system files are yours
+    _, text = run(ws.root, ["plan"], device(), web())
+    assert [each.split()[1] for each in library_lines(text)] == ["system"]
+
+
+def test_the_copying_run_leaves_state_json_to_a_second_one(ws):
+    state = ws.root / "var" / "devices" / "THOR0001" / "state.json"
+    ws.copies(writes={str(state): '{"from": "the second run"}'})
+    run(ws.root, ["apply", "--yes"], device(), web())
+    assert ws.copied and json.loads(state.read_text()) == {"from": "the second run"}
+
+
+def test_ctrl_c_ends_the_run_with_the_next_device_untouched(ws):
+    ws.copies(systems=0, ctrl_c=True)
+    second = InstallingDevice("FAKE2", device_props(**{"ro.serialno": "THOR0002"}))
+    code, text = run(ws.root, ["apply", "--all", "--yes"], [device(), second], web())
+    assert code == 1 and ws.copied == ["roms"]
+    assert "  FAIL  library: you stopped the games copy with 3.0 GB left for 1 system: the next apply goes on from there" in text
+    assert text.splitlines()[-1] == "stopped, so nothing was done on THOR0002"
+    assert ESDE not in second.packages
+
+
+def test_ctrl_c_as_the_copy_ends_still_ends_the_run(ws):
+    ws.copies(ctrl_c=True, exit=0)
+    config = ws.root / "config.yaml"
+    config.write_text(config.read_text().replace("library: {", "library: {copy: [games], ")
+                      + "profiles: [{name: other, match: {serial: THOR0002}, library: {copy: []}}]\n", encoding="utf-8")
+    second = InstallingDevice("FAKE2", device_props(**{"ro.serialno": "THOR0002"}))
+    code, text = run(ws.root, ["apply", "--all", "--yes"], [device(), second], web())
+    assert "  ok    library: games for 1 system copied in" in text and "  FAIL" not in text and "problem" not in text
+    assert code == 1 and text.splitlines()[-1] == "stopped, so nothing was done on THOR0002"  # the device not reached is the failure
+
+
+def test_each_steps_outcomes_are_out_before_the_tool_speaks(ws, monkeypatch):
+    out = Watched()
+    monkeypatch.setattr("reap.library.step.copy", lambda *given: out.seen() or Ended(0, False, 1))
+    cli.main(["--workspace", str(ws.root), "apply", "--yes"], adb=FakeAdb([device()]), out=out, http=web())
+    assert "esde's roms folder" in out.at_once.split("\nTHOR0001:\n")[1]
 
 
 def test_by_hand_lists_the_copies(ws):
     code, text = run(ws.root, ["by-hand"], device(), web())
     assert code == 0
     under = text.split("\nlibrary\n")[1].split("\n\n")[0].splitlines()
-    assert len(under) == 3 and all(each.startswith("  to do  copy the ") for each in under)
+    assert len(under) == 1 and under[0].startswith("  to do  copy the system files ")  # `apply` copies the rest
+    assert "`reap apply` still has changes of its own to make" in text
 
 
 @pytest.mark.parametrize("command", [["plan"], ["apply", "--yes"], ["by-hand"]])
@@ -96,7 +149,7 @@ def test_a_library_nobody_checked_is_never_nothing_to_do(ws):
     _, text = run(ws.root, ["plan"], dev, web())
     assert "nothing else to do" in text and "  nothing to do" not in text
     _, text = run(ws.root, ["by-hand"], dev, web())
-    assert "1 thing for you to do" in text and "  check  copy what is left of your library, which reap couldn't see" in text
+    assert "1 thing for you to do" in text and "  check  run `reap apply` again once reap can see your library" in text
 
 
 def test_doctor_says_whether_each_command_starts(tmp_path):

@@ -32,10 +32,10 @@ partly built, and so is copying your library (feature 15). Updated 2026-12-26.
     DuckStation, with a warning where one of these apps can't run a system without a file you don't have;
   - an app's first run, where it needs no taps, and `plan`'s warning about files left in an old folder, with `reap apply
     --move-files`.
-- **Copying your library (15) is built as far as `plan`:** reap asks your copy tool what is left to copy, checks that the two
-  agree on the folders, and says what fits. `apply` doesn't copy yet, and says so.
+- **Copying your library (15) is built for games and artwork:** reap asks your copy tool what is left to copy, checks that the two
+  agree on the folders, says what fits, and copies the games and the artwork at the end of `apply`. The system files it only lists.
 - **Not built yet:**
-  - copying your library in `apply`, choosing a set of a system's games, and moving ES-DE's artwork to another storage;
+  - copying your library's system files in `apply`, choosing a set of a system's games, and moving ES-DE's artwork to another storage;
   - core options where RetroArch keeps every core's in one file (`global_core_options`): `plan` says which it leaves out;
   - the import and automation routes;
   - writing a folder into a key that holds a list of them;
@@ -399,13 +399,18 @@ checked, and on which device.
     to send. It asks twice in a run: about the system files before the settings step, and about the games and the artwork last.
   - It checks that the tool and reap mean the same folders, and works out from the report whether each kind fits. Where
     they differ, or a kind doesn't fit, `plan` says what to change, and that kind isn't copied.
-  - `plan` lists the copies. `apply` doesn't make them yet: it lists them as yours to do.
+  - `plan` lists the copies. `apply` starts the tool for the games and then the artwork as its last step, with the terminal handed to it, and
+    takes what happened from its exit code and a new report. The system files aren't copied yet: `apply` lists them as yours to do.
+  - Each step's results are printed as it ends, so what is yours to do is on screen before the long copy starts. Ctrl-C stops the copy, and
+    the next `apply` goes on from there.
+  - A second `apply` can run beside the copy: a lock keeps it from starting another, and the copying run leaves `state.json` alone.
   - When your library's machine can't be reached, `plan` says so in a note, and the other steps go on.
   - `--no-library` leaves all of it out of one run.
 - **Why:**
   - a new handheld needs the apps and the games, and neither tool's plan showed the other's part;
   - the tool is asked on every run, so "done" means the same thing to both, and reap keeps no second opinion that goes stale;
   - reap does the arithmetic for space itself, so a card is never filled to the brim by a copy it started;
+  - the games take hours and nothing else in a run needs them, so they go last and you make the apps' picks meanwhile;
   - reap never learns where your library is: that stays in the tool's own config.
 - **Details:** [library.md](topics/library.md)
 

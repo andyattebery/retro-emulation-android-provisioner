@@ -56,12 +56,25 @@ def run_apply(ctx, args) -> int:
     if not args.yes and not ctx.ask("Apply these changes?"):
         print("nothing changed", file=ctx.out)
         return 1 if failed else 2
+
+    def show(outcomes) -> None:
+        """Each step's outcomes at once, past any buffer: the next step may take hours."""
+        if outcomes:
+            print(render_outcomes(outcomes), file=ctx.out, flush=True)
+
     waiting = False
-    for plan in to_apply:
-        outcomes = apply_device(plan, steps)
-        print(render_outcomes(plan.facts.serial, outcomes), file=ctx.out)
+    for index, plan in enumerate(to_apply):
+        print(f"{plan.facts.serial}:", file=ctx.out, flush=True)
+        outcomes = apply_device(plan, steps, show)
+        if any(o.pending for o in outcomes):
+            print("  `reap by-hand` lists what is yours to do, at any time", file=ctx.out)
+            waiting = True
         failed = failed or any(not o.ok for o in outcomes)
-        waiting = waiting or any(o.pending for o in outcomes)
+        if any(o.stopped for o in outcomes):
+            if missed := [each.facts.serial for each in to_apply[index + 1 :]]:
+                print(f"stopped, so nothing was done on {', '.join(missed)}", file=ctx.out)
+                failed = True
+            break
     if failed:
         return 1
     return 2 if waiting else 0

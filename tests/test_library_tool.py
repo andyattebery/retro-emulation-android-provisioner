@@ -1,6 +1,8 @@
 import ast
 import itertools
 import os
+import shlex
+import sys
 from pathlib import Path
 
 import pytest
@@ -9,7 +11,8 @@ import reap.library
 from reap.config.library import KINDS, STORAGES, library_of
 from reap.errors import LibraryError
 from reap.library.report import Refusal
-from reap.library.tool import arguments, ask, starts
+from reap.library import record
+from reap.library.tool import arguments, ask, copy, starts
 from tests.fakelibrary import GB, FakeLibrary, files, games, refusal, report
 
 
@@ -39,13 +42,63 @@ def test_the_command_line():
     ]
 
 
-def test_every_command_line_only_asks():
-    """docs/topics/library.md#what-reap-never-does: always the dry run, never --force, never `clean`."""
+def test_every_command_line_only_asks_or_only_copies():
+    """docs/topics/library.md#what-reap-never-does: a report always with the dry run; never --force, never `clean`."""
     for count in range(1, len(KINDS) + 1):
-        for kinds, storage in itertools.product(itertools.combinations(KINDS, count), (None, *STORAGES)):
-            words = arguments(library(), kinds, ["nintendo_snes"], storage)
-            assert words[0] == "copy" and {"--adb", "--rsync-dry-run", "--json"} <= set(words)
+        for kinds, storage, copying in itertools.product(itertools.combinations(KINDS, count), (None, *STORAGES), (False, True)):
+            words = arguments(library(), kinds, ["nintendo_snes"], storage, copying)
+            assert words[0] == "copy" and "--adb" in words
+            assert {"--rsync-dry-run", "--json"} & set(words) == (set() if copying else {"--rsync-dry-run", "--json"})
             assert not {"--force", "--yes", "--delete", "clean"} & set(words)
+
+
+def test_a_copy_is_the_command_of_its_report():
+    asked = arguments(library(), ["artwork"], ["nintendo_snes"], "card")
+    copies = arguments(library(), ["artwork"], ["nintendo_snes"], "card", copying=True)
+    assert copies == [word for word in asked if word not in ("--rsync-dry-run", "--json")]
+
+
+def test_a_copy_has_reaps_own_terminal(tmp_path):
+    """Asked of the tool itself, with a terminal of the test's own in reap's place."""
+    script = tmp_path / "tool.py"
+    script.write_text("import os, pathlib\npathlib.Path(__file__).with_name('said').write_text(str([os.isatty(n) for n in (0, 1, 2)]))\n")
+    ours, theirs = os.openpty()
+    kept = [os.dup(number) for number in (0, 1, 2)]
+    try:
+        for number in (0, 1, 2):
+            os.dup2(theirs, number)
+        ended = copy(library(shlex.join([sys.executable, str(script)])), "FAKE1", "games", ["nintendo_snes"])
+    finally:
+        for number, old in enumerate(kept):
+            os.dup2(old, number)
+            os.close(old)
+        os.close(ours)
+        os.close(theirs)
+    assert (ended.code, ended.stopped) == (0, False) and (tmp_path / "said").read_text() == "[True, True, True]"
+
+
+def test_the_tool_can_still_be_stopped_when_reap_is_stopped(tmp_path):
+    """A signal reap ignored would be ignored by the tool too: Ctrl-C could then not end it."""
+    script = tmp_path / "tool.py"
+    script.write_text("import signal, sys\nsys.exit(7 if signal.getsignal(signal.SIGINT) is signal.default_int_handler else 8)\n")
+    assert copy(library(shlex.join([sys.executable, str(script)])), "FAKE1", "games", ["nintendo_snes"]).code == 7
+
+
+def test_a_tool_the_signal_itself_ended_was_stopped(tmp_path):
+    script = tmp_path / "tool.py"
+    script.write_text("import os, signal\nsignal.signal(signal.SIGINT, signal.SIG_DFL)\nos.kill(os.getpid(), signal.SIGINT)\n")
+    ended = copy(library(shlex.join([sys.executable, str(script)])), "FAKE1", "games", ["nintendo_snes"])
+    assert ended.stopped and ended.code < 0
+
+
+def test_the_tool_holds_the_lock_too(tmp_path):
+    """So one that goes on after reap was killed still counts."""
+    script = tmp_path / "tool.py"
+    script.write_text("import os, sys\nos.fstat(int(sys.argv[4]))\n")  # an error, and exit 1, for a file it doesn't have
+    command = library(shlex.join([sys.executable, str(script)]))
+    with record.hold(tmp_path) as lock:
+        assert copy(command, "FAKE1", "games", [str(lock)], None, lock).code == 0
+        assert copy(command, "FAKE1", "games", [str(lock)]).code == 1
 
 
 def test_the_library_fetches_nothing():

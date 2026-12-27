@@ -15,9 +15,9 @@
 | `reap devices` | Lists the connected devices: serial (`ro.serialno`), ADB connection id, model, SoC part number with its chipset family (or "no family"), the built-in profiles and your profiles that match, Android SDK and ABIs. |
 | `reap config show [-d DEVICE]` | Prints the device's merged config, with the tier and entry, or the system set, behind every value ([configuration.md](configuration.md#reap-config-show)). |
 | `reap config options CORE` | Lists a RetroArch core's own options: each one's name, what RetroArch's menu calls it, its choices and its default ([settings.md](settings.md#a-cores-options)). It needs no device and reads no config. |
-| `reap plan [-d DEVICE \| --all] [--no-library]` | Prints what `apply` would do and changes nothing. That covers each app's outcome and source URL, grants, cores, the apps' settings ([writing.md](writing.md#the-settings-step)), the Obtainium import ([install.md](install.md#outcomes)), and what is left to copy of your library ([library.md](library.md)). |
-| `reap apply [-d DEVICE \| --all] [--yes] [--reimport] [--reinstall-cores] [--move-files] [--no-library]` | Prints the plan, asks for confirmation, then carries it out ([install.md](install.md#order-of-an-apply)). |
-| `reap by-hand [-d DEVICE \| --all] [--no-library]` | Lists everything there is for you to do on the device, by app, and changes and records nothing ([writing.md](writing.md#what-is-yours-to-do)). It works out the same plan as `reap plan`, so it takes as long. |
+| `reap plan [-d DEVICE \| --all] [--no-library]` | Prints what `apply` would do and changes nothing on the device. That covers each app's outcome and source URL, grants, cores, the apps' settings ([writing.md](writing.md#the-settings-step)), the Obtainium import ([install.md](install.md#outcomes)), and what is left to copy of your library ([library.md](library.md)). |
+| `reap apply [-d DEVICE \| --all] [--yes] [--reimport] [--reinstall-cores] [--move-files] [--no-library]` | Prints the plan, asks for confirmation, then carries it out, printing what each step did as it ends ([install.md](install.md#order-of-an-apply)). |
+| `reap by-hand [-d DEVICE \| --all] [--no-library]` | Lists everything there is for you to do on the device, by app. It changes nothing on the device, and doesn't record what it lists ([writing.md](writing.md#what-is-yours-to-do)). It works out the same plan as `reap plan`, so it takes as long. |
 | `reap pack [-d DEVICE] [--resolve]` | Shows the pack release for the device and its number of entries. With `--resolve`, it resolves every app the device needs to its APK URL and version, without installing anything ([pack.md](pack.md)). |
 | `reap doctor` | Checks `adb` (present, version), connected and authorized devices, access to the GitHub API and the libretro buildbot, the GitHub rate limit remaining, the workspace (`config.yaml` parses, `extra-apks/` exists), and that your copy tool starts, when your config names one ([library.md](library.md#reap-doctor)). |
 
@@ -55,9 +55,9 @@ and nothing is said of what is left to copy ([library.md](library.md)).
 
 | code | meaning |
 |---|---|
-| 0 | nothing to do, or everything done |
-| 1 | at least one failure, including any app that is **blocked**, and a command line reap can't parse |
-| 2 | nothing failed, but something is pending: `plan` found changes, you answered no to `apply`, or `apply` sent an Obtainium import that you haven't tapped yet, or that it can't check, or listed a setting for you to make in an app ([writing.md](writing.md#routes)) or a copy of your library for you to run ([library.md](library.md#the-two-steps)). `reap by-hand` never exits 2: it lists, and 0 says nothing failed on the way |
+| 0 | nothing to do, or everything done, your library left to a copy that another run has going included |
+| 1 | at least one failure, including any app that is **blocked**, a copy of your library that was stopped or left something out, and a command line reap can't parse |
+| 2 | nothing failed, but something is pending: `plan` found changes, you answered no to `apply`, or `apply` sent an Obtainium import that you haven't tapped yet, or that it can't check, or listed a setting for you to make in an app ([writing.md](writing.md#routes)), or your library's system files for you to copy ([library.md](library.md#the-two-steps)), or couldn't check a copy that ended well ([library.md](library.md#the-long-copy)). `reap by-hand` never exits 2: it lists, and 0 says nothing failed on the way |
 
 ## Workspace
 
