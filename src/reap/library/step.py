@@ -1,6 +1,6 @@
 """The library's two steps (docs/topics/library.md#the-two-steps): the system files before the settings step, the games and the
-artwork last. Each asks your copy tool what a copy would do to this device, checks the answer and lists what is left. The games
-step then has the tool copy it; the files step doesn't yet, and lists the same copies as yours to do."""
+artwork last. Each asks your copy tool what a copy would do to this device, checks the answer and lists what is left; `apply` then
+has the tool copy it. What the first step brings is the settings step's to plan from (`LibraryPlan.system_files`)."""
 
 from __future__ import annotations
 
@@ -20,7 +20,6 @@ from reap.run import Asked, DeviceRun, Outcome, StepPlan
 
 WORDS = {"system_files": "system files", "games": "games", "artwork": "artwork"}
 ON = {"card": "the card", "internal": "internal storage"}
-NOT_YET = "library: reap doesn't copy the system files yet, so `apply` leaves them to you: run your copy tool"
 GOES_ON = "the next apply goes on from there"
 SPEED_FROM = 10**9  # bytes: a smaller copy is mostly the tool getting ready, and says nothing of how long a large one takes
 SPEED_TO = 10**9  # bytes a second: no handheld's cable or card is as fast, so something else had copied most of it since the plan
@@ -43,13 +42,16 @@ class Copying:
 @dataclass
 class LibraryPlan:
     """One step's data. `taken` is what its copies add to each storage. `stopped` says the tool gave no report or a copy is
-    running, so the other step doesn't ask. `speed` is what the last games copy to this device ran at, in bytes a second."""
+    running, so the other step doesn't ask. `speed` is what the last games copy to this device ran at, in bytes a second.
+    `system_files` is for the settings step, while any of them is left to copy: your folder for them, and every file your library has for it,
+    there already or not, by its path under that folder, with its size."""
 
     report: Report | None = None
     copies: list[Copying] = field(default_factory=list)
     taken: dict[str, int] = field(default_factory=dict)
     stopped: bool = False
     speed: float | None = None
+    system_files: tuple[str, dict[str, int]] | None = None
 
 
 def _count(number: int, what: str) -> str:
@@ -270,16 +272,15 @@ class LibraryFilesStep(_LibraryStep):
         if not kinds or self._ask(run, plan, library, kinds) is None:
             return plan
         root = your_folder(run.values["device"]["storage"], run.values["settings"]["folders"]["system_files"])
-        self._files_or_games(plan, "system_files", root, "settings.folders.system_files", {each: each for each in _systems(run)}, {})
-        for copying in plan.data.copies:
-            plan.asked.append(Asked("library", f"copy the {copying.text} with your copy tool: reap doesn't copy them yet", unseen=False))
-            plan.notes.append(NOT_YET)
-            plan.waiting = True
+        folders = {system: system for system in _systems(run)}
+        self._files_or_games(plan, "system_files", root, "settings.folders.system_files", folders, {})
+        transfers = plan.data.report.of("system_files")
+        if any(each.send_files for each in transfers) and disagreement(plan.data.report, "system_files", root, folders) is None:
+            plan.data.system_files = root, {f"{each.system}/{name}": size for each in transfers for name, size in each.names.items()}
         return plan
 
     def apply(self, run: DeviceRun, plan: StepPlan, earlier: dict[str, StepPlan]) -> list[Outcome]:
-        return [Outcome(True, f"library: {copying.text} not copied: reap doesn't copy them yet; run your copy tool", pending=True)
-                for copying in plan.data.copies]
+        return self._copy(run, plan)
 
 
 def _something_to_do(earlier: dict[str, StepPlan]) -> bool:

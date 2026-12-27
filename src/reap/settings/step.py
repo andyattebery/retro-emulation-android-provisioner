@@ -27,6 +27,7 @@ from reap.install.grants import Grant
 from reap.install.plan import AppPlan
 from reap.install.step import CHANGES, AppsPlan
 from reap.run import Asked, DeviceRun, Outcome, StepPlan
+from reap.settings.arriving import Arriving
 from reap.settings.artwork import _artwork
 from reap.settings.controller import ModePlan, apply_mode, plan_mode
 from reap.settings.copying import _copy, _planned_copies
@@ -45,13 +46,14 @@ from reap.settings.scoped import (
     _system_file_folders,
 )
 from reap.settings.shaders import begin
-from reap.settings.system_files import _count_files, _loose_notes, _system_files
+from reap.settings.system_files import _count_files, _loose_notes, _system_files, system_files_to_come
 from reap.settings.wanted import Instruction, KeyChange, Note, Scoped, absolute, app_wanted, arrangement_for, your_folder
 
 sleep = time.sleep  # every wait; tests replace it
 CLOSE_WAIT = 3  # seconds between the Home key and the force-stop: the app saves as it goes to the background
 LAUNCH_WAIT = 30  # the most seconds an app's first run gets to make its files, looked for once a second
 UNPACK_WAIT = 180  # the most seconds an app gets to unpack its bundle, its record read once a second; not timed on a device
+_FROM_LIBRARY = "once copied from your library"  # said of what waits for files the library's first step brings
 
 
 @dataclass
@@ -195,6 +197,17 @@ def _open_to_unpack(dev: DeviceLike, package: str, done: Callable[[], bool], clo
             close()
 
 
+def _from_library(run: DeviceRun, earlier: dict[str, StepPlan], planning: bool) -> tuple[Arriving, int]:
+    """Your system files that the device hasn't got as your library has them, and how many of those it has at another size and won't
+    get now. Neither where the library's step isn't in the run, has none left, or couldn't tell."""
+    library = earlier.get("library files")
+    if library is None or library.data.system_files is None:
+        return Arriving(), 0
+    copying = planning and bool(library.data.copies)
+    arriving, cut = system_files_to_come(run.device, *library.data.system_files, copying=copying)
+    return arriving, 0 if copying else cut
+
+
 def _folders(instructions: list[Instruction]) -> list[str]:
     """The folders to make before the instructions are listed, each once."""
     return list(dict.fromkeys(instruction.folder for instruction in instructions if instruction.folder))
@@ -208,7 +221,8 @@ def _open_first(work: AppWork, stored: StoredScan, files: list[FileWork]) -> str
 
 def _asked(work: AppWork, stored: StoredScan | None, instructions: list[Instruction], recorded: dict[str, str]) -> list[Asked]:
     """Everything there is for you to do in the app: a first run that needs you, then each instruction, whether or not an
-    earlier apply listed it (docs/topics/writing.md#what-is-yours-to-do)."""
+    earlier apply listed it (docs/topics/writing.md#what-is-yours-to-do). A pick of a folder your library is still to fill says
+    so, since it has to wait."""
     files = [file for file in work.files if not file.present and not file.created]
     got = []
     if work.setup is not None:
@@ -217,6 +231,8 @@ def _asked(work: AppWork, stored: StoredScan | None, instructions: list[Instruct
         got.append(Asked(work.key, f"{_open_first(work, stored, files)}, then run reap apply", unseen=False))
     for item in instructions:
         text = f"{item.text} (it has {item.has})" if item.has is not None else item.text
+        if item.arriving:
+            text = f"{text} ({_FROM_LIBRARY})"
         got.append(Asked(work.key, text, unseen=not item.repeats, told=not item.repeats and recorded.get(item.label) == item.text))
     return got
 
@@ -271,6 +287,9 @@ def _lines(work: AppWork, moving: bool) -> list[str]:
         lines.append(f"  {'record':<16} {work.key:<14} {shown}: {_options(each.values)} {are} as wanted {so}; reap records {them}")
     for copies in work.copies:
         what = f"{_count_files(len(copies.files))} {copies.source} -> {copies.target}"
+        if copies.arriving:
+            some = f"{copies.arriving} of them " if copies.arriving < len(copies.files) else ""
+            what += f"   ({some}{_FROM_LIBRARY})"
         lines.append(f"  {'copy':<16} {work.key:<14} {what}")
     for instruction in work.instructions:
         what = f"{instruction.text} (it has {instruction.has})" if instruction.has is not None else instruction.text
@@ -354,6 +373,12 @@ class SettingsStep:
         apps: AppsPlan = earlier["apps"].data
         after = apps.installed_after(run.installed)
         emulators = {spec.get("emulator") for spec in run.values["systems"].values()}
+        arriving, cut = _from_library(run, earlier, planning=True)
+        if cut:
+            root, _files = earlier["library files"].data.system_files
+            notes.append(f"{_count_files(cut)} in {root} {'is' if cut == 1 else 'are'}n't of the size your library has: cut short on"
+                         f" {'its' if cut == 1 else 'their'} way, or not the same file. No app gets {'it' if cut == 1 else 'them'} until"
+                         f" {'it is' if cut == 1 else 'they are'} copied again")
         for app_plan in apps:
             if app_plan.outcome == "blocked" or app_plan.package not in after:
                 continue
@@ -367,7 +392,7 @@ class SettingsStep:
                 if key in emulators:
                     notes.append(f"{key}: reap has no facts about its settings")
                 continue
-            work = self._work(run, app_plan, earlier["grants"].data, predicted=True)
+            work = self._work(run, app_plan, earlier["grants"].data, predicted=True, arriving=arriving)
             works.append(work)
             notes += work.notes
             problems += work.problems
@@ -401,9 +426,12 @@ class SettingsStep:
             notes=list(dict.fromkeys(notes)),
         )
 
-    def _work(self, run: DeviceRun, app_plan: AppPlan, grants: list[Grant], predicted: bool) -> AppWork:
+    def _work(
+        self, run: DeviceRun, app_plan: AppPlan, grants: list[Grant], predicted: bool, arriving: Arriving | None = None
+    ) -> AppWork:
         """One app's work, from the device as it is: `predicted` (plan) takes its access from its APK and the planned
-        grants, else (apply) from the device."""
+        grants, else (apply) from the device. `arriving` are the system files your library is about to bring, or didn't."""
+        arriving = arriving if arriving is not None else Arriving()
         key, package = app_plan.want.key, app_plan.package
         mapping, stored = self.apps.mapping(key), self.apps.stored(key)
         storage = text(run.values["device"]["storage"])  # where your folders are: `absolute` resolves them
@@ -415,6 +443,7 @@ class SettingsStep:
             first_install_time=info.first_install_time if info is not None else None,
             # the build the app has once the apps step has run: an upgrade in this run hasn't unpacked its bundle yet
             build=app_plan.apk.version_code if predicted and app_plan.outcome in CHANGES else run.installed.get(package),
+            arriving=arriving,
         )
         arrangement = arrangement_for(*_controller(run))[0]
         fit = app_fit(screen_of(run.values), stored)
@@ -443,7 +472,7 @@ class SettingsStep:
         recorded = listed if same_install else {}
         held: dict[str, str] = {}  # a folder whose items can't be counted, with --move-files: its key or pick waits
         if mapping.by_hand is None:  # without a stored scan a mapping is by hand (check_mapping): no places or files
-            reads = self._reads(run, app_plan, grants, info, predicted, stored.facts, effects, storage, arrangement)
+            reads = self._reads(run, app_plan, grants, info, predicted, stored.facts, effects, storage, arrangement, arriving)
             pending: dict[str, str] = {}  # a place whose files are in its new folder before you've picked it
             set_raw = {item.ref for item in raw if isinstance(item, Instruction)}  # a preference of yours stands over a folder's
             moves = _moves(reads, work, recorded, held, pending, self._move_files, roms, known)
@@ -504,7 +533,7 @@ class SettingsStep:
 
     def _reads(
         self, run: DeviceRun, app_plan: AppPlan, grants: list[Grant], info: PackageInfo | None, predicted: bool,
-        facts: Facts, effects: dict, storage: str, arrangement: Arrangement | None,
+        facts: Facts, effects: dict, storage: str, arrangement: Arrangement | None, arriving: Arriving,
     ) -> Reads:
         """The app's Reads, holding its AppContext on this device."""
         key = app_plan.want.key
@@ -514,7 +543,7 @@ class SettingsStep:
         }
         data_folder = (run.values["apps"].get(key) or {}).get("data_folder")
         picks = any(mover.kept == "grant" for place in facts.places.values() for mover in place.moved_by)
-        reads = Reads(run.device, key, facts)
+        reads = Reads(run.device, key, facts, arriving)
         reads.ctx = AppContext(
             app=key, package=app_plan.package, facts=facts, access=_access(run, app_plan, grants, info, predicted),
             device_sdk=run.facts.sdk,
@@ -608,6 +637,7 @@ class SettingsStep:
     def apply(self, run: DeviceRun, plan: StepPlan, earlier: dict[str, StepPlan]) -> list[Outcome]:
         work: SettingsWork = plan.data
         moving = self._move_files
+        arriving, _cut = _from_library(run, earlier, planning=False)
         todo = [
             app for app in work.apps
             if app.files or app.instructions or app.found or app.waits or app.copies or app.adopt or app.recorded
@@ -621,7 +651,7 @@ class SettingsStep:
                 return [mode, *(Outcome(False, f"{app.key}: {NOT_ATTEMPTED}") for app in todo)]
         outcomes = [mode] if mode is not None else []
         for index, planned in enumerate(todo):
-            done, lost = self._apply_app(run, planned, earlier, work.apps)
+            done, lost = self._apply_app(run, planned, earlier, work.apps, arriving)
             outcomes += done
             if lost:  # the cores step's pattern: the next step's installed_packages stops the device
                 outcomes += [Outcome(False, f"{rest.key}: {NOT_ATTEMPTED}") for rest in todo[index + 1 :]]
@@ -629,20 +659,20 @@ class SettingsStep:
         return outcomes
 
     def _apply_app(
-        self, run: DeviceRun, planned: AppWork, earlier: dict[str, StepPlan], works: list[AppWork]
+        self, run: DeviceRun, planned: AppWork, earlier: dict[str, StepPlan], works: list[AppWork], arriving: Arriving
     ) -> tuple[list[Outcome], bool]:
         """One app: its work again from the device as it is now, which decides the values, kept to the files,
         instructions and, with --move-files, folders to move that the plan listed (you see every change first); then
         its folders made, its first run, a key's folder moved, its files written, a pick's folder moved, its system files
         copied, its instructions listed and recorded. A key or a pick whose folder didn't all move, or whose move the
         plan didn't list, is held: the key isn't written and the pick isn't listed, so the app keeps seeing what's there.
-        `works` are every app's, as planned. Returns the outcomes, and whether adb lost the device. A command the device
+        `works` are every app's, as planned, and `arriving` the system files your library didn't bring. Returns the outcomes, and whether adb lost the device. A command the device
         refuses fails what it was for, and the rest goes on."""
         key = planned.key
         if planned.package not in run.installed:
             return [Outcome(False, f"{key}: not installed, so its settings weren't written")], False
         try:
-            now = self._work(run, earlier["apps"].data.get(key), earlier["grants"].data, predicted=False)
+            now = self._work(run, earlier["apps"].data.get(key), earlier["grants"].data, predicted=False, arriving=arriving)
         except DeviceError as exc:
             return [Outcome(False, f"{key}: {exc}")], _lost(run.device)
         if now.first_install_time != run.state.settings_first_install(key):
@@ -692,6 +722,12 @@ class SettingsStep:
         unplanned += more
         outcomes += gone
         outcomes += [Outcome(False, f"{key}: {what}: not in the plan; run plan again") for what in unplanned]
+        there = {instruction.label for instruction in now.instructions}
+        short = [pick for pick in planned.instructions if pick.arriving and (pick.label not in there or arriving.lacks(pick.folder))]
+        outcomes += [
+            Outcome(False, f"{key}: {pick.text}: not all of what the plan counted on came from your library; run plan again") for pick in short
+        ]
+        labels -= {pick.label for pick in short}
         instructions = [instruction for instruction in now.instructions if instruction.label in labels]
         work = replace(
             now, files=[file for file in now.files if (file.place, file.scoped) in files], instructions=instructions,

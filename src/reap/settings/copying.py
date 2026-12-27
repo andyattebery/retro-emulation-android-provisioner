@@ -19,20 +19,21 @@ from reap.settings.wanted import join_and
 def _planned_copies(now: AppWork, planned: AppWork) -> tuple[list[Copies], list[str], list[Outcome]]:
     """The copies worked out in `apply`, kept to the files the plan listed; what else there is now, in words; and an
     outcome for each system whose listed files aren't all to be copied now (a card taken out, a folder reap can't list, a
-    file that has got there since)."""
+    file that has got there since, one your library didn't bring)."""
 
-    def of(work: AppWork) -> set[tuple[str, str, str]]:
-        return {(each.source, each.target, target) for each in work.copies for _name, target, _bytes in each.files}
+    def key(copies: Copies, file: tuple[str, str, int]) -> tuple[str, ...]:  # case aside: a folder of yours keeps the one it was made in
+        return copies.source, copies.target, file[0].casefold(), file[1].casefold()
 
-    listed, wanted = of(planned), of(now)
+    listed = {key(each, file) for each in planned.copies for file in each.files}
+    wanted = {key(each, file) for each in now.copies for file in each.files}
     kept, more, gone = [], [], []
     for each in now.copies:
-        files = tuple(file for file in each.files if (each.source, each.target, file[1]) in listed)
+        files = tuple(file for file in each.files if key(each, file) in listed)
         more += [f"copying {each.source}/{file[0]}" for file in each.files if file not in files]
         if files:
             kept.append(replace(each, files=files))
     for each in planned.copies:
-        count = sum((each.source, each.target, target) not in wanted for _name, target, _bytes in each.files)
+        count = sum(key(each, file) not in wanted for file in each.files)
         if count:
             why = f"{_count_files(count)} the plan listed can't be copied now, or needn't be; run plan again"
             gone.append(Outcome(False, f"{now.key}: copying {each.source} to {each.target}: {why}"))

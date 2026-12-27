@@ -116,8 +116,8 @@ this and leaves the choice to you.
 2. Obtainium.
 3. Grants.
 4. RetroArch cores ([retroarch.md](retroarch.md)), which need RetroArch installed and granted.
-5. Your library's system files ([library.md](library.md)), when your config names a copy tool. The apps' settings go by them.
-   reap lists what is left to copy, and copies nothing yet.
+5. Your library's system files, which your copy tool copies ([library.md](library.md#the-system-files)), when your config names one. The
+   apps' settings go by them.
 6. App settings ([writing.md](writing.md)). They come after the cores: a core sideload starts
    RetroArch, and RetroArch rewrites its config when it exits normally.
 7. The Obtainium import ([obtainium.md](obtainium.md#import)), which needs Obtainium installed. It

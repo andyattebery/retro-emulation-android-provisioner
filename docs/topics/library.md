@@ -1,8 +1,8 @@
 # Copying your library
 
 reap can have your own copy tool copy your library to a device: your games, your system files and ES-DE's artwork, from the
-machine your library is on. `reap plan` lists those copies with their sizes and whether they fit. `reap apply` copies the games
-and the artwork, as the last thing in a run. It doesn't copy the system files yet: it lists them, and you run the tool.
+machine your library is on. `reap plan` lists those copies with their sizes and whether they fit. `reap apply` copies the system
+files before it sets the apps up, and the games and the artwork as the last thing in the run.
 
 reap copies no game itself and doesn't know where your library is. It starts the command you named, for the device you
 chose, and reads the report it prints. The tool is copy-library, or any other that prints [the report](#the-report).
@@ -50,14 +50,13 @@ Each step does this:
 1. It starts the tool for this device and reads the report.
 2. It checks that the tool and reap [agree](#how-the-two-tools-stay-in-step) on the folders.
 3. It works out whether each kind [fits](#space).
-4. It lists a line for each kind that has something left to copy.
+4. It lists a line for each kind that has something left to copy, and `apply` has the tool copy it.
 
 ```
   library          system files   20 systems, 412.3 MB -> /storage/1234-ABCD/BIOS   (fits: 391.6 GB spare, keeping 10)
   library          games          37 systems, 320.2 GB -> /storage/1234-ABCD/ROMs   (fits: 71.4 GB spare, keeping 10)
   library          artwork        23 systems, 18.9 GB -> /storage/emulated/0/ES-DE/downloaded_media   (fits: 76.1 GB spare, keeping 10)
   note             library: no games in your library for microsoft_xbox and sega_naomi
-  note             library: reap doesn't copy the system files yet, so `apply` leaves them to you: run your copy tool
   note             library: `apply` copies the games and artwork last; what is yours to do can be done meanwhile
 ```
 
@@ -67,10 +66,48 @@ Each step does this:
 - **Everything there:** no line. reap asks the tool on every run, so "done" means what the tool
   means by it: every file is there by name and size. New games in your library, and a game you deleted on the device, are both
   listed, and the next `apply` copies them. A file of the right size with the wrong contents isn't noticed.
-- **System files** are yours to copy: `apply` lists them as something that waits for you, and exits 2
-  ([cli.md](cli.md#exit-codes)). `reap by-hand` lists them under `library` until the report says they're there.
 - **When the library couldn't be checked,** `plan` ends with `nothing else to do` where nothing else is left, never with `nothing to
   do`, and `by-hand` lists the library as something to check, unless that is because a copy is running.
+
+## The system files
+
+`apply` starts your copy tool for the system files of every enabled system, after the cores and before the settings step. They are asked
+for by themselves, so they are copied, and the apps get them, even when the games don't fit.
+
+- **What happened,** the terminal and the lock are as in [the long copy](#the-long-copy). When some files are left behind, the outcome is a
+  failure that names the systems, and the run goes on: the apps get what did arrive.
+- **Ctrl-C** ends the run there, before any app is set up.
+- **A second `plan`** lists nothing for them: they are there by name and size.
+- **Wait for this copy before you start another run.** What is safe [beside the long copy](#a-second-run-beside-the-copy) isn't beside
+  this one: the run still has the apps to set up, and `state.json` to write.
+
+**What `plan` counts on.** The settings step works out what each app gets from your system files, and `apply` makes no copy that `plan`
+didn't list. So `plan` goes by your folder as it will be: what is on the device, and every file the step is to bring, by the name and the
+size the report gives. A file that is on the device at another size counts at its new one.
+
+```
+  library          system files   20 systems, 412.3 MB -> /storage/1234-ABCD/BIOS   (fits: 391.6 GB spare, keeping 10)
+  copy             retroarch      3 files /storage/1234-ABCD/BIOS/sega_cd -> /storage/emulated/0/RetroArch/system   (once copied from your library)
+  pick             armsx2         pick /storage/1234-ABCD/BIOS/sony_playstation_2 on its BIOS page
+```
+
+- **`(once copied from your library)`** ends the line of a copy whose files are on their way. Where only some are:
+  `(2 of them once copied from your library)`. In `reap by-hand` it ends a pick of a folder with files on their way to its top, where
+  the app looks, since that pick has to wait.
+- **Only what the step is to copy counts.** Where the system files don't fit, the tools disagree on their folder, or the library couldn't
+  be asked, the settings step goes by the folder as it is.
+- **A file cut short stays out of the apps.** A copy that stops, as when the card is full, leaves the file it was at under its own name, and in an
+  app's folder that one would keep the whole one out. So where the report says files are left, one on the device at another size than your
+  library's doesn't count: not in `plan` when it won't be copied again now, which a note says, and not in `apply` once the copy is over. A run that
+  gets no report can't tell, and goes by the file.
+- **A file on its way can't be compared** with one that has its place in an app's folder. One of another size is another file, and gets the
+  note it would get once it is there ([writing.md](writing.md#system-files)). For those of the same size `plan` says that it can't tell
+  yet, and the next `plan` compares them. Either way nothing is written over.
+- **In `apply`** the settings step looks at the device again. A copy or a pick the plan listed whose files didn't all arrive whole
+  fails with `run plan again`. So does a copy the plan didn't list, as when the library got a new file in
+  between. When another run holds the lock by then, the files are that run's to bring, and what waits for them here fails the same way.
+- **What `plan` can't know:** a file a core looks for only beside its games is judged by the ROM folder, and the report gives games as
+  counts, not names. The first `plan` can carry a note for such a file that the `plan` after the games are copied doesn't.
 
 ## The long copy
 

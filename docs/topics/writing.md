@@ -68,7 +68,7 @@ What `plan` prints for the step, in the column style of every step (an action, t
   warning          retroarch      2 items in /storage/emulated/0/RetroArch/saves won't be seen after the change; `reap apply --move-files` moves them
   pick             ppsspp         pick /storage/emulated/0/Emulators/PPSSPP as ppsspp's data folder
   pick             armsx2         pick /storage/emulated/0/ROMs/ps2 as armsx2's roms folder (it has ROMs/psx)
-  copy             retroarch      3 files /storage/emulated/0/BIOS/sega_cd -> /storage/emulated/0/RetroArch/system
+  copy             retroarch      3 files /storage/emulated/0/BIOS/sega_cd -> /storage/emulated/0/RetroArch/system   (once copied from your library)
   warning          duckstation    sony_playstation may not work without a file of 512 KiB, 4089584 bytes or 4 MiB: none in /storage/emulated/0/BIOS/sony_playstation
   by hand          melonds        controls.layout: Settings > Input > Key mapping, after Clear on each of these rows: A, B, X, Y = A on the south button, B east, X west, Y north
   warning          writing settings closes retroarch and esde: save any game in progress first
@@ -86,7 +86,8 @@ What `plan` prints for the step, in the column style of every step (an action, t
 - **`move`:** with `--move-files`, the items `apply` moves from a folder a place leaves to the new one
   ([Moving files when a folder changes](#moving-files-when-a-folder-changes)), in place of that folder's
   warning.
-- **`copy`:** one system's files that `apply` copies into the app's folder ([System files](#system-files)).
+- **`copy`:** one system's files that `apply` copies into the app's folder ([System files](#system-files)). `(once copied from your
+  library)` at its end says they aren't on the device yet ([library.md](library.md#the-system-files)).
 - **`pick`:** an instruction to pick a folder in the app's picker; reap creates the folder first. `(it has ROMs/psx)` at its
   end names a wrong ROM folder the app holds ([The ROM folder an app is asked for](#the-rom-folder-an-app-is-asked-for)).
 - **`by hand`:** any other instruction. `(it has Auto)` at its end is the value the app has now, for a setting of yours a
@@ -1160,6 +1161,9 @@ folder for each system, named by its id ([settings.md](settings.md#folders)). Fo
 put there, and an app's mapping says whose files each of its system-files places takes, and what a system can't do
 without ([scanning.md](scanning.md#appyaml-the-mapping)). Hidden files, and those in a hidden folder, are passed over.
 
+When `apply` is to copy your system files from your library first, `plan` counts those as there, by the name and size your copy tool gives
+for each. Everything below then goes by your folder as it will be ([library.md](library.md#the-system-files)).
+
 - **A system that needs a file and has none** gets a warning, `<system> may not work without <file>: none in <folders>`,
   naming the files that would do, with their size where the emulator takes only that. It's not a change or a failure: reap
   has nothing to do until you supply the file. "May", because some sets of games carry the file themselves.
@@ -1191,6 +1195,8 @@ without ([scanning.md](scanning.md#appyaml-the-mapping)). Hidden files, and thos
   - When two of your files go to one place, two systems' or one's own, the first is the one copied: by the systems' order, then
     by name. A second that isn't the same as what's there, or as the first while nothing is, gets a note on every run:
     `<yours> isn't copied: <the first> goes to the same place, and comes first`.
+  - One of yours that is still to come from your library can't be compared, unless its size already says it is another file. `plan` notes
+    how many: `<n> files in <yours> can't be compared yet with those of the same size that have their places in <folder>`.
   - Up to three such files of one of your folders get a note each. More share one, which names one of them.
   - Files and folders are matched without case, as Android's shared storage does (check 46 in
     [devices.md](devices.md#results)), and a file the app looks for is copied under the name the app writes.
@@ -1201,8 +1207,8 @@ without ([scanning.md](scanning.md#appyaml-the-mapping)). Hidden files, and thos
     gets the file's name, and only while nothing else has it; any other is removed and that file fails: `<file> not copied to
     <folder>: it came out as 12 bytes, not 9`, or `already there`. The system's other files go on. When the device refuses a
     command, that system's copying stops there, with how many files it got to, and the next system's goes on. A file the plan
-    listed that can't be copied any more, since a card was taken out or a file has got there since, say, fails with `run plan
-    again`.
+    listed that can't be copied any more, since a card was taken out, a file has got there since, or your library didn't bring it, say, fails
+    with `run plan again`.
   - When `system_directory` names `folders.system_files` itself or a folder in it, that is where the cores look, so your files
     are copied there. When it is your own folder for one system, the other systems' files are, and nothing is copied into it
     from itself. A core with a folder of its own then gets a note to move the files there, unless what the system needs is at

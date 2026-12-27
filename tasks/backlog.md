@@ -197,17 +197,17 @@ From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-w
   `claude/reap-copy-interface-c1eb6f`. By that thread's timing, games and artwork for the 41 systems take 12 s, not 253 s, with the
   same fields, so reap needs no change. Not timed: with that machine's cache cold, and a real handheld's side.
   (tasks/2026-12-26-library-copy-2-plan-lists-copies.md)
-- 2026-12-26 library copy 2 → piece 3 of the library copy, being built: the `library files` step only lists. Copying goes in its `apply`; `NOT_YET`,
-  the `by-hand` entry, the pending outcome and `waiting` go then. The helper for a real copy is there (`_LibraryStep._copy`), and the settings
-  step finds each system file's name and size in `earlier["library files"].data.report`.
-  (src/reap/library/step.py; tasks/2026-12-26-library-copy-4-games-step.md, "For piece 3")
 - 2026-12-26 library copy 2 → the first `plan` with a library and a handheld: how long the report takes with a real device's side in it, and that
   the tool's scripts run in its shell. (tasks/2026-12-26-library-copy-2-plan-lists-copies.md)
-- 2026-12-25 library-copy-design → the first real copy through reap: checks 71 to 73, the copy itself, Ctrl-C and going on, and a password
-  asked while the tool has the terminal. 71 also shows whether a handheld that goes to sleep stalls an hours-long copy. If it does, reap keeps the
+- 2026-12-25 library-copy-design → the first real copy through reap: checks 71 to 74, the copy itself, Ctrl-C and going on, a password
+  asked while the tool has the terminal, and the system files the apps get in the same run. 71 also shows whether a handheld that goes to sleep stalls an hours-long copy. If it does, reap keeps the
   device awake while plugged in for the copy and puts the setting back. (docs/topics/devices.md, "Open checks")
 - 2026-12-26 library copy 4 → the first run of reap on Windows: the lock of a copy (`msvcrt`) and Ctrl-C during one were only read, never run there. There the
   tool doesn't hold the lock with reap, so one that outlives a killed reap isn't noticed. (src/reap/library/record.py, src/reap/library/tool.py)
+- 2026-12-26 library copy 3 → whoever next works on the system files: a file cut short by a stopped copy keeps its own name until the next copy. A run that
+  gets no report (`--no-library`, or the library can't be reached) can't tell, so where the app's mapping gives no size for the file it is
+  copied to the app, and later keeps the whole one out: `plan` then says to delete it. `library.json` holds how much was left, not of which files; a
+  warning from that, or the names kept there, would close it. (src/reap/settings/step.py, `_from_library`; src/reap/library/record.py)
 - 2026-12-25 library-copy-design → piece 5 of the library copy: an old set left on a device counts against the room and
   nothing in reap lists it; `copy-library leftovers` does. Whether `plan` should name it. (plans/2026-12-25-library-copy-design.md)
 - 2026-12-24 shader plan S3 → whoever first gives the N64 or the Saturn a look: whether a Slang look shows for their cores, which

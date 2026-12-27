@@ -15,6 +15,7 @@ from reap.appdata import BiosFile, NeededFile, SystemFeed, SystemFiles, you_pick
 from reap.device.adb import DeviceLike
 from reap.errors import DeviceError
 from reap.run import DeviceRun
+from reap.settings.arriving import Arriving
 from reap.settings.files import AppWork, Copies, Reads, _lost
 from reap.settings.moving import _FOUND
 from reap.settings.places import SYSTEM_PURPOSES, _by, _plain, locate, picker_refuses, system_files
@@ -28,6 +29,11 @@ _NAMED = 3  # the most names a note gives of what an app looks for, and a warnin
 _Feeds = list[tuple[str, SystemFiles, str, SystemFeed]]  # each place, its block, and a system with what its files are to it
 
 
+def _hidden(name: str) -> bool:
+    """Whether a file, by its path under a folder, is hidden there, or in a hidden folder."""
+    return any(part.startswith(".") for part in name.split("/"))
+
+
 def _tree(dev: DeviceLike, folder: str) -> _Files:
     """The files in a folder and its subfolders; none when it isn't there. Hidden files, and those in a hidden folder, are
     left out."""
@@ -37,22 +43,40 @@ def _tree(dev: DeviceLike, folder: str) -> _Files:
     for line in dev.shell(f"find {shlex.quote(folder)} -type f -exec stat -c '%s %n' {{}} +").split("\n"):
         size, _, path = line.partition(" ")
         name = path.removeprefix(f"{folder}/")
-        if size.isdecimal() and name != path:
-            if not any(part.startswith(".") for part in name.split("/")):
-                got[name] = int(size)
+        if size.isdecimal() and name != path and not _hidden(name):
+            got[name] = int(size)
     return got
 
 
 def _held(dev: DeviceLike, work: AppWork, folder: str) -> _Files | None:
-    """`_tree`, or None, with a note, for a folder the device won't list. A lost device is raised: what `apply` was to
-    copy then fails, rather than going unsaid."""
+    """`_tree` as your library's copy leaves it (`Arriving`), or None, with a note, for a folder the device won't list. A lost
+    device is raised: what `apply` was to copy then fails, rather than going unsaid."""
     try:
-        return _tree(dev, folder)
+        return work.arriving.added(folder, _tree(dev, folder))
     except DeviceError as exc:
         if _lost(dev):
             raise
         work.notes.append(f"{work.key}: can't list {folder}, so reap can't see the system files in it: {exc}")
         return None
+
+
+def _there(dev: DeviceLike, work: AppWork, path: str) -> bool:
+    """Whether a file or folder is there, or will be once your library has brought its files."""
+    return work.arriving.holds(path) or dev.exists(path)
+
+
+def system_files_to_come(dev: DeviceLike, root: str, files: _Files, copying: bool) -> tuple[Arriving, int]:
+    """Of the files your library has for your folder `root`, each by its path there with its size, those that aren't there at that size:
+    on their way while the library's step is still to copy them (`copying`), else late. Also how many of them are there at another
+    size. Hidden ones are left out, as in `_tree`. A folder the device won't list holds none as far as this goes: its note, or the lost
+    device, comes with the first app that looks in it."""
+    try:
+        held = {name.casefold(): size for name, size in _tree(dev, root).items()}
+    except DeviceError:
+        held = {}
+    others = {name: size for name, size in files.items() if not _hidden(name) and held.get(name.casefold()) != size}
+    paths = {f"{root}/{name}": size for name, size in others.items()}
+    return Arriving(paths) if copying else Arriving(late=paths), sum(name.casefold() in held for name in others)
 
 
 def _inside(name: str, folder: str) -> str | None:
@@ -135,18 +159,20 @@ def _count_files(files: int) -> str:
 class _Clash:
     """A file of yours, in `source`, your folder for a system, whose place is taken: `there` is what to compare it with,
     the app's file, or the file of yours that is copied there. `first` is the file of yours that comes first for the
-    place, when that isn't this one."""
+    place, when that isn't this one. `same_size` is for one that can't be compared, since your library is still to bring either file:
+    all that can be told is whether they have one size."""
 
     source: str
     mine: str
     there: str
     first: str | None = None
+    same_size: bool | None = None
 
 
 @dataclass
 class _Filling:
     """A folder of the app's that reap copies into, or one of yours that you pick for it (`_picks`): what it holds, and, for
-    each file reap wants in it, your file, so two systems on one core that share a file (Neo Geo's `neogeo.zip`) copy it once.
+    each file reap wants in it, your file and its size, so two systems on one core that share a file (Neo Geo's `neogeo.zip`) copy it once.
     `clashes` are the files of yours to compare with what has their place, and `coming` the files that will be in it once
     `apply` has copied them. `sought` are those of yours the app looks for, and `over` those it doesn't, for each of your
     folders. Names are looked up in lower case, since Android's shared storage takes `A.bin` and `a.bin` for one file."""
@@ -157,7 +183,7 @@ class _Filling:
     default: bool  # where the app puts it by default, so that its first run makes it
     holds: list[NeededFile]  # the files the app looks for in it, by its stored scan; none: it doesn't say, so any may go in
     known: list[NeededFile]  # those, and what each system you've enabled needs in it
-    claimed: dict[str, str] = field(default_factory=dict)
+    claimed: dict[str, tuple[str, int]] = field(default_factory=dict)
     clashes: list[_Clash] = field(default_factory=list)
     coming: _Files = field(default_factory=dict)
     sought: list[tuple[str, int]] = field(default_factory=list)
@@ -227,9 +253,11 @@ def _system_files(
     for each in [each for each in filling.values() if each is not None]:
         for feed, source, over in each.over:
             work.notes += _passed_over(key, each, feed, source, over, "copied")
-        differ = set(_differ(dev, [(clash.mine, clash.there) for clash in each.clashes]))
+        differ = set(_differ(dev, [(clash.mine, clash.there) for clash in each.clashes if clash.same_size is None]))
+        differ |= {(clash.mine, clash.there) for clash in each.clashes if clash.same_size is False}
         work.notes += _taken(key, each.path, [clash for clash in each.clashes if (clash.mine, clash.there) in differ])
-    return got
+        work.notes += _not_compared(key, each.path, [clash for clash in each.clashes if clash.same_size])
+    return [replace(each, arriving=each.folder is not None and work.arriving.fills(each.folder)) for each in got]
 
 
 def _in_no_folder(systems: Iterable[str], root: str, yours: _Files, filling: Iterable[_Filling | None]) -> _Files:
@@ -296,6 +324,18 @@ def _taken(app: str, place: str, clashes: list[_Clash]) -> list[str]:
         else:
             got += [f"{app}: {c.mine} isn't copied: {c.first} goes to the same place, and comes first" for c in later]
     return got
+
+
+def _not_compared(app: str, place: str, clashes: list[_Clash]) -> list[str]:
+    """The notes on files of yours whose place another of the same size has, and that can't be compared with it, since your library is
+    still to bring one or the other: one for each of your folders."""
+    counts = {source: sum(clash.source == source for clash in clashes) for source in dict.fromkeys(clash.source for clash in clashes)}
+    return [
+        f"{app}: {_count_files(count)} in {source} can't be compared yet with"
+        + (" the one of the same size that has its place" if count == 1 else " those of the same size that have their places")
+        + f" in {place}: your library is still to bring {'one' if count == 1 else 'some'} of them. The next plan says if they differ"
+        for source, count in counts.items()
+    ]
 
 
 def _inner(source: str, folders: list[str]) -> list[str]:
@@ -434,7 +474,7 @@ def _beside_games(
     only = [NeededFile(name) for name in feed.only_beside_rom or ()]
     plain = {name: _in_place(name, feed.into) for name in mine}
     beside = [name for name, size in mine.items() if any(item.named(plain[name]) and item.fits(size) for item in only)]
-    if missing := sum(not any(dev.exists(f"{rom}/{plain[name]}") for rom in roms) for name in beside):
+    if missing := sum(not any(_there(dev, work, f"{rom}/{plain[name]}") for rom in roms) for name in beside):
         them = "it" if missing == 1 else "them"
         put = f"; put {them} in {roms[0]}" if roms else ""
         work.notes.append(f"{work.key}: {_count_files(missing)} in {source} not copied: {system} looks for {them} only beside its"
@@ -535,14 +575,15 @@ def _copied(
             left[parent] = left.get(parent, 0) + 1
             continue
         yours = f"{source}/{name}"
-        first = folder.claimed.setdefault(target.casefold(), yours)
+        first, first_size = folder.claimed.setdefault(target.casefold(), (yours, size))
         theirs = folder.names.get(target.casefold())
         if theirs is None and first == yours:
             files.append((name, plain, size))
             folder.coming[target] = size
         else:
-            there = f"{place}/{theirs}" if theirs is not None else first
-            folder.clashes.append(_Clash(source, yours, there, first if first != yours else None))
+            there, held = (f"{place}/{theirs}", folder.held[theirs]) if theirs is not None else (first, first_size)
+            same_size = size == held if work.arriving.brings(yours) or work.arriving.brings(there) else None
+            folder.clashes.append(_Clash(source, yours, there, first if first != yours else None, same_size))
     alone = f"and only {work.key} makes folders in its own storage"
     if len(left) > _ONE_EACH:
         work.notes.append(f"{work.key}: {_count_files(sum(left.values()))} in {source} not copied: they go in {len(left)} folders that"
@@ -555,7 +596,9 @@ def _copied(
     if files:
         waits, first = folder.own and not folder.has(dev, place), work.mapping.first_run
         to_make = waits and folder.default and first is not None and first.asks == "nothing"
-        work.copies.append(Copies(system, source, place if into is None else f"{place}/{into}", tuple(files), to_make, waits and not to_make))
+        arriving = sum(work.arriving.brings(f"{source}/{name}") for name, _plain, _size in files)
+        target = place if into is None else f"{place}/{into}"
+        work.copies.append(Copies(system, source, target, tuple(files), to_make, waits and not to_make, arriving))
         if to_make:
             work.first_run = "launch"
         elif waits:
@@ -580,7 +623,7 @@ def _still_needs(
     looked = [f"{folder.path}/{feed.into}" if feed.into is not None else folder.path]
     if feed.beside_rom and unmet:
         beside = [*roms, *picked]
-        unmet = [group for group in unmet if not any(dev.exists(f"{each}/{item.name}") for each in beside for item in group)]
+        unmet = [group for group in unmet if not any(_there(dev, work, f"{each}/{item.name}") for each in beside for item in group)]
         looked += [*roms, *([f"a folder you picked in {work.key}"] if picked else [])]
     kept = [group for group in unmet if any(item.named(name) for item in group for name in supplied)]
     if kept:
