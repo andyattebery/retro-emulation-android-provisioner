@@ -1,11 +1,14 @@
-"""The caller of your copy tool (docs/topics/library.md#the-command-reap-runs): the only code that knows its command line. It
-only ever asks for a report: the tool then writes to neither side."""
+"""The caller of your copy tool (docs/topics/library.md#the-command-reap-runs): the only code that knows its command line. It asks
+for a report, with which the tool writes to neither side, or has it copy one kind."""
 
 from __future__ import annotations
 
 import os
+import signal
 import subprocess
 from collections.abc import Collection, Sequence
+from dataclasses import dataclass
+from time import monotonic
 
 from reap.config.library import Library
 from reap.errors import LibraryError
@@ -14,11 +17,26 @@ from reap.library.report import Refusal, Report, read_report
 
 _KIND = {ours: theirs for theirs, ours in report.KINDS.items()}
 _STORAGE = {ours: theirs for theirs, ours in report.STORAGES.items()}
+_CTRL_C = 130  # the tool's exit code when Ctrl-C ended it; -SIGINT when that came before it was ready
 
 
-def arguments(library: Library, kinds: Sequence[str], systems: Sequence[str], artwork_on: str | None = None) -> list[str]:
-    """What follows the command: a report on these kinds for these systems. `artwork_on` is the storage artwork goes to."""
-    words = ["copy", "android", "/", ",".join(systems), "--adb", "--rsync-dry-run", "--json"]
+@dataclass(frozen=True)
+class Ended:
+    """How a copy ended: the tool's exit code, whether you stopped it with Ctrl-C, and how long it took."""
+
+    code: int
+    stopped: bool
+    seconds: float
+
+
+def arguments(
+    library: Library, kinds: Sequence[str], systems: Sequence[str], artwork_on: str | None = None, copying: bool = False
+) -> list[str]:
+    """What follows the command: a report on these kinds for these systems or, `copying`, the copy it is about. `artwork_on` is
+    the storage artwork goes to."""
+    words = ["copy", "android", "/", ",".join(systems), "--adb"]
+    if not copying:
+        words += ["--rsync-dry-run", "--json"]
     for kind in kinds:
         words += ["--only", _KIND[kind]]
     for storage, gb in library.keep_free.items():
@@ -28,17 +46,26 @@ def arguments(library: Library, kinds: Sequence[str], systems: Sequence[str], ar
     return words
 
 
+def _env(serial: str) -> dict[str, str]:
+    """The device the tool's adb calls are for: a second one plugged in is never the one it means."""
+    return {**os.environ, "ANDROID_SERIAL": serial}
+
+
+def _not_started(words: Sequence[str], exc: OSError) -> LibraryError:
+    return LibraryError(f"your copy tool can't be started: {words[0]}: {exc.strerror or exc}")
+
+
 def _run(words: Sequence[str], serial: str | None = None) -> subprocess.CompletedProcess:
     """The command run to its end, however long that takes. Its input is empty, so it can't take an answer meant for reap;
     ssh asks for a password on the terminal itself."""
-    env = {**os.environ, "ANDROID_SERIAL": serial} if serial is not None else None
+    env = _env(serial) if serial is not None else None
     try:
         return subprocess.run(
             list(words), stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", errors="replace", env=env,
             check=False,
         )
     except OSError as exc:
-        raise LibraryError(f"your copy tool can't be started: {words[0]}: {exc.strerror or exc}") from exc
+        raise _not_started(words, exc) from exc
 
 
 def _why(done: subprocess.CompletedProcess) -> str:
@@ -71,6 +98,29 @@ def ask(
             raise LibraryError(f"your copy tool keeps {storage.keep_free / 10**9:g} GB free on {name}, and library.keep_free says"
                                f" {library.keep_free[name]:g}")
     return got
+
+
+def copy(
+    library: Library, serial: str, kind: str, systems: Sequence[str], artwork_on: str | None = None, lock: int | None = None
+) -> Ended:
+    """One kind copied to the device adb names `serial`, with the terminal the tool's until it ends: reap reads nothing of what it
+    says. `lock` is the open file of the copy's lock, which the tool then holds too.
+
+    Ctrl-C reaches the tool by itself, from the terminal, and reap only takes note and waits for it to end. The handler for that is
+    a function, since a signal reap *ignored* would be ignored by the tool as well. Under `ssh -t` the key goes to the library's
+    machine and no signal comes here: the exit code then says it."""
+    words = [*library.command, *arguments(library, [kind], systems, artwork_on, copying=True)]
+    shared = {} if lock is None or os.name == "nt" else {"pass_fds": (lock,)}
+    pressed: list[int] = []
+    before = signal.signal(signal.SIGINT, lambda number, frame: pressed.append(number))
+    began = monotonic()
+    try:
+        code = subprocess.Popen(words, env=_env(serial), **shared).wait()
+    except OSError as exc:
+        raise _not_started(words, exc) from exc
+    finally:
+        signal.signal(signal.SIGINT, signal.SIG_DFL if before is None else before)
+    return Ended(code, bool(pressed) or code in (_CTRL_C, -signal.SIGINT), monotonic() - began)
 
 
 def starts(command: Sequence[str]) -> str | None:
