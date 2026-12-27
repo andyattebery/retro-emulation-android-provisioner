@@ -84,6 +84,13 @@ def test_the_tool_can_still_be_stopped_when_reap_is_stopped(tmp_path):
     assert copy(library(shlex.join([sys.executable, str(script)])), "FAKE1", "games", ["nintendo_snes"]).code == 7
 
 
+def test_a_tool_the_signal_itself_ended_was_stopped(tmp_path):
+    script = tmp_path / "tool.py"
+    script.write_text("import os, signal\nsignal.signal(signal.SIGINT, signal.SIG_DFL)\nos.kill(os.getpid(), signal.SIGINT)\n")
+    ended = copy(library(shlex.join([sys.executable, str(script)])), "FAKE1", "games", ["nintendo_snes"])
+    assert ended.stopped and ended.code < 0
+
+
 def test_the_tool_holds_the_lock_too(tmp_path):
     """So one that goes on after reap was killed still counts."""
     script = tmp_path / "tool.py"

@@ -67,7 +67,7 @@ Each step does this:
   means by it: every file is there by name and size. New games in your library, and a game you deleted on the device, are both
   listed, and the next `apply` copies them. A file of the right size with the wrong contents isn't noticed.
 - **When the library couldn't be checked,** `plan` ends with `nothing else to do` where nothing else is left, never with `nothing to
-  do`, and `by-hand` lists the library as something to check.
+  do`, and `by-hand` lists the library as something to check, unless that is because a copy is running.
 
 ## The system files
 
@@ -125,7 +125,7 @@ THOR0001:
   reap reads none of it.
 - **What happened** comes from the tool's exit code and a new report on the kind that was copied, which takes as long as the one
   before it. A kind is copied when that report has nothing of it left to send, whatever the exit code. A system that was to be copied and
-  that the new report leaves out counts as left.
+  that the new report leaves out counts as left, and the line asks whether the library's disk is still mounted.
 - **Something left** is a failure, and `apply` exits 1. One transfer that fails doesn't stop the others, so the line names the
   systems: `library: the games copy ended (exit 1) with 4.2 GB left for sony_psp: the next apply goes on from there`.
 - **No report to be had,** as when the cable is out: `library: the games copy stopped (exit 1) and reap can't ask what is left: run
@@ -145,10 +145,11 @@ Some apps make their files only after you've opened them, and the `apply` after 
 another terminal while the first is still copying:
 
 - **The copying run holds a lock,** `library.lock` beside the device's `state.json`. A run that finds it held leaves both library
-  steps out, asks the tool nothing, and says so: `library: reap is copying to this device now (process 4711, since 21:40): left out of this run`.
+  steps out, asks the tool nothing, and says so: `library: reap is copying to this device now (begun by process 4711 at 21:40): left out of this run`.
   An `apply` whose plan was made before the copy began says the same when it gets to the games, and leaves them to the other run.
 - **It is the operating system's lock on the file,** which goes when the process does. A run that was killed never blocks the next, and the
-  file itself means nothing: it stays where it is. The tool holds it with reap, so a tool that goes on after reap was killed still counts.
+  file itself means nothing: it stays where it is. The tool holds it with reap, so a tool that goes on after reap was killed still counts, but for on
+  Windows, where only reap holds it.
 - **`state.json` isn't written by the copying run** once the copy has begun, so what the second run records there stays.
 
 ## What reap records

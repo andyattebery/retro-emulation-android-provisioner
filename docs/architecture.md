@@ -159,7 +159,7 @@ The contract lives in `reap/run.py`:
 
 - **`DeviceRun`:** one device in one run. It holds the context, the device, its facts, the resolved
   config, the pack, the installed packages and the device's state. The installed packages are read
-  once for planning. During apply, the pipeline re-reads them before each step after the first, so
+  once for planning. During apply, the pipeline re-reads them before each step, so
   each step sees what the earlier steps actually did.
 - **`Step.plan(run, earlier) -> StepPlan`:** decides and changes nothing. Earlier steps haven't run
   yet, so a plan is a prediction: the device as it is, plus what earlier steps plan to change.

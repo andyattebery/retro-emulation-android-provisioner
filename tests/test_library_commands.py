@@ -5,8 +5,10 @@ import json
 
 import pytest
 
+from reap import cli
+from reap.library.tool import Ended
 from tests.apkbuild import make_apk
-from tests.fakelibrary import CARD, GB, INTERNAL, FakeLibrary, artwork, files, games, refusal, report
+from tests.fakelibrary import CARD, GB, INTERNAL, FakeLibrary, Watched, artwork, files, games, refusal, report
 from tests.fakes import FakeAdb, FakeDevice, InstallingDevice, device_props
 from tests.test_doctor import run_doctor
 from tests.test_plan_apply_commands import run, web
@@ -91,6 +93,24 @@ def test_ctrl_c_ends_the_run_with_the_next_device_untouched(ws):
     assert "  FAIL  library: you stopped the games copy with 3.0 GB left for 1 system: the next apply goes on from there" in text
     assert text.splitlines()[-1] == "stopped, so nothing was done on THOR0002"
     assert ESDE not in second.packages
+
+
+def test_ctrl_c_as_the_copy_ends_still_ends_the_run(ws):
+    ws.copies(ctrl_c=True, exit=0)
+    config = ws.root / "config.yaml"
+    config.write_text(config.read_text().replace("library: {", "library: {copy: [games], ")
+                      + "profiles: [{name: other, match: {serial: THOR0002}, library: {copy: []}}]\n", encoding="utf-8")
+    second = InstallingDevice("FAKE2", device_props(**{"ro.serialno": "THOR0002"}))
+    code, text = run(ws.root, ["apply", "--all", "--yes"], [device(), second], web())
+    assert "  ok    library: games for 1 system copied in" in text and "  FAIL" not in text and "problem" not in text
+    assert code == 1 and text.splitlines()[-1] == "stopped, so nothing was done on THOR0002"  # the device not reached is the failure
+
+
+def test_each_steps_outcomes_are_out_before_the_tool_speaks(ws, monkeypatch):
+    out = Watched()
+    monkeypatch.setattr("reap.library.step.copy", lambda *given: out.seen() or Ended(0, False, 1))
+    cli.main(["--workspace", str(ws.root), "apply", "--yes"], adb=FakeAdb([device()]), out=out, http=web())
+    assert "esde's roms folder" in out.at_once.split("\nTHOR0001:\n")[1]
 
 
 def test_by_hand_leaves_the_copies_to_apply(ws):

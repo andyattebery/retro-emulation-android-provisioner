@@ -15,7 +15,7 @@ from reap.library import record, tool as caller
 from reap.library.step import LibraryFilesStep, LibraryGamesStep
 from reap.run import Asked, Outcome, StepPlan
 from reap.workspace import Workspace
-from tests.fakelibrary import CARD, GB, INTERNAL, FakeLibrary, artwork, files, games, refusal, report
+from tests.fakelibrary import CARD, GB, INTERNAL, FakeLibrary, Watched, artwork, files, games, refusal, report
 from tests.fakes import FakeDevice
 
 MEDIA = f"{INTERNAL}/ES-DE/downloaded_media"
@@ -157,6 +157,15 @@ def test_ctrl_c_stops_the_copy_and_the_next_run_goes_on(tmp_path, tool):
     assert plans(tmp_path, tool).last.lines[0].startswith(line("games", f"1 system, 97.0 GB of 100.0 GB still to copy -> {CARD}/ROMs"))
 
 
+def test_ctrl_c_counts_however_the_tool_ends(tmp_path, tool):
+    tool.copies(systems=0, ctrl_c=True, exit=1)
+    [outcome], _ = copied(tmp_path, tool, games("nintendo_snes", "snes", 3 * GB))
+    assert outcome.stopped and "you stopped the games copy" in outcome.message
+    tool.copies(ctrl_c=True, exit=0)  # it was done just then
+    done, never = copied(tmp_path, tool, games("nintendo_snes", "snes", 3 * GB), artwork("snes", "nintendo_snes", GB))[0]
+    assert done.ok and done.stopped and never.message.endswith("not copied: you stopped the run")
+
+
 def test_exit_130_is_ctrl_c_too(tmp_path, tool):
     """Under `ssh -t` the key goes to the library's machine, and reap gets no signal."""
     tool.copies(systems=0, exit=130)
@@ -198,7 +207,6 @@ def test_an_exit_of_0_with_something_left_is_no_success(tmp_path, tool):
 @pytest.mark.parametrize("then", [
     {"stdout": refusal("adb sees no Android device", "unreachable"), "exit": 1},
     {"stdout": "", "exit": 1},
-    {"stdout": report(not_copied=[("roms", "nintendo_snes", MISSING), ("roms", "sony_playstation", MISSING)])},
 ])
 def test_no_report_to_be_had_afterwards(tmp_path, tool, then):
     transfers = games("nintendo_snes", "snes", 3 * GB), artwork("snes", "nintendo_snes", 5 * GB)
@@ -210,12 +218,19 @@ def test_no_report_to_be_had_afterwards(tmp_path, tool, then):
     tool.copies(then=then)
     [ended], _ = copied(tmp_path, tool, transfers[0])
     assert ended == Outcome(True, "library: the games copy ended (exit 0) and reap can't ask what is left: run plan", pending=True)
+    tool.copies(ctrl_c=True, exit=0, then=then)
+    [stopped], _ = copied(tmp_path, tool, transfers[0])
+    assert not stopped.ok and stopped.stopped
 
 
 def test_a_folder_the_library_lost_meanwhile_counts_as_left(tmp_path, tool):
     tool.copies(then={"stdout": report(games("nintendo_snes", "snes", 3 * GB, 0), not_copied=[("roms", "sony_playstation", MISSING)])})
     [outcome], _ = copied(tmp_path, tool, games("nintendo_snes", "snes", 3 * GB), games("sony_playstation", "psx", 4 * GB))
     assert not outcome.ok and "with 4.0 GB left for sony_playstation" in outcome.message
+    assert outcome.message.endswith("Your library's machine no longer has the games of sony_playstation: is the library's disk mounted?")
+    tool.copies(then={"stdout": report(not_copied=[("roms", "nintendo_snes", MISSING), ("roms", "sony_playstation", MISSING)])})
+    [outcome], _ = copied(tmp_path, tool, games("nintendo_snes", "snes", 3 * GB), games("sony_playstation", "psx", 4 * GB))
+    assert not outcome.ok and "with 7.0 GB left for nintendo_snes and sony_playstation" in outcome.message  # all of it gone is no better
 
 
 def test_a_tool_that_no_longer_starts(tmp_path, tool, monkeypatch):
@@ -245,19 +260,24 @@ def test_a_copy_running_elsewhere_leaves_the_library_out(tmp_path, tool):
     with record.hold(folder(tmp_path)):
         got = plans(tmp_path, tool)
         [note] = got.first.notes
-        assert note.startswith(f"library: reap is copying to this device now (process {os.getpid()}, since ") and note.endswith("left out of this run")
+        assert note.startswith(f"library: reap is copying to this device now (begun by process {os.getpid()} at ") and note.endswith("left out of this run")
         assert got.first.unchecked and got.last.notes == got.last.lines == got.first.asked == [] and not got.last.changes
         [left] = LibraryGamesStep(artwork=None).apply(ready.run, ready.last, {})  # it began after this run's plan
-        assert left.ok and left.message.startswith(f"library: reap is copying to this device now (process {os.getpid()}, since ")
+        assert left.ok and left.message.startswith(f"library: reap is copying to this device now (begun by process {os.getpid()} at ")
         assert len(tool.calls) == asked
     assert plans(tmp_path, tool).last.lines
 
 
 def test_the_lock_is_held_while_the_tool_copies(tmp_path, tool, monkeypatch):
     held = []
-    monkeypatch.setattr("reap.library.step.copy", lambda *given: held.append(record.holder(folder(tmp_path))) or caller.Ended(0, False, 1))
+
+    def copy(*given):
+        held.extend([record.holder(folder(tmp_path)), os.fstat(given[-1]).st_ino])  # the lock's file, for the tool to hold too
+        return caller.Ended(0, False, 1)
+    monkeypatch.setattr("reap.library.step.copy", copy)
     copied(tmp_path, tool, games("nintendo_snes", "snes", 3 * GB))
-    assert held[0].startswith(f"process {os.getpid()}") and record.holder(folder(tmp_path)) is None
+    assert held[0].startswith(f"begun by process {os.getpid()}") and held[1] == (folder(tmp_path) / "library.lock").stat().st_ino
+    assert record.holder(folder(tmp_path)) is None
 
 
 def test_a_time_once_there_is_a_speed(tmp_path, tool):
@@ -265,6 +285,25 @@ def test_a_time_once_there_is_a_speed(tmp_path, tool):
     tool.answers(report(games("nintendo_snes", "snes", 3 * GB), artwork("snes", "nintendo_snes", 5 * GB)))
     roms, media = plans(tmp_path, tool).last.lines
     assert roms.endswith("spare, keeping 10; about 30 s at the last copy's 100.0 MB/s)") and "about" not in media
+
+
+@pytest.mark.parametrize("seconds, speed", [(100, 3 * GB // 100), (1, None)])  # the second is faster than any cable
+def test_the_speed_is_of_what_was_sent(tmp_path, tool, monkeypatch, seconds, speed):
+    times = iter([0, seconds])
+    monkeypatch.setattr("reap.library.tool.monotonic", lambda: next(times))
+    tool.copies(systems=1)
+    copied(tmp_path, tool, games("nintendo_snes", "snes", 3 * GB), games("sony_playstation", "psx", 97 * GB))
+    assert record.load(folder(tmp_path)).speed == speed
+
+
+def test_what_reap_said_is_out_before_the_tool_speaks(tmp_path, tool, monkeypatch):
+    out = Watched()
+    monkeypatch.setattr("reap.library.step.copy", lambda *given: out.seen() or caller.Ended(0, False, 1))
+    tool.answers(report(games("nintendo_snes", "snes", 3 * GB)))
+    got = plans(tmp_path, tool)
+    got.run.ctx.out = out
+    LibraryGamesStep(artwork=None).apply(got.run, got.last, {})
+    assert "the games copy starts now" in out.at_once
 
 
 def test_a_small_copy_gives_no_speed(tmp_path, tool):

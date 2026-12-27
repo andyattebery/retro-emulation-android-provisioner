@@ -45,7 +45,7 @@ def load(folder: Path) -> Record:
     """The device's record. One that isn't there or can't be read is empty: it only ever words a line."""
     try:
         data = json.loads((folder / "library.json").read_text(encoding="utf-8"))
-        kinds = {kind: Left(int(each["left"]), datetime.fromisoformat(each["asked"])) for kind, each in data["kinds"].items()}
+        kinds = {kind: Left(int(each["left"]), datetime.fromisoformat(each["asked"]).astimezone()) for kind, each in data["kinds"].items()}
         speed = data["speed"]
         return Record(kinds, float(speed) if speed else None)
     except (OSError, ValueError, TypeError, KeyError, AttributeError):
@@ -91,7 +91,7 @@ def hold(folder: Path) -> Iterator[int | None]:
     path = folder / "library.lock"
     try:
         folder.mkdir(parents=True, exist_ok=True)
-        file = open(path, "a+", encoding="utf-8")
+        file = open(path, "a", encoding="utf-8")
     except OSError as exc:
         raise LibraryError(f"{path} can't be written ({exc.strerror or exc}), and reap copies nothing without it") from exc
     with file:
@@ -108,17 +108,17 @@ def hold(folder: Path) -> Iterator[int | None]:
             yield None
             return
         try:
-            file.seek(0)
-            file.truncate()
-            file.write(json.dumps({"pid": os.getpid(), "since": now()}))
-            file.flush()
+            with suppress(OSError):  # a full disk: what the file says only words a note, and the lock is held without it
+                os.ftruncate(file.fileno(), 0)
+                os.write(file.fileno(), json.dumps({"pid": os.getpid(), "since": now()}).encode())
             yield file.fileno()
         finally:
             _give(file)
 
 
 def holder(folder: Path) -> str | None:
-    """Who is copying to the device now, in words; None when nobody is."""
+    """Who began the copy to the device that is running now, in words; None when none is. That process can be gone, with your copy
+    tool going on by itself."""
     try:
         with open(folder / "library.lock", encoding="utf-8") as file:
             if _take(file, shared=True):
@@ -132,6 +132,6 @@ def holder(folder: Path) -> str | None:
         data = json.loads(said)
         since = datetime.fromisoformat(data["since"]).astimezone()
         today = since.date() == datetime.now().astimezone().date()
-        return f"process {int(data['pid'])}, since {since:{'%H:%M' if today else '%Y-%m-%d %H:%M'}}"
+        return f"begun by process {int(data['pid'])} at {since:{'%H:%M' if today else '%Y-%m-%d %H:%M'}}"
     except (ValueError, TypeError, KeyError):
-        return "another process"
+        return "begun by another process"

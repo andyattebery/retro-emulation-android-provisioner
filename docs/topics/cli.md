@@ -55,7 +55,7 @@ and nothing is said of what is left to copy ([library.md](library.md)).
 
 | code | meaning |
 |---|---|
-| 0 | nothing to do, or everything done |
+| 0 | nothing to do, or everything done, your library left to a copy that another run has going included |
 | 1 | at least one failure, including any app that is **blocked**, a copy of your library that was stopped or left something out, and a command line reap can't parse |
 | 2 | nothing failed, but something is pending: `plan` found changes, you answered no to `apply`, or `apply` sent an Obtainium import that you haven't tapped yet, or that it can't check, or listed a setting for you to make in an app ([writing.md](writing.md#routes)), or couldn't check a copy that ended well ([library.md](library.md#the-long-copy)). `reap by-hand` never exits 2: it lists, and 0 says nothing failed on the way |
 
