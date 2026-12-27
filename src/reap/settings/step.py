@@ -28,7 +28,7 @@ from reap.install.plan import AppPlan
 from reap.install.step import CHANGES, AppsPlan
 from reap.run import Asked, DeviceRun, Outcome, StepPlan
 from reap.settings.arriving import Arriving
-from reap.settings.artwork import Artwork, artwork_on
+from reap.settings.artwork import ARTWORK, plan_artwork
 from reap.settings.controller import ModePlan, apply_mode, plan_mode
 from reap.settings.copying import _copy, _planned_copies
 from reap.settings.files import AppWork, FileWork, Reads, _lost, rewrite, same, shown_name
@@ -258,19 +258,12 @@ def _options(values: dict[str, str]) -> str:
 def _lines(work: AppWork, moving: bool) -> list[str]:
     lines = []
     for file in work.files:
-        for change in file.changes:
-            old = file.old.get(change.key)
-            was = "(absent)" if old is None else repr(old)
-            was, now = ("(secret)", "(secret)") if change.key in file.secret else (was, repr(change.value))
-            name = "/".join(change.key)
-            why = f"   ({change.why})" if change.why is not None else ""
-            shown = f"{file.shown} (new)" if file.options is not None and file.created else file.shown
-            lines.append(f"  {'set':<16} {work.key:<14} {shown:<24} {name:<30} {was} -> {now}{why}")
+        lines += file.lines(work.key)
     for folder in work.moves:
         if folder.stays:
             lines.append(
                 f"  {'warning':<16} {work.key:<14} {_count(folder.count)} in {folder.old} won't be seen after the"
-                f" change; reap never moves {folder.stays}"
+                " change; reap never moves ROMs"
             )
         elif moving:
             lines.append(f"  {'move':<16} {work.key:<14} {_count(folder.count)} {folder.old} -> {folder.new}")
@@ -374,7 +367,6 @@ class SettingsStep:
         after = apps.installed_after(run.installed)
         emulators = {spec.get("emulator") for spec in run.values["systems"].values()}
         arriving, cut = _from_library(run, earlier, planning=True)
-        artwork = artwork_on(run, earlier)
         if cut:
             root, _files = earlier["library files"].data.system_files
             notes.append(f"{_count_files(cut)} in {root} {'is' if cut == 1 else 'are'}n't of the size your library has: cut short on"
@@ -393,7 +385,7 @@ class SettingsStep:
                 if key in emulators:
                     notes.append(f"{key}: reap has no facts about its settings")
                 continue
-            work = self._work(run, app_plan, earlier["grants"].data, predicted=True, arriving=arriving, artwork=artwork)
+            work = self._work(run, app_plan, earlier["grants"].data, predicted=True, arriving=arriving)
             works.append(work)
             notes += work.notes
             problems += work.problems
@@ -410,6 +402,10 @@ class SettingsStep:
         if closes:
             closing = join_and(closes)
             lines.append(f"  {'warning':<16} writing settings closes {closing}: save any game in progress first")
+        for work in works:
+            if work.pointing is not None and work.key not in closes:
+                closing = f"  {'warning':<16} {work.key:<14} is closed for this change"
+                work.artwork = replace(work.artwork, lines=(*work.artwork.lines, closing))
         own = mode_plan.changes or any(
             work.files or work.copies or work.adopt or work.recorded or _to_move(work, moving) for work in works
         )
@@ -428,12 +424,10 @@ class SettingsStep:
         )
 
     def _work(
-        self, run: DeviceRun, app_plan: AppPlan, grants: list[Grant], predicted: bool, arriving: Arriving | None = None,
-        artwork: str | None = None,
+        self, run: DeviceRun, app_plan: AppPlan, grants: list[Grant], predicted: bool, arriving: Arriving | None = None
     ) -> AppWork:
         """One app's work, from the device as it is: `predicted` (plan) takes its access from its APK and the planned
-        grants, else (apply) from the device. `arriving` are the system files your library is about to bring, or didn't, and
-        `artwork` the storage a frontend's artwork is to be on."""
+        grants, else (apply) from the device. `arriving` are the system files your library is about to bring, or didn't."""
         arriving = arriving if arriving is not None else Arriving()
         key, package = app_plan.want.key, app_plan.package
         mapping, stored = self.apps.mapping(key), self.apps.stored(key)
@@ -497,8 +491,6 @@ class SettingsStep:
             )
             work.notes += [item.text for item in scoped if isinstance(item, Note)]
             wanted += scoped
-            media = Artwork(run.device, reads, work, artwork)
-            wanted += [media.change] if media.change is not None else []
             self._files(run, reads, work, wanted, fresh=app_plan.outcome == "install" or info is None, pending=pending)
             options.add_to(work)
             work.later = f"{key}: {LATER}" in work.notes
@@ -516,7 +508,7 @@ class SettingsStep:
             placed = set(work.located.values())
             work.picked = [grant for grant in reads.ctx.grants if grant not in placed and reads.exists(grant)]
             work.problems += [problem for problem in reads.problems.values() if problem not in work.problems]
-            work.artwork = media.folder()  # last: what it reads is no part of the app's own work
+            work.artwork = plan_artwork(run, reads, work)  # last: what it reads is no part of the app's own work
         else:  # every setting by hand, so no file per folder: a system's own settings don't reach it
             work.notes += [note.text for note in _no_folder_notes(run.resolved, self.settings, key)]
             _system_files(run, None, work, yours, rom_folders)
@@ -677,9 +669,7 @@ class SettingsStep:
         if planned.package not in run.installed:
             return [Outcome(False, f"{key}: not installed, so its settings weren't written")], False
         try:
-            now = self._work(
-                run, earlier["apps"].data.get(key), earlier["grants"].data, predicted=False, arriving=arriving, artwork=artwork_on(run, earlier),
-            )
+            now = self._work(run, earlier["apps"].data.get(key), earlier["grants"].data, predicted=False, arriving=arriving)
         except DeviceError as exc:
             return [Outcome(False, f"{key}: {exc}")], _lost(run.device)
         if now.first_install_time != run.state.settings_first_install(key):
@@ -805,6 +795,32 @@ class SettingsStep:
                     run.state.record_options(key, path, each.values, each.typed, work.first_install_time, there=each.there)
                     outcomes.append(Outcome(True, f"{key}: {_options(each.values)} of {each.shown} on record"))
         return outcomes, lost
+
+    def point_artwork(self, run: DeviceRun, plan: StepPlan) -> Outcome | None:
+        """For the library's games step, before it copies artwork: the key written that points the frontend at the folder the copy
+        goes to (docs/topics/library.md#where-the-artwork-goes), with the app closed. Where your `raw` named the folder in this run, only a
+        look at whether the app's file has it. None when the frontend looks there already; a failure when it doesn't yet."""
+        for work in plan.data.apps:
+            if work.pointing is not None:
+                [change] = work.pointing.changes
+                try:
+                    run.device.shell(f"mkdir -p {shlex.quote(change.folder)}")
+                    _close(run.device, work.package)
+                    return self._write(run, work, work.pointing)
+                except DeviceError as exc:
+                    return Outcome(False, f"{work.key}: {work.pointing.shown}: {exc}")
+            if work.artwork is None:
+                continue
+            place = self.apps.stored(work.key).facts.places[ARTWORK]
+            for file, change in [(file, change) for file in work.files for change in file.changes if file.present]:
+                if any((mover.file, mover.key) == (change.file, change.key) for mover in place.moved_by if mover.by == "key"):
+                    try:
+                        there = parse(file.format, run.device.read(file.path)).get(change.key)
+                    except (DeviceError, FormatError):
+                        there = None
+                    if there != change.value:
+                        return Outcome(False, f"{work.key}: {file.shown} doesn't have {'/'.join(change.key)} = {change.value}; run plan again")
+        return None
 
     def _await_unpack(
         self, run: DeviceRun, work: AppWork, whole: list[FileWork], close: _Closing, outcomes: list[Outcome]

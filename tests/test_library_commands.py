@@ -93,8 +93,8 @@ def test_artwork_isnt_copied_where_es_de_wasnt_told_to_look(ws):
     dev.on("cp ", refused)
     code, text = run(ws.root, ["apply", "--yes"], dev, web())
     assert code == 1 and "media" not in ws.copied
-    assert (f"  FAIL  library: artwork for 1 system (1.0 GB) to {CARD}/ES-DE/downloaded_media not copied: esde doesn't look there yet, since"
-            " es_settings.xml wasn't written; run plan again") in text
+    assert (f"  FAIL  library: artwork for 1 system (1.0 GB) to {CARD}/ES-DE/downloaded_media not copied: ES-DE doesn't look there yet") in text
+    assert "  FAIL  esde: es_settings.xml: cp: Permission denied" in text
 
 
 def applied(text):

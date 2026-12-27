@@ -56,8 +56,8 @@ class FolderMove:
     changes): `count` items in `old` that the app won't see once it uses `new`. `by` is the mover that changes it,
     `key` or `picker`: `apply --move-files` moves a key's files before the key is written, and a pick's after the
     app's files are written (so a file reap writes in the old folder moves too) and before the pick is listed. `stays`
-    names what reap never moves, the items of a ROM folder or of a frontend's artwork folder: `plan` only warns about them.
-    `default` is whether the app uses `old` by itself (`is_default`): any other folder may have your games in it."""
+    is for a ROM folder, whose items reap never moves: `plan` only warns about them. `default` is whether the app uses `old`
+    by itself (`is_default`): any other folder may have your games in it."""
 
     app: str
     place: str
@@ -65,7 +65,7 @@ class FolderMove:
     new: str
     count: int
     by: str
-    stays: str = ""
+    stays: bool = False
     default: bool = False
 
 

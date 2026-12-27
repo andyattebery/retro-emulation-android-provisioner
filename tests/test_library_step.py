@@ -29,9 +29,9 @@ def tool(tmp_path):
     return FakeLibrary(tmp_path)
 
 
-def plans(tmp_path, tool, library="", folders=ON_CARD, media=MEDIA, set_by=None, snes="", psx=""):
+def plans(tmp_path, tool, library="", folders=ON_CARD, media=MEDIA, set_by=None, lines=(), snes="", psx=""):
     """Both steps' plans with the SNES and the PlayStation on, and what went to the error stream. `media` is ES-DE's artwork
-    folder, and `set_by` the line that names it; `snes` and `psx` are the sets picked."""
+    folder, `set_by` the line that names it, and `lines` what `plan` says of pointing ES-DE there; `snes` and `psx` are the sets picked."""
     picked = [f", library: {{set: {name}}}" if name else "" for name in (snes, psx)]
     (tmp_path / "config.yaml").write_text(
         f"systems: {{nintendo_snes: {{enabled: true{picked[0]}}}, sony_playstation: {{enabled: true{picked[1]}}}}}\n{folders}"
@@ -42,7 +42,7 @@ def plans(tmp_path, tool, library="", folders=ON_CARD, media=MEDIA, set_by=None,
     facts = read_facts(device)
     run = SimpleNamespace(ctx=ctx, device=device, facts=facts, values=resolve(builtin, user, facts).values)
     first = LibraryFilesStep().plan(run, {})
-    last = LibraryGamesStep(artwork=lambda run, earlier: ArtworkFolder(media, "no frontend", set_by)).plan(run, {"library files": first})
+    last = LibraryGamesStep(artwork=lambda run, earlier: ArtworkFolder(media, "no frontend", set_by, lines)).plan(run, {"library files": first})
     assert not [command for command in device.commands if command != "getprop"]  # the tool asks the device, not reap
     return SimpleNamespace(first=first, last=last, run=run, said=ctx.err.getvalue())
 
@@ -335,6 +335,7 @@ def test_part_of_it_already_there(tmp_path, tool):
 def test_the_games_dont_fit_and_artwork_beside_them_waits(tmp_path, tool):
     tool.answers(report(games("sony_playstation", "psx", 431 * GB), artwork("psx", "sony_playstation", 5 * GB, root=CARD_MEDIA)))
     got = plans(tmp_path, tool, media=CARD_MEDIA)
+    assert got.last.notes == []  # none of the games is there, so nor are another set's
     assert got.last.problems == ["library: the games need 431.0 GB; the card has 402.0 GB free, keeping 10: short by 39.0 GB."
                                  " No games are copied. The largest is sony_playstation 431.0 GB (best, its only set)."
                                  " systems.<system>.library.set picks another set, or `none` of a system's games"]
@@ -402,6 +403,8 @@ def test_artwork_that_doesnt_fit_is_a_warning_with_the_line_that_moves_it(tmp_pa
     assert said(374 * GB) == FULL
     assert said(431 * GB) == FULL  # the games don't fit there either: artwork would only wait for them
     assert said(GB, set_by="apps.esde.raw") == f"{FULL}. It fits the card, and apps.esde.raw says where it goes"
+    tool.answers(report(files("nintendo_snes", 30 * GB), artwork("psx", "sony_playstation", 19 * GB), internal=12 * GB, card=39 * GB))
+    assert plans(tmp_path, tool).last.lines == [FULL]  # the room on the card is what the system files lack
 
 
 def test_artwork_that_doesnt_fit_the_card_can_go_to_internal_storage(tmp_path, tool):
@@ -410,13 +413,53 @@ def test_artwork_that_doesnt_fit_the_card_can_go_to_internal_storage(tmp_path, t
     assert line.endswith("doesn't fit the card (12.0 GB free, keeping 10): not copied. It fits internal storage: library.artwork: internal")
 
 
-def test_artwork_es_de_doesnt_look_for_yet_isnt_copied(tmp_path, tool):
-    tool.answers(report(games("nintendo_snes", "snes", GB), artwork("snes", "nintendo_snes", GB)))
-    got = plans(tmp_path, tool)
-    step = LibraryGamesStep(artwork=None, missed=lambda run, earlier: "it looks elsewhere")
-    assert step.apply(got.run, got.last, {})[1:] == [
-        Outcome(False, f"library: artwork for 1 system (1.0 GB) to {MEDIA} not copied: it looks elsewhere")]
-    assert tool.copied == ["roms"]
+POINTS = ("  set              esde           es_settings.xml ...",)
+
+
+def pointed(tmp_path, tool, *transfers, card=402 * GB, **given):
+    """Whether `plan` points ES-DE at the card's artwork folder, with these on their way."""
+    tool.answers(report(*transfers, card=card))
+    got = plans(tmp_path, tool, media=CARD_MEDIA, lines=POINTS, **given).last
+    assert (POINTS[0] in got.lines) == got.data.point and (got.changes or not got.data.point)
+    return got.data.point
+
+
+def test_es_de_is_pointed_at_the_artwork_only_where_it_will_be(tmp_path, tool):
+    media = artwork("psx", "sony_playstation", 19 * GB, root=CARD_MEDIA)
+    assert pointed(tmp_path, tool, media)
+    assert pointed(tmp_path, tool, artwork("psx", "sony_playstation", 19 * GB, 0, root=CARD_MEDIA))  # all of it is there already
+    assert not pointed(tmp_path, tool)  # the library has none
+    assert not pointed(tmp_path, tool, media, card=12 * GB)
+    assert not pointed(tmp_path, tool, media, games("sony_playstation", "psx", 431 * GB))  # it waits for the games
+    assert not pointed(tmp_path, tool, media, psx="none", snes="none")
+    tool.answers(refusal("away", "unreachable"), exit=1)
+    assert not plans(tmp_path, tool, media=CARD_MEDIA, lines=POINTS).last.data.point
+
+
+def test_es_de_is_pointed_there_before_anything_is_copied(tmp_path, tool):
+    def applied(outcome, **report_given):
+        tool.answers(report(games("nintendo_snes", "snes", GB), artwork("snes", "nintendo_snes", GB, root=CARD_MEDIA)))
+        got, seen = plans(tmp_path, tool, media=CARD_MEDIA, lines=POINTS), len(tool.copied)
+        step = LibraryGamesStep(artwork=None, point=lambda run, earlier: (told.append(len(tool.copied) - seen), outcome)[1])
+        return step.apply(got.run, got.last, {})
+    told = []
+    wrote, failed = Outcome(True, "esde: wrote 1 key"), Outcome(False, "esde: no")
+    assert [each.ok for each in applied(wrote)] == [True, True, True] and told == [0] and tool.copied == ["roms", "media"]
+    assert applied(failed)[:2] == [
+        failed, Outcome(False, f"library: artwork for 1 system (1.0 GB) to {CARD_MEDIA} not copied: ES-DE doesn't look there yet")]
+    assert tool.copied == ["roms", "media", "roms"]
+
+
+def test_es_de_is_pointed_there_though_nothing_is_left_to_copy(tmp_path, tool):
+    tool.answers(report(artwork("snes", "nintendo_snes", GB, 0, root=CARD_MEDIA)))
+    got = plans(tmp_path, tool, media=CARD_MEDIA, lines=POINTS)
+    assert got.last.changes and not got.last.idle
+    wrote = Outcome(True, "esde: wrote 1 key")
+    with record.hold(folder(tmp_path)):  # not while another run copies
+        [left] = LibraryGamesStep(artwork=None, point=lambda run, earlier: wrote).apply(got.run, got.last, {})
+    assert "left to that copy" in left.message
+    assert LibraryGamesStep(artwork=None, point=lambda run, earlier: wrote).apply(got.run, got.last, {}) == [wrote]
+    assert tool.copied == []
 
 
 def test_a_device_with_no_card_shares_internal_storage_between_the_three(tmp_path, tool):
@@ -462,6 +505,12 @@ def test_artwork_the_tool_cant_put_where_es_de_looks_is_a_note(tmp_path, tool):
     tool.answers(report(artwork("snes", "nintendo_snes", GB, root=f"{INTERNAL}/Pictures")))  # another tool's own folder
     assert plans(tmp_path, tool, media=f"{INTERNAL}/Media").last.notes == [
         f"library: artwork isn't copied: ES-DE looks in {INTERNAL}/Media, and your copy tool puts it in {INTERNAL}/Pictures"]
+
+
+def test_library_artwork_beside_a_raw_folder_is_noted(tmp_path, tool):
+    says = "library: library.artwork does nothing: apps.esde.raw names ES-DE's artwork folder"
+    assert plans(tmp_path, tool, library="  artwork: card\n", set_by="apps.esde.raw").last.notes == [says]
+    assert plans(tmp_path, tool, set_by="apps.esde.raw").last.notes == []
 
 
 def test_no_es_de_no_artwork(tmp_path, tool):
