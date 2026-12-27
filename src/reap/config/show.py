@@ -82,6 +82,7 @@ def render(
         else:
             text = _text(value) + (" (unused)" if path in unused or _unused(path, resolved) else "")
             text += f" ({answers[path]})" if path in answers else ""
+            text += f" ({resolved.on_card[path]})" if path in resolved.on_card else ""
         rows.append((".".join(path), text, resolved.sources.get(path, "")))
     key_width = max((len(r[0]) for r in rows if len(r[0]) <= KEY_WIDTH_MAX), default=0)
     value_width = max((len(r[1]) for r in rows if len(r[1]) <= VALUE_WIDTH_MAX), default=0)
