@@ -4,7 +4,7 @@ card, with none and with two. A FakeDevice fails any command nobody gave it an a
 import pytest
 
 from reap.config.builtin import load_builtin
-from reap.config.card import put_on_card
+from reap.config.card import card_root, put_on_card
 from reap.config.resolve import resolve
 from reap.device.facts import read_facts
 from reap.errors import ConfigError
@@ -58,20 +58,33 @@ def test_the_card_is_asked_for_once_and_only_when_a_folder_is_on_it():
     assert ASK not in device.commands and plain.on_card == {}
 
 
-@pytest.mark.parametrize("volumes, why", [
-    ("", "this device has no SD card"),
-    ("public:179,1 unmountable null\n", "Android has this device's SD card as unmountable, not mounted"),
-    ("public:179,1 ejecting 1234-ABCD\n", "Android has this device's SD card as ejecting, not mounted"),
-    (TWO, "this device has 2 removable volumes, /storage/1234-ABCD and /storage/5678-EF01, and reap doesn't guess"),
+def root(volumes):
+    return card_root(carded(volumes, kind=FakeDevice), "library.artwork (card)", "set library.artwork to internal")
+
+
+@pytest.mark.parametrize("volumes", [ONE, ONE + "public:8,1 unmounted null\n"])
+def test_the_one_mounted_volume_is_the_card(volumes):
+    assert root(volumes) == CARD
+
+
+@pytest.mark.parametrize("volumes, why, do", [
+    ("", "this device has no SD card", "Put a card in"),
+    ("public:179,1 unmountable null\n", "Android has this device's SD card as unmountable, not mounted", "Put a card in"),
+    ("public:179,1 ejecting 1234-ABCD\n", "Android has this device's SD card as ejecting, not mounted", "Put a card in"),
+    (TWO, "this device has 2 removable volumes, /storage/1234-ABCD and /storage/5678-EF01, and reap doesn't guess", "take one out"),
 ])
-def test_no_one_card_is_a_problem_that_names_each_key(volumes, why):
+def test_no_one_card_is_a_problem_that_names_who_asked_and_what_else_to_do(volumes, why, do):
     with pytest.raises(ConfigError) as caught:
-        merged(ON_CARD, volumes)
-    assert f"settings.folders.roms (card:ROMs), settings.folders.system_files (card:BIOS): {why}" in str(caught.value)
+        root(volumes)
+    assert str(caught.value).startswith(f"library.artwork (card): {why}")
+    assert str(caught.value).endswith(f"{do}, or set library.artwork to internal")
 
 
-def test_a_reader_with_a_volume_not_mounted_beside_the_card_is_one_card():
-    assert merged(ON_CARD, ONE + "public:8,1 unmounted null\n")[0].values["settings"]["folders"]["roms"] == f"{CARD}/ROMs"
+def test_without_a_card_each_folder_written_with_card_is_named():
+    with pytest.raises(ConfigError) as caught:
+        merged(ON_CARD, "")
+    assert str(caught.value).startswith("settings.folders.roms (card:ROMs), settings.folders.system_files (card:BIOS): ")
+    assert str(caught.value).endswith("or give the folder another path in a profile for this device")
 
 
 def test_a_profile_for_the_device_without_a_card_takes_the_folders_off_it():
