@@ -10,7 +10,7 @@ the item, and where the detail is.
 - 2026-12-26 library copy → the user, in copy-library: one decision there, whether a copy or a report is refused outright
   when every source folder is missing (the library's disk not mounted). Today it reports nothing to send and exits 0.
   reap spots that case in the report and `plan` says nothing was checked, so it doesn't wait on this.
-  Its five changes for reap are in its `main`, not pushed. (tasks/2026-12-26-copy-library-interface.md)
+  Its five changes for reap are in its `main`, pushed. (tasks/2026-12-26-copy-library-interface.md)
 - 2026-12-24 gc-ps2-rp5 → the user's yes: deleting the 31 merged branches left after their worktrees were removed on
   2026-12-24 (every one is in `main`; the review thread's branch and worktree stay while it works).
   (tasks/2026-12-22-gc-ps2-rp5.md, "Where it stands")
