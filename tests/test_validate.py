@@ -7,6 +7,7 @@ from reap.appdata import (
 )
 from reap.config.builtin import load_builtin
 from reap.config.library import library_of
+from reap.config.paths import absolute
 from reap.config.resolve import resolve
 from reap.config.user import load_user
 from reap.config.validate import check_chipsets, check_system_sets, is_package_name, validate_layer, validate_resolved
@@ -255,6 +256,34 @@ def test_device_inside_settings_says_where_it_goes():
     assert problems({"settings": {"device": {"storage": "/sdcard"}}}) == (
         "config.yaml:\n  settings: `device` goes at the top level, beside `settings`, not inside it"
     )
+
+
+def test_only_the_folders_your_library_fills_can_be_on_the_card():
+    validate_layer({"settings": {"folders": {"roms": "card:ROMs", "system_files": "card:BIOS"}},
+                    "apps": {"ppsspp": {"settings": {"folders": {"roms": "card:PSP"}}}}}, "config.yaml", user=True, system_ids=IDS)
+    message = problems({"device": {"storage": "card:"}, "apps": {"ppsspp": {"data_folder": "card:PPSSPP"}},
+                        "settings": {"folders": {"saves": "card:Saves", "states": "CARD:States", "roms": "card:", "system_files": "card:/"}}})
+    lines = {line.strip().split(": ")[0]: line for line in message.splitlines()[1:]}
+    for key in ("settings.folders.saves", "settings.folders.states", "apps.ppsspp.data_folder"):
+        assert "is for folders.roms and folders.system_files: apps write to this one" in lines[key]
+    assert "would take every folder to the card, your saves with them" in lines["device.storage"]
+    for key in ("settings.folders.roms", "settings.folders.system_files"):
+        assert "expected a folder on the SD card after `card:`, such as card:ROMs" in lines[key]
+    for folder in ("card:.", "card:..", "card:ROMs/../..", "card:./"):
+        assert "expected a folder on the SD card after `card:`" in problems({"settings": {"folders": {"roms": folder}}})
+
+
+def test_card_is_no_part_of_what_reap_writes_for_an_app():
+    message = problems({"apps": {"esde": {"raw": {"es_settings.xml": {"MediaDirectory": "card:media"}}},
+                                 "retroarch": {"data_folder": "card:RetroArch", "raw": {"retroarch.cfg": {"savefile_directory": "card:x"}}}}})
+    assert "MediaDirectory: `card:` is for folders.roms and folders.system_files; a key of the app's own is written as it is here" in message
+    assert "apps.retroarch.data_folder: `retroarch` decides where its data goes, so it can't be set" in message  # by its whole path either
+    assert "savefile_directory: this key moves the app's saves folder; set apps.retroarch.settings.folders.saves" in message
+
+
+def test_a_config_nobody_gave_a_card_is_never_taken_for_a_folder_of_that_name():
+    with pytest.raises(ValueError, match="put_on_card"):
+        absolute("/storage/emulated/0", "card:ROMs")
 
 
 def test_the_old_name_of_the_system_files_folder_is_refused_with_the_new_one():

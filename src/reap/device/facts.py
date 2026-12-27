@@ -145,6 +145,30 @@ def package_info(dev: DeviceLike, package: str) -> PackageInfo | None:
     return parse_dumpsys_package(dev.shell(f"dumpsys package {package}"))
 
 
+@dataclass(frozen=True)
+class Volume:
+    """A removable volume, such as an SD card: its state in Android's words, and its folder, None where it isn't mounted or has no id."""
+
+    state: str
+    path: str | None
+
+
+def parse_volumes(output: str) -> tuple[Volume, ...]:
+    volumes = []
+    for line in output.splitlines():
+        words = line.split()
+        if len(words) > 1 and words[0].startswith("public:") and words[1] not in ("removed", "bad_removal"):
+            state, name = words[1], words[2] if len(words) > 2 else "null"
+            there = state in ("mounted", "mounted_ro") and name != "null"
+            volumes.append(Volume(state, f"/storage/{name}" if there else None))
+    return tuple(volumes)
+
+
+def removable_volumes(dev: DeviceLike) -> tuple[Volume, ...]:
+    """The SD cards and USB sticks in the device, mounted or not (docs/topics/settings.md#a-folder-on-the-sd-card)."""
+    return parse_volumes(dev.shell("sm list-volumes public"))
+
+
 def uri_to_path(uri: str) -> str | None:
     """A folder-picker grant's folder on the device: a tree URI of the external storage provider, on the primary
     volume or an SD card, its path decoded. Any other URI, or any other volume, is None: reap never guesses a path

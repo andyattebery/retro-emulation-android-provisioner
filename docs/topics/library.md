@@ -17,8 +17,8 @@ library:
 
 settings:
   folders:
-    roms: /storage/1234-ABCD/ROMs        # the folders the tool fills, here on the device's SD card
-    system_files: /storage/1234-ABCD/BIOS
+    roms: card:ROMs                      # the folders the tool fills; `card:` is the device's SD card
+    system_files: card:BIOS
 ```
 
 - **`library.command`** is a command line, split into words as a shell splits one: `copy-library` on your `PATH`, or
@@ -31,6 +31,8 @@ settings:
 - **Which systems:** those enabled for the device. One list decides what a handheld runs and what it holds.
 - **`library` merges through the waterfall** like every other key ([configuration.md](configuration.md#merging)). The built-in
   data has none, so a config without it never starts a command.
+- **`card:`** in the two folders the tool fills stands for the device's SD card, so one config serves handhelds with different cards
+  ([settings.md](settings.md#a-folder-on-the-sd-card)). Everything below goes by the path it comes to.
 - **`folders.roms: none` with `games` in `copy`** is an error: reap couldn't tell an app where the games are.
 - **`--no-library`,** on `plan`, `apply` and `by-hand`, leaves the library out of one run.
 
@@ -231,7 +233,8 @@ Each folder in the report is compared with the one reap goes by, equal by any of
 | each artwork folder | ES-DE's artwork folder, then the system's folder | a note that names both; no artwork is copied |
 
 - **The usual difference is the card:** the tool puts games and system files on the card whenever there is one, and reap's
-  built-in folders are on internal storage. The problem names the line to write: `settings.folders.roms`.
+  built-in folders are on internal storage. The problem names the line to write: `set settings.folders.roms to card:ROMs`. A folder you wrote
+  with `card:` is named by its path and by what you wrote: `/storage/1234-ABCD/Games (card:Games)`.
 - **A `folders.*` you set for one app** isn't compared: the tool fills the folders every app goes by.
 - **ES-DE's artwork folder** is its `MediaDirectory` where that is set, by your config (`apps.esde.raw`) before the file, else `downloaded_media` in its data folder: where that
   folder is, or where it will be once you have picked it. On a device where ES-DE has never been opened that is `ES-DE` on

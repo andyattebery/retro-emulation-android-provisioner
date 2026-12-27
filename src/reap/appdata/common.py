@@ -17,6 +17,8 @@ from typing import Any
 BUTTONS = ("north", "south", "east", "west", "l1", "r1", "l2", "r2", "l3", "r3", "up", "down", "left", "right", "select", "start")
 SLOTS = BUTTONS + ("left_stick_up", "left_stick_down", "left_stick_left", "left_stick_right", "right_stick_up", "right_stick_down", "right_stick_left", "right_stick_right")
 
+CARD = "card:"  # what starts a folder on the device's SD card
+
 
 def _check(name: str, value: Any, allowed: tuple[str, ...]) -> None:
     if value not in allowed:
@@ -91,6 +93,14 @@ def no_folder(value: Any) -> bool:
     """Whether a folder's value is `none`, in any case: people write YAML's nothing as `None` too, and Android's shared storage
     takes `None` and `none` for one folder."""
     return isinstance(value, str) and value.casefold() == "none"
+
+
+def on_the_card(value: Any) -> str | None:
+    """The folder on the device's SD card that a value written with `card:` names (docs/topics/settings.md#a-folder-on-the-sd-card),
+    without slashes around it: `ROMs` for `card:ROMs`, in any case, and nothing for the card itself. None for any other value."""
+    if not isinstance(value, str) or value[: len(CARD)].casefold() != CARD:
+        return None
+    return value[len(CARD) :].strip(" /")
 
 
 # Added to a refusal of a value YAML retyped (config/user.py keeps YAML 1.1's bools and ints), which would

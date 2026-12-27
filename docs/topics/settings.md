@@ -59,8 +59,8 @@ shaders:                      # the looks display.shader names
 | `hotkeys.show_fps` | a button, or `none` | shows or hides the frame rate |
 | `controls.layout` | `xbox`, `nintendo` | which way round the app takes the four face buttons |
 | `controls.on_screen` | `shown`, `hidden` | whether the app draws its touch controls: an emulator's over the game, ES-DE's over its menus |
-| `folders.roms`, `folders.saves`, `folders.states` | a path on the device, relative to `device.storage` unless it starts with `/`, or `none` | where your games are, and where each app keeps saves and states. With `none`, the folder stays where the app keeps it |
-| `folders.system_files` | a path on the device, relative to `device.storage` unless it starts with `/` | where your system files (BIOS, firmware and disk images) are |
+| `folders.roms`, `folders.saves`, `folders.states` | a path on the device, relative to `device.storage` unless it starts with `/`, or `none`; for `roms`, also `card:` and a folder on the SD card | where your games are, and where each app keeps saves and states. With `none`, the folder stays where the app keeps it |
+| `folders.system_files` | a path on the device, relative to `device.storage` unless it starts with `/`, or `card:` and a folder on the SD card | where your system files (BIOS, firmware and disk images) are |
 | `display.aspect` | `original`, `4:3`, `16:9`, `stretch` | the picture's shape. `original` is the one the system gave it. Quote the ratios, `"4:3"`: YAML reads them as numbers |
 | `display.integer_scale` | `true`, `false` | `true` scales in whole steps wherever they nearly fill the screen; `false` fills it. reap writes it for RetroArch only |
 | `display.integer_scale_share` | a number from 0 to 1 | how much of the picture that fills the screen whole steps must reach to be used; 0 uses them wherever one step fits |
@@ -194,8 +194,8 @@ What each app allows is in its stored scan and mapping ([scanning.md](scanning.m
   - A folder is relative to `device.storage` unless it starts with `/`, so `Save Files` means
     `/storage/emulated/0/Save Files`.
   - **With your games on a card and saves on internal storage,** which is where RetroArch can write them, leave
-    `device.storage` alone and give the two folders that are on the card their full paths:
-    `folders: {roms: /storage/1234-ABCD/ROMs, system_files: /storage/1234-ABCD/BIOS}`.
+    `device.storage` alone and put the two folders on the card:
+    `folders: {roms: card:ROMs, system_files: card:BIOS}` ([below](#a-folder-on-the-sd-card)).
 - **A folder an app takes only through Android's folder picker** can't be set over adb. The pick is what
   gives the app access to the folder, so writing the folder's address into the app's config achieves
   nothing. reap creates the folder, and `plan` lists an instruction that names the path to pick. It stays listed until the
@@ -204,6 +204,28 @@ What each app allows is in its stored scan and mapping ([scanning.md](scanning.m
   refuse, `plan` notes why instead of listing the pick.
 - **Moving a folder doesn't move what's in it** unless you run `reap apply --move-files`, which moves nothing out of a
   ROM folder it knows: see [Moving files when a folder changes](writing.md#moving-files-when-a-folder-changes).
+
+### A folder on the SD card
+
+A card's path holds its id, `/storage/1234-ABCD`, which differs on every card. `card:` stands for it: `card:ROMs` is the folder `ROMs`
+on the SD card of whichever device the run is for.
+
+- **Where it can be written:** `folders.roms` and `folders.system_files`, for every app under `settings` or for one app under
+  `apps.<app>.settings`. Any case will do, and `card:/ROMs` is the same folder. A folder has to follow it: the card itself can't be one.
+- **Where it is refused:** `folders.saves`, `folders.states` and `apps.<app>.data_folder`, since an app writes there and Android may
+  not let it write to a card ([install.md](install.md#by-volume)); `device.storage`, which would take the saves and states to the card with
+  everything else; and [an app's own keys](#an-apps-own-keys), which are written as they are in the config. The card's whole path can be
+  written in each of them, where the app's data folder can move and the key takes a path.
+- **Which card:** the device's one removable volume, by Android's own list (`sm list-volumes public`), once its folder is there. reap asks for it
+  only when the merged config has a `card:`.
+- **No card, one that isn't mounted, or more than one removable volume,** mounted or not, stops the device's `plan` with a problem that names each
+  such key and changes nothing on the device: reap doesn't guess. A USB stick counts as a removable volume. For a handheld with no card, give the
+  folders another path in a profile.
+- **What you see is the path:** the merged config holds `/storage/1234-ABCD/ROMs`, and every line of `plan`, `apply` and `by-hand` prints
+  that. `plan` and `by-hand` have a note for each such folder, `settings.folders.roms is /storage/1234-ABCD/ROMs, from card:ROMs`, and
+  `reap config show` has both on the folder's row.
+- **Another card in the device** is another path, so it counts as a folder that changed: apps are pointed at the new one, and what a pick grants is
+  asked for again.
 
 ### Display
 
@@ -526,15 +548,16 @@ since JSON has no trailing comma:
 |---|---|---|
 | `button` | one of the 16 positions in [Buttons](#buttons), or `none` | `hotkeys.*` |
 | `enum` | one of the setting's `values`, compared as text (`2` matches `"2"`) | `device.controller_mode`, `controls.layout`, `controls.on_screen`, `display.aspect`, `display.filter`, `display.backend` |
-| `path` | non-empty text other than `none`, in any case: a path on the device, relative to `device.storage` unless it starts with `/` | `folders.system_files` |
+| `path` | non-empty text other than `none`, in any case: a path on the device, relative to `device.storage` unless it starts with `/`; with `card`, also `card:` and a folder on the SD card | `folders.system_files` |
 | `folder` | a path, as for `path`, or `none` | `folders.roms`, `folders.saves`, `folders.states` |
 | `absolute_path` | text starting with `/` | `device.storage` |
 | `bool` | `true` or `false` | `display.integer_scale` |
 | `number` | a number from the setting's `min` to its `max`; with `whole`, one written with no decimal point | `display.integer_scale_share`, `display.resolution_scale`, `display.resolution_target`, `display.resolution_scale_max` |
 | `shader` | `none`, or text in the form of a look's name. That the device's table of names has it is checked once the tiers merge | `display.shader` |
 
-An entry may hold two more fields:
+An entry may hold three more fields:
 
+- **`card`**, on a `path` or a `folder`, says that `card:` can start its value ([A folder on the SD card](#a-folder-on-the-sd-card)).
 - **`derived`** maps a value to the rule that works it out, for one app or one system on one device, giving one of the
   setting's plain values: `{"true": "integer_fit"}` on a `bool`, or a word a `number` takes beside its numbers,
   `{"auto": "resolution_fit"}`.

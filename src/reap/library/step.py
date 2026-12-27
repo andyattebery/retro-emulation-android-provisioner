@@ -8,7 +8,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from reap.appdata import Apps
+from reap.appdata import CARD, Apps
 from reap.config.library import Library, library_of
 from reap.config.paths import volume_of, your_folder
 from reap.errors import LibraryError
@@ -164,17 +164,20 @@ class _LibraryStep:
         plan.idle = False
 
     def _files_or_games(
-        self, plan: StepPlan, kind: str, root: str, setting: str, folders: dict[str, str], taken: dict[str, int]
+        self, run: DeviceRun, plan: StepPlan, kind: str, root: str, setting: str, folders: dict[str, str], taken: dict[str, int]
     ) -> bool:
         """System files or games: listed where the tools agree on the folder and there is room, else a problem. Whether
         nothing stands in their way."""
         report, what = plan.data.report, WORDS[kind]
         if (differ := disagreement(report, kind, root, folders)) is not None:
             theirs, ours = differ
+            yours = run.resolved.on_card.get(tuple(setting.split(".")))
+            written = f" ({yours})" if yours is not None else ""
             if ours == root:
-                fix = f"your copy tool puts {what} in {theirs} and {setting} is {ours}: set {setting} to {theirs}"
+                to = _to_write(report, theirs)
+                fix = f"your copy tool puts {what} in {theirs} and {setting} is {ours}{written}: set {setting} to {to}"
             else:
-                fix = f"your copy tool puts {what} in {theirs}, and reap's folder for them is {ours}"
+                fix = f"your copy tool puts {what} in {theirs}, and reap's folder for them is {ours}{written}"
             plan.problems.append(f"library: {fix}. No {what} are copied until they agree")
             return False
         if not any(each.send_files for each in report.of(kind)):
@@ -260,6 +263,13 @@ class _LibraryStep:
         return {**{each.system: each.send_bytes for each in got.of(kind) if each.send_files}, **gone}, list(gone)
 
 
+def _to_write(report: Report, folder: str) -> str:
+    """A folder of the tool's as your config would name it: with `card:` where it is on the device's SD card."""
+    card = report.storages.get("card")
+    on_card = card is not None and folder.startswith(f"{card.root}/")
+    return CARD + folder.removeprefix(f"{card.root}/") if on_card else folder
+
+
 def _free(here: Room) -> str:
     return f"{size(max(here.free, 0))} free, keeping {here.keep / 10**9:g}"
 
@@ -273,7 +283,7 @@ class LibraryFilesStep(_LibraryStep):
             return plan
         root = your_folder(run.values["device"]["storage"], run.values["settings"]["folders"]["system_files"])
         folders = {system: system for system in _systems(run)}
-        self._files_or_games(plan, "system_files", root, "settings.folders.system_files", folders, {})
+        self._files_or_games(run, plan, "system_files", root, "settings.folders.system_files", folders, {})
         transfers = plan.data.report.of("system_files")
         if any(each.send_files for each in transfers) and disagreement(plan.data.report, "system_files", root, folders) is None:
             plan.data.system_files = root, {f"{each.system}/{name}": size for each in transfers for name, size in each.names.items()}
@@ -315,7 +325,7 @@ class LibraryGamesStep(_LibraryStep):
         going = True
         if "games" in kinds:
             root = your_folder(run.values["device"]["storage"], run.values["settings"]["folders"]["roms"])
-            going = self._files_or_games(plan, "games", root, "settings.folders.roms", table, taken)
+            going = self._files_or_games(run, plan, "games", root, "settings.folders.roms", table, taken)
         for storage, count in plan.data.taken.items():
             taken[storage] = taken.get(storage, 0) + count
         if artwork is not None:

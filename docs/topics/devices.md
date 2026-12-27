@@ -165,7 +165,7 @@ look. A check is here only while both hold: no result, on any device, answers it
 What tests Android or an app, not the handheld, isn't repeated on another model or for another file.
 
 One is worth running on purpose: 52, which holds back Vulkan, and so every shader, on the Snapdragon 8 Gen 2. 62 needs only the next
-`reap apply` that imports the pack, and your tap, and 71 to 74 the first that copies your library. The rest wait for someone who uses that app on such a handheld.
+`reap apply` that imports the pack, and your tap, 71 to 74 the first that copies your library, and 75 a handheld with a card in it. The rest wait for someone who uses that app on such a handheld.
 
 The numbers are kept when a check is answered, so a number that isn't here is in [Results](#results). No check has the number 31.
 
@@ -197,6 +197,7 @@ The numbers are kept when a check is answered, so a number that isn't here is in
 | 72 | Ctrl-C stops a real copy, and the next `apply` goes on from there | If the tool goes on after reap has ended, or ends with a traceback, reap passes Ctrl-C on in another way. If reap goes on to the artwork, the tool ended with another exit code than 130, and reap has to know that one too. If the next `plan` lists as much as before, finished files aren't kept, and the line that says so goes. | In the middle of the copy of check 71, press Ctrl-C once: the tool ends with one line, reap says that you stopped the copy and how much is left, no artwork copy starts, and the prompt is back with what you type showing. Then `reap apply` copies the rest, and the file that was being written has its full size. |
 | 73 | ssh can ask for a password while a copy has the terminal | reap has the tool connect before it hands the terminal over, or says that a library needs an ssh key. | On a computer with no ssh key for the library's machine, run `reap apply` with games left: ssh's question shows each time it is asked, what you type doesn't, and the copy starts. |
 | 74 | Your copy tool copies the system files when `reap apply` starts it, and the settings step uses them | If a second `plan` still lists them, the tool and reap don't compare the same files. If an app's copy that `plan` listed fails with `run plan again`, the files arrive under other names or sizes than the report gave, and what reap counts on is corrected. | On a handheld whose `folders.system_files` is empty, with `library:` in the config and RetroArch and a system that needs a BIOS enabled: `reap plan` lists the system files and, on RetroArch's line, `once copied from your library`. `reap apply` ends with "system files for … systems copied", then "retroarch: copied … files". A second `plan` lists neither, and a game of that system starts ([library.md](library.md#the-system-files)). |
+| 75 | reap finds the SD card a folder written with `card:` is on | If `plan` says the device has no SD card, `sm list-volumes public` prints something else than reap reads, or adb's user may not run it, and reap reads the card's id another way. | On a handheld with a card in, set `folders.roms: card:ROMs` and run `reap config show`: the row shows `/storage/<the card's id>/ROMs (card:ROMs)`, and `adb shell ls /storage` lists that id ([settings.md](settings.md#a-folder-on-the-sd-card)). |
 
 ### Results
 

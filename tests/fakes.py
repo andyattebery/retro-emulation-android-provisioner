@@ -28,6 +28,13 @@ def device_props(**overrides: str) -> dict[str, str]:
     return props
 
 
+def with_card(device, volumes: str = "public:179,1 mounted 1234-ABCD\n"):
+    """The device, with these removable volumes as `sm list-volumes public` prints them, each mounted one's folder there."""
+    device.on("sm list-volumes public", lambda command: volumes)
+    device.remote_dirs |= {f"/storage/{line.split()[-1]}" for line in volumes.splitlines() if " mounted" in line}
+    return device
+
+
 class FakeDevice:
     """A scripted device, its files in `remote_files` and `remote_dirs`. It answers a command a test gave a handler (`on`), and:
 

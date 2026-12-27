@@ -3,7 +3,7 @@ pick (docs/topics/configuration.md#system-sets)."""
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from reap.config.builtin import Builtin
@@ -29,13 +29,15 @@ _YOURS = 4  # the lowest tier of yours: config.yaml's top level
 @dataclass(frozen=True)
 class Resolved:
     """One device's config: its merged `values`, the layer that set each (`sources`, by path), and the paths of those that
-    one of your own tiers set (`yours`)."""
+    one of your own tiers set (`yours`). `on_card` is what you wrote for each folder that `card:` put on the device's SD card, by path
+    (reap.config.card.put_on_card): `values` has where that is."""
 
     values: dict[str, Any]
     sources: dict[tuple[str, ...], str]
     family: str | None
     layers: tuple[str, ...]
     yours: frozenset[tuple[str, ...]] = frozenset()
+    on_card: dict[tuple[str, ...], str] = field(default_factory=dict)
 
 
 def merged_chipsets(builtin: Builtin, user: dict) -> dict:

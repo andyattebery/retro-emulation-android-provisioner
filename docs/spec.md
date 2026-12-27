@@ -261,7 +261,8 @@ checked, and on which device.
     beats a setting of yours at its own level, and a more specific level beats a less specific one.
   - `device.controller_mode` picks the handheld's controller arrangement, `xbox` unless you say
     otherwise.
-  - Folders are relative to `device.storage`, which is `/storage/emulated/0` unless you say otherwise.
+  - Folders are relative to `device.storage`, which is `/storage/emulated/0` unless you say otherwise. `card:ROMs` is the folder `ROMs` on
+    the device's SD card, whose path differs per card; `folders.roms` and `folders.system_files` take it.
     reap points each app at your folders where the app allows it. Saves and states an app fixes stay where it
     keeps them, and `plan` says where. A ROM, save or state folder set to `none`, for one app or for all, stays where
     the app keeps it.
