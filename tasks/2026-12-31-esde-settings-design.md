@@ -1,8 +1,8 @@
 # ES-DE settings: design
 
 ## Status: In progress
-Started: 2026-12-31 17:13 CST · Updated: 2026-12-31 17:28 CST
-Research and the design view are written; an independent review is reading the design. No decision is the user's yet.
+Started: 2026-12-31 17:13 CST · Updated: 2026-12-31 17:34 CST
+The design view is reviewed and its findings taken in; the five decisions go to the user on cards next.
 
 ## Goal
 
@@ -32,8 +32,9 @@ Mine, in writing the design; the user's five are in the design view and not made
   names for people (`Grid Covers`); the key takes the file's names.
 - **`linear-es-de` is the one theme taken as shipped.** The Android build files are closed; the list offers Modern and
   Slate to Android as downloads, and the source falls back to Linear by name. A device read settles it (check 4).
-- **Custom systems are not an "etc" candidate.** Every default emulator has a command of ES-DE's own; the old backlog
-  line (81) stays as it is.
+- **Custom systems are not an "etc" candidate.** Every default emulator has a command of ES-DE's own, by a rough check of
+  the 49 default systems against the scan's commands (the N64's through its core's build id); the old backlog line (81)
+  stays as it is.
 - **No sibling thread was asked for a device read.** The one read that would help (which themes are on a handheld) doesn't
   change the design's shape; the other checks write to the device.
 - **Rejected: writing `es_settings.xml` before ES-DE's first run.** reap finds the data folder by that file, and whether
@@ -48,6 +49,31 @@ Mine, in writing the design; the user's five are in the design view and not made
 - 2026-12-31 17:28 CST: design view written and committed (`eb17fe2`), seven pieces and five decisions. A fresh reviewer is reading
   it against the code and the research.
 
+- 2026-12-31 17:34 CST: the review came back with eleven findings and five smaller ones. Each was checked against its cited
+  lines (ES-DE's source for the transitions, the theme folders' order and the account; `settings/wanted.py` for a setting
+  reaching every app; `writing.md` for the options record) and taken in; the design's last section says what became of
+  each. Three changed the design's shape: the account is its own `accounts:` block and not a setting; a secret is outside
+  the left-on-the-device rule, so nothing made from one is recorded; `transitions` takes ES-DE's own three.
+- 2026-12-31 17:34 CST: the Obtainium settings thread sent eight requirements for the secrets scheme (its token goes into a file the
+  user picks on the handheld). All eight are in piece 1 as general rules: a secret on its way, never on a command line,
+  never in an error, dropped as it is read back, an empty look-up is a problem, `none` to opt out, and one hash function
+  for an app reap can't read, with its cost. Answered it with where the scheme is.
+- 2026-12-31 17:34 CST: leftovers written to `tasks/backlog.md` (four lines under "Waits on a named plan", six under "Anyone, when
+  passing").
+
 ## Open / blocked
 
-(nothing yet)
+- The user's five decisions, then their approval of the design as a whole.
+- After approval: one message to the orchestration session with the branch, the commit and the first piece (piece 1).
+
+## Review of this task's two documents (2026-12-31)
+
+Read end to end after the review's findings went in.
+
+- **Names:** `accounts.screenscraper`, `apps.esde.theme`, `secret:`/`env:`/`command:`/`none`, `kept_on_device`,
+  `themes`/`downloaded_themes` are used the same way in the flow, "What you write", "File shapes" and the decisions.
+- **Structure:** the design view has the sections reap's two recent ones have: what it is for, pieces, flow, what you
+  write, what `plan` shows, enforced or convention, device checks, build order, decisions, not in these pieces, open,
+  the review's findings.
+- **Leftovers:** none in the documents; ten lines in the backlog.
+- **Goal:** the two required things (account, theme) each have a usable piece early (2 and 3); the "etc" is decision 5.

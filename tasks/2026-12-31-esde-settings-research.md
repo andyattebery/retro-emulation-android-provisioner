@@ -148,6 +148,9 @@ On Android, three folders, in this order:
    `Android/data/org.es_de.frontend/files/themes`, seen on a Thor on 2026-10-14
    (`tasks/2026-10-14-esde-scanner.md:85`). The downloader writes only here (`GuiThemeDownloader.cpp:186-187`).
 
+A theme found in a later folder replaces one of the same name from an earlier folder (`sThemes[theme.getName()] = theme`,
+`ThemeData.cpp:960`), so the downloader's copy is the one ES-DE loads.
+
 A folder is a theme when it holds a `capabilities.xml` (`ThemeData.cpp:1203`, `:1756`). A folder named `themes-list`,
 or ending in `disabled` in any case, is passed over (`:916-920`). The `UserThemeDirectory` key is not in an Android
 build.
@@ -160,7 +163,11 @@ build.
   `Theme` whose folder isn't there: ES-DE would undo it, and `plan` would list it again on every run.
 - `ThemeVariant`, `ThemeColorScheme`, `ThemeFontSize`, `ThemeAspectRatio`: each is used when the theme's
   `capabilities.xml` declares that name, else the theme's first (`ThemeData.cpp:694-746`). The key isn't rewritten.
-  `ThemeAspectRatio` and `ThemeTransitions` also take `automatic`.
+  `ThemeAspectRatio` also takes `automatic`.
+- `ThemeTransitions` takes `automatic`, a transition profile the theme declares and marks selectable
+  (`GuiMenu.cpp:461`), or one of ES-DE's own three, `builtin-instant`, `builtin-slide`, `builtin-fade`
+  (`ThemeData.cpp:54-57`), unless the theme's `suppressTransitionProfiles` names it (`ThemeData.cpp:1101-1105`,
+  `GuiMenu.cpp:482-502`). Found by the design's review.
 
 ### A theme's own choices: `capabilities.xml`
 
@@ -219,8 +226,8 @@ and the default of `Theme`.
 
 - **Three keys of `es_settings.xml`,** written as every text key is, in the clear: `<string name="…" value="…" />`
   (`Settings.cpp`, `saveFile`; the scanner checks the writer's tokens, `esde.py:79-88`). ES-DE sends them with each
-  request (`ScreenScraper.cpp:892-901`) only while `ScraperUseAccountScreenScraper` is true, which is its default, and
-  the user name isn't empty.
+  request (`ScreenScraper.cpp:892-903`) only while `ScraperUseAccountScreenScraper` is true, which is its default, and
+  neither the user name nor the password is empty (`:898`).
 - **In ES-DE:** Main menu > Scraper > Account settings: "ScreenScraper username", "ScreenScraper password", "Use this
   account for ScreenScraper" (`GuiScraperMenu.cpp:173-221`).
 - **No token, no login step.** The password stays in the file; nothing is traded for it. So reap can compare what is
@@ -232,7 +239,7 @@ and the default of `Theme`.
   Dolphin 6, PPSSPP 5, Flycast 3, melonDS 3, WatermelonDS 5, ARMSX2 1, hakuX 0. **RetroAchievements is a user name and a
   token everywhere but RetroArch,** which alone has a password key: Dolphin `Achievements/Username` and `ApiToken`,
   Flycast `achievements/UserName` and `Token`, PPSSPP `AchievementsUserName` and `AchievementsToken`, melonDS
-  `ra_username` and `ra_token`. A token is made by the app's own login, so reap can't set one from a password.
+  `ra_username` and `ra_token`, WatermelonDS the same two. A token is made by the app's own login, so reap can't set one from a password.
 
 ## 5. What the two older projects know about ES-DE
 
