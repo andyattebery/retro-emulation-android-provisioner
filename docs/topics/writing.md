@@ -39,7 +39,8 @@ Within the step:
       [Moving a place to your folder](#moving-a-place-to-your-folder), then the files it has one of per core,
       per folder or per system ([ES-DE and RetroArch's cores](#es-de-and-retroarchs-cores)), its shader presets, and
       your [system files](#system-files).
-   6. **Write,** in `apply` only: the managed keys, then a read-back; then the system files to copy. An instruction is
+   6. **Write,** in `apply` only: a [theme](#a-theme-copied-from-your-computer) to copy; the managed keys, then a read-back; then the system
+      files to copy. An instruction is
       listed once for each text, but one reap can see isn't done, such as a folder to pick, on every run until it's done
       ([What reap records](#what-reap-records)).
 
@@ -69,6 +70,7 @@ What `plan` prints for the step, in the column style of every step (an action, t
   pick             ppsspp         pick /storage/emulated/0/Emulators/PPSSPP as ppsspp's data folder
   pick             armsx2         pick /storage/emulated/0/ROMs/ps2 as armsx2's roms folder (it has ROMs/psx)
   copy             retroarch      3 files /storage/emulated/0/BIOS/sega_cd -> /storage/emulated/0/RetroArch/system   (once copied from your library)
+  copy theme       esde           art-book-next-es-de -> /storage/emulated/0/ES-DE/themes   (318.0 MB, 4,180 files)
   warning          duckstation    sony_playstation may not work without a file of 512 KiB, 4089584 bytes or 4 MiB: none in /storage/emulated/0/BIOS/sony_playstation
   by hand          melonds        controls.layout: Settings > Input > Key mapping, after Clear on each of these rows: A, B, X, Y = A on the south button, B east, X west, Y north
   warning          writing settings closes retroarch and esde: save any game in progress first
@@ -87,13 +89,15 @@ What `plan` prints for the step, in the column style of every step (an action, t
 - **`move`:** with `--move-files`, the items `apply` moves from a folder a place leaves to the new one
   ([Moving files when a folder changes](#moving-files-when-a-folder-changes)), in place of that folder's
   warning.
+- **`copy theme`:** a frontend's theme that `apply` copies from your workspace, where it goes, and its size
+  ([A theme copied from your computer](#a-theme-copied-from-your-computer)).
 - **`copy`:** one system's files that `apply` copies into the app's folder ([System files](#system-files)). `(once copied from your
   library)` at its end says they aren't on the device yet ([library.md](library.md#the-system-files)).
 - **`pick`:** an instruction to pick a folder in the app's picker; reap creates the folder first. `(it has ROMs/psx)` at its
   end names a wrong ROM folder the app holds ([The ROM folder an app is asked for](#the-rom-folder-an-app-is-asked-for)).
 - **`by hand`:** any other instruction. `(it has Auto)` at its end is the value the app has now, for a setting of yours a
   settings copy shows undone ([Reading a setting back](#reading-a-setting-back)).
-- **`remove`:** a copy of a file that a stopped run left, and **`empty`:** an original that still holds a secret
+- **`remove`:** a copy of a file, or of a theme, that a stopped run left, and **`empty`:** an original that still holds a secret
   ([Secrets](#secrets)). `apply` sees to both before the step's other work.
 - **`warning`:** for an app, the items left in a folder a place leaves, a system that needs a system file and has none, and
   a system file of yours that can't be used as it is ([System files](#system-files)); for the step, once, the apps `apply`
@@ -769,10 +773,11 @@ of ES-DE's mapping names ([scanning.md](scanning.md#appyaml-the-mapping)):
   So reap lists the theme's folders over adb, in the order ES-DE prefers them: first the one its downloader fills,
   `Android/data/org.es_de.frontend/files/themes`, then `themes/` in its data folder. A theme is there when its folder holds a
   `capabilities.xml`. adb can't list the folder inside the app, so the theme ES-DE falls back to, `linear-es-de`, counts as there.
+- **One that isn't there and is in your workspace's `themes/`** is copied first ([below](#a-theme-copied-from-your-computer)).
 - **A theme that is nowhere** is an instruction on every run until it is there, `theme: Main menu > UI Settings > Theme downloader:
   download <name>`, with a note that the theme's settings wait for it. None of its keys is listed or written.
-- **Each choice is checked** against what the theme declares: in the `capabilities.xml` reap read on the device, or, for
-  `linear-es-de` with no copy there, in the stored scan ([scanning.md](scanning.md#themes)). One it hasn't got is a problem, `esde:
+- **Each choice is checked** against what the theme declares: in the `capabilities.xml` reap read on the device; in the one on your
+  computer, for a theme to be copied; or, for `linear-es-de` with no copy on the device, in the stored scan ([scanning.md](scanning.md#themes)). One it hasn't got is a problem, `esde:
   <name> has no variant 'grid'; it has: …`, and so is one it keeps from being chosen. That key isn't written, and the theme's others are.
 - **A `capabilities.xml` reap can't read or follow** is a problem, and none of the theme's keys is written.
 - **The name is written as the folder spells it,** whatever case the config has.
@@ -782,6 +787,36 @@ of ES-DE's mapping names ([scanning.md](scanning.md#appyaml-the-mapping)):
   said of the theme: its settings wait for the pick, which a note says ([Moving files when a folder
   changes](#moving-files-when-a-folder-changes)).
 - **Afterwards they are keys like any other** in the file: one you change in ES-DE's menu is listed, and put back by the next `apply`.
+
+#### A theme copied from your computer
+
+A theme that is in neither of the device's two folders, and isn't the one that ships in ES-DE, is looked for in `themes/` in your workspace
+([cli.md](cli.md#workspace)), by its name in any case. One that is there with a `capabilities.xml` at its top is copied into `themes/` in
+ES-DE's data folder, the place the mapping's `theme.copy_to` names, and its keys are listed with the copy:
+
+```
+  copy theme       esde           art-book-next-es-de -> /storage/emulated/0/ES-DE/themes   (318.0 MB, 4,180 files)
+  set              esde           es_settings.xml          Theme                          'linear-es-de' -> 'art-book-next-es-de'   (apps.esde.theme)
+```
+
+- **When:** in `apply`, before any of ES-DE's files is written, and with ES-DE left as it is, since a theme that is new to it changes nothing it
+  has open. The theme's keys are written only if the copy ended well; the file's other keys are written all the same.
+- **Only once ES-DE has made `es_settings.xml`,** which is how reap knows where the data folder is, and only once you have picked the data folder your
+  config names. Until then the line says what the copy waits for, `; once you have opened esde and it has made es_settings.xml` or
+  `; once you have picked its data folder`, and so does the outcome of an `apply`, which copies nothing and is pending.
+- **Staged, then named:** the theme's files are pushed into `<name>.reap-tmp` beside its place, `capabilities.xml` last, since ES-DE takes
+  any folder that holds one for a theme. Each file's size is compared with the one on your computer, and then the folder gets its name.
+- **A copy that fails** is removed, and is an outcome that fails. One that was stopped, by Ctrl-C or a device unplugged, leaves the staged folder.
+  The next run lists it as `remove`, whatever your config says by then, removes it, and starts the copy again.
+- **Never over a theme that is there.** Where the data folder's `themes/` has a folder of that name with no `capabilities.xml`, which is no theme to ES-DE,
+  `plan` has a problem that says to remove it.
+- **The check for room:** the files' sizes, with 1 GB to be left free on that storage, by what `df` says is free there. The 1 GB covers what a card
+  takes beyond a file's own size, and what Android itself needs. A theme that doesn't fit is a problem, `esde: art-book-next-es-de needs
+  318.0 MB and internal storage has 1.1 GB free, 1.0 GB of it to be left free: not copied`, and none of its keys is listed.
+- **What is copied** is the whole folder but a `.git` at its top, which a theme got by `git clone` has and ES-DE has no use for. A folder that holds a link
+  is a problem that names it: adb would send the link, and shared storage can't hold one.
+- **A theme's folder in `themes/` without a `capabilities.xml`** at its top gets a note, since the theme may be one folder further down, and the
+  theme stays yours to download.
 
 ### RetroArch's per-core and per-system files
 
@@ -1468,6 +1503,8 @@ per-system files](#retroarchs-per-core-and-per-system-files)), and `none` there 
   your config no longer names for a file there too: one you put back counts as new, while the value in the file still counts as reap's. So does a value of reap's that a new
   system's file has from its core's. A file made again starts a new record
   ([RetroArch's core options files](#retroarchs-core-options-files)).
+- **`themes` in `state.json`,** by app key: `copied.<theme>`, for each theme reap copied to the device: `from`, its folder in your workspace, and `at`, when. It
+  says which themes came from reap; reap goes by the folders on the device, not by this.
 - **Originals,** in `var/devices/<serial>/originals/<package>/<path on the device>`: each file as it
   was before reap first changed it, less its [secrets](#secrets). Apart from emptying those, reap never changes an original. So
   putting one back doesn't bring back an account you had typed in the app.
@@ -1482,7 +1519,7 @@ recorded. A core's options are the exception: they are read each run and recorde
 - **A file that can't be found, read, parsed or written** fails that file's settings, a theme's `capabilities.xml` the theme's keys. A settings copy that can't be is a note
   at most ([Reading a setting back](#reading-a-setting-back)).
 - **A command the device refuses** (it exits non-zero while the device still answers) fails what it was
-  for: a file, a folder's move, the copying of a system's files, the controller mode, or, while `apply` works an app out
+  for: a file, a folder's move, the copying of a system's files or of a theme, the controller mode, or, while `apply` works an app out
   again, that app. The rest carry on. After a failed command reap sends `true`; when that fails too, adb has lost the
   device.
 - **An app's mapping that doesn't load** is that app's problem; the other apps carry on.
@@ -1505,7 +1542,8 @@ These add to the rules in [install.md](install.md#safety-rules):
 - it deletes no file on the device except its own temporary copies (`<file>.reap-tmp`: a settings file's is removed
   whether or not it could be copied into the file, and one a lost device kept is removed by the next `apply` that reads the
   file and where it can hold a [secret](#secrets), and written over when reap next writes the file; a system file's takes the file's name,
-  or is removed when the copy fails, and stays for the next copy to write over when the device is lost), and the files it
+  or is removed when the copy fails, and stays for the next copy to write over when the device is lost; a theme's is a folder, which takes the
+  theme's name, or is removed when the copy fails or by the next `apply`), and the files it
   moves with `--move-files`, never over a file already there and never out of a folder something else uses ([Moving files when
   a folder changes](#moving-files-when-a-folder-changes)). It writes into an app's file rather than replacing it, so the file
   keeps the app's owner and mode; a file it creates, one of a core, a folder or a system or [one the app makes only as it
@@ -1519,4 +1557,4 @@ These add to the rules in [install.md](install.md#safety-rules):
 - in `apply`, it closes an app, ending with a force-stop, before it moves or writes the app's files, reads
   them again, and the app stays closed until reap is done. A normal exit can rewrite the app's files:
   RetroArch rewrites `retroarch.cfg` on exit, and Cemu writes `settings.xml` on exit. A system file reap copies in is new to
-  the app, so a copy alone closes nothing.
+  the app, and so is a theme, so a copy alone closes nothing.
