@@ -17,7 +17,8 @@ _TYPED = (
 )
 SECRET_NAME = re.compile(r"[A-Za-z0-9_.-]+")
 _ENV_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
-_TOKEN = re.compile(r"gh[opsur]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}")  # GitHub's tokens, told by how they start
+# GitHub's tokens, told by how they start and how long they run on without a `_`, which a name such as `github_pat_for_my_handheld` doesn't
+_TOKEN = re.compile(r"gh[opsur]_[a-z0-9]{36,}|github_pat_[a-z0-9]{20,}\w*", re.ASCII | re.IGNORECASE)
 
 
 class Reference(NamedTuple):

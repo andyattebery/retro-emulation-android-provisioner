@@ -200,6 +200,7 @@ def refusing(request):
     (BAD, None, "GitHub refuses it: it's mistyped, has expired or was revoked"),
     (GOOD, lambda request: Response(403, RATE_LIMIT, {}, b""), f"GitHub couldn't be asked: {RATE_LIMIT}: HTTP 403"),
     (GOOD, refusing, f"GitHub couldn't be asked: {RATE_LIMIT}: timed out"),
+    (GOOD, lambda request: Response(200, f"http://x.example/?t={GOOD}", {}, b""), "GitHub couldn't be asked: refusing http://x.example/?t=(the token): reap only uses HTTPS"),
     (GOOD, lambda request: Response(200, RATE_LIMIT, {}, b"[]"), "api.github.com sent an unexpected rate_limit answer"),
     *((value, None, "GitHub wasn't asked: it holds a character no token has, such as a space or a line break")
       for value in (f"{GOOD}\n", f"{GOOD} ", f"{GOOD}\u2014", f"{GOOD}\t")),

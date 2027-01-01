@@ -35,10 +35,9 @@ def _named(builtin, user) -> list[dict[tuple[str, ...], str]]:
     return [named_secrets(tier, builtin.apps) for tier in (user, *user.get("profiles", []))]
 
 
-def _secrets_checks(ctx, tiers) -> list[Check]:
+def _secrets_checks(ctx, tiers, secrets: Secrets) -> list[Check]:
     """One line for the secrets, or one for each that is wrong (docs/topics/configuration.md#secrets). No command is run: it could ask you
     to unlock something."""
-    secrets = Secrets(ctx.workspace.secrets_path)
     named = dict.fromkeys(value for tier in tiers for value in tier.values())
     wrong = [why for value in named if (why := secrets.missing(value)) is not None]
     said = "your config names none"
@@ -60,10 +59,9 @@ def _left(http) -> str:
     return f"{limit['remaining']} of {limit['limit']} API requests left"
 
 
-def _token_checks(ctx, tokens: list[str]) -> list[Check]:
+def _token_checks(ctx, tokens: list[str], secrets: Secrets) -> list[Check]:
     """What GitHub says of each different token your config has for Obtainium (docs/topics/obtainium.md#your-github-token), asked with that token
     and never with reap's own. One that can't be looked up is in the secrets lines, and no command is run."""
-    secrets = Secrets(ctx.workspace.secrets_path)
     checks, names = [], {}
     for named in dict.fromkeys(tokens):
         if secrets.missing(named) is not None:
@@ -73,21 +71,27 @@ def _token_checks(ctx, tokens: list[str]) -> list[Check]:
         else:
             names.setdefault(secrets.look_up(named), []).append(named)
     for token, same in names.items():
-        whose = " and ".join(same)
-        if not _ONE_WORD.fullmatch(token):
-            checks.append(Check(False, TOKEN_CHECK, f"{whose}: GitHub wasn't asked: it holds a character no token has, such as a space or a line break"))
-            continue
-        try:
-            checks.append(Check(True, TOKEN_CHECK, f"{whose}: GitHub takes it; {_left(ctx.http.with_token(token))}"))
-        except NetError as exc:
-            why = "GitHub refuses it: it's mistyped, has expired or was revoked" if exc.status == 401 else f"GitHub couldn't be asked: {exc}"
-            checks.append(Check(False, TOKEN_CHECK, f"{whose}: {why}"))
-        except (KeyError, TypeError, ValueError):
-            checks.append(Check(False, TOKEN_CHECK, f"{whose}: api.github.com sent an unexpected rate_limit answer"))
+        ok, said = _asked(ctx.http, token)
+        said = said.replace(token, "(the token)")  # an answer or a redirect could quote it back
+        checks.append(Check(ok, TOKEN_CHECK, f"{' and '.join(same)}: {said}"))
     return checks
 
 
-def local_checks(ctx) -> tuple[list[Check], list[str]]:
+def _asked(http, token: str) -> tuple[bool, str]:
+    """Whether GitHub takes a token, and what to say of it."""
+    if not _ONE_WORD.fullmatch(token):
+        return False, "GitHub wasn't asked: it holds a character no token has, such as a space or a line break"
+    try:
+        return True, f"GitHub takes it; {_left(http.with_token(token))}"
+    except NetError as exc:
+        if exc.status == 401:
+            return False, "GitHub refuses it: it's mistyped, has expired or was revoked"
+        return False, f"GitHub couldn't be asked: {exc}"
+    except (KeyError, TypeError, ValueError):
+        return False, "api.github.com sent an unexpected rate_limit answer"
+
+
+def local_checks(ctx, secrets: Secrets) -> tuple[list[Check], list[str]]:
     """What needs no network, and the tokens your config names for Obtainium."""
     checks, tokens = [], []
     version = ctx.adb.version()
@@ -121,7 +125,7 @@ def local_checks(ctx) -> tuple[list[Check], list[str]]:
             checks.append(Check(True, "config", "no config.yaml (built-in defaults only)"))
         tiers = _named(builtin, user)
         tokens = [tier[OBTAINIUM_TOKEN] for tier in tiers if OBTAINIUM_TOKEN in tier]
-        checks += _secrets_checks(ctx, tiers)
+        checks += _secrets_checks(ctx, tiers, secrets)
         configured = user.get("extra_apks", {}).get("dir", builtin.defaults["extra_apks"]["dir"])
         folder = ctx.workspace.extra_apks_dir(configured)
         if not folder.is_dir():
@@ -139,7 +143,7 @@ def local_checks(ctx) -> tuple[list[Check], list[str]]:
     return checks, tokens
 
 
-def network_checks(ctx, tokens: list[str]) -> list[Check]:
+def network_checks(ctx, tokens: list[str], secrets: Secrets) -> list[Check]:
     checks = []
     try:
         left = _left(ctx.http)
@@ -150,7 +154,7 @@ def network_checks(ctx, tokens: list[str]) -> list[Check]:
     else:
         token = "with GITHUB_TOKEN" if ctx.http.has_token else "anonymous; set GITHUB_TOKEN for more"
         checks.append(Check(True, "github", f"{left} ({token})"))
-    checks += _token_checks(ctx, tokens)
+    checks += _token_checks(ctx, tokens, secrets)
     try:
         ctx.http.get("https://buildbot.libretro.com/nightly/android/latest/arm64-v8a/.index-extended")
         checks.append(Check(True, "buildbot", "buildbot.libretro.com reachable"))
@@ -160,8 +164,9 @@ def network_checks(ctx, tokens: list[str]) -> list[Check]:
 
 
 def run(ctx, args) -> int:
-    checks, tokens = local_checks(ctx)
-    checks += network_checks(ctx, tokens)
+    secrets = Secrets(ctx.workspace.secrets_path)
+    checks, tokens = local_checks(ctx, secrets)
+    checks += network_checks(ctx, tokens, secrets)
     for check in checks:
         print(f"{'ok  ' if check.ok else 'FAIL'}  {check.name}: {check.detail}", file=ctx.out)
     return 0 if all(check.ok for check in checks) else 1
