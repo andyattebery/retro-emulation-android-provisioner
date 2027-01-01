@@ -627,11 +627,11 @@ def test_an_app_whose_install_failed_gets_one_failed_outcome(tmp_path):
     assert not [c for c in b.dev.commands if c.startswith(("monkey -p ", "am force-stop "))]
 
 
-def test_another_build_and_a_newer_version_are_noted_and_written_anyway(nova):
+def test_another_build_and_another_version_are_noted_and_written_anyway(nova):
     install(nova.dev, RETROARCH, 33, "1.23.0", granted=(READ, WRITE))
     plan = nova.step.plan(nova.run, nova.earlier)
     assert "retroarch: installed build targets SDK 33, the facts describe SDK 28; written anyway" in plan.notes
-    assert "retroarch: 1.23.0 is newer than its mapping (1.22.2); written anyway" in plan.notes
+    assert "retroarch: 1.23.0 isn't the version its mapping describes (1.22.2); written anyway" in plan.notes
     assert len(set_lines(plan)) == 13
     install(nova.dev, RETROARCH, 28, "1.22.2_GIT", granted=(READ, WRITE))  # the version name the build reports
     assert not [n for n in nova.step.plan(nova.run, nova.earlier).notes if "written anyway" in n]
@@ -670,9 +670,27 @@ def test_a_version_with_or_without_a_leading_v_is_the_reviewed_one(tmp_path):
     assert reviewed.startswith("v")
     for version in (reviewed, reviewed[1:]):
         install(b.dev, PPSSPP, 37, version, uid=10123)
-        assert not [n for n in b.step.plan(b.run, b.earlier).notes if "newer than its mapping" in n]
-    install(b.dev, PPSSPP, 37, "99.0", uid=10123)
-    assert f"ppsspp: 99.0 is newer than its mapping ({reviewed}); written anyway" in b.step.plan(b.run, b.earlier).notes
+        assert not [n for n in b.step.plan(b.run, b.earlier).notes if "its mapping describes" in n]
+    for version in ("99.0", "v1.20.4"):  # a newer one and an older one
+        install(b.dev, PPSSPP, 37, version, uid=10123)
+        assert f"ppsspp: {version} isn't the version its mapping describes ({reviewed}); written anyway" in b.step.plan(b.run, b.earlier).notes
+
+
+def test_an_app_this_run_upgrades_is_judged_by_the_build_it_gets(tmp_path):
+    def noted(new, sdk):
+        folder = tmp_path / new
+        app = planned(folder, "ppsspp", PPSSPP, outcome="upgrade", target_sdk=sdk, permissions=())
+        app.apk_path.write_bytes(make_apk(PPSSPP, 2, new, target_sdk=sdk))
+        dev = nova_device()
+        install(dev, PPSSPP, 34, "v1.20.4", uid=10123)  # another version, of another build, than the mapping describes
+        b = bench(folder, dev, [replace(app, apk=inspect_apk(app.apk_path))], config=PSP)
+        return [note for note in b.step.plan(b.run, b.earlier).notes if note.endswith("written anyway")]
+
+    assert noted("v2.0.2", 37) == []
+    assert noted("v9.9", 38) == [
+        "ppsspp: installed build targets SDK 38, the facts describe SDK 37; written anyway",
+        "ppsspp: v9.9 isn't the version its mapping describes (v2.0.2); written anyway",
+    ]
 
 
 FIRST_RUN ="ppsspp: its first run asks you to pick its data folder; its settings follow on the next run"

@@ -386,9 +386,8 @@ From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-w
   PPSSPP's `_constants` is a third. So with the `#if` conditions (`flycastoptions._condition_in`, PPSSPP's and ES-DE's own),
   and `flycast._function`, which overlaps `cpp.method`. Since shader plan S1, `cpp.if_holds` reads a `#if` by C's rules
   (RetroArch's scanner uses it), and each of those, and Dolphin's, could pass it its own names. (plans/2026-12-22-flycast-scanner.md; the branch's final review)
-- 2026-12-22 flycast plan → whoever next changes the "newer than its mapping" comparison (a plain prefix; see the 1.20.45
-  line): it says "newer" of any name that doesn't match, an older one too, and a development build named by `git describe`
-  (`v2.7-124-g…`) passes as `v2.7`. (src/reap/settings/step.py, `_build_notes`; plans/2026-12-22-flycast-scanner.md)
+- 2026-12-22 flycast plan → whoever next changes the comparison behind "isn't the version its mapping describes" (a plain prefix; see the 1.20.45
+  line): a development build named by `git describe` (`v2.7-124-g…`) passes as `v2.7`. (src/reap/settings/step.py, `_build_notes`; plans/2026-12-22-flycast-scanner.md)
 - 2026-12-23 display plan 3 → the next change to the melonDS family's scanner: melonDS's and WatermelonDS's readers don't give `menu_path`, so their display
   lines keep a typed path. The change that gives a key one takes its line's `where` out too, or the mapping won't load. (plans/2026-12-23-display-3-armsx2-hakux-design.md)
 - 2026-12-24 display plan 3 → whoever needs the label or the place of a setting on another of ARMSX2's tabs: the app's settings
@@ -579,7 +578,8 @@ From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-w
   (src/reap/settings/moving.py, `_rom_roots`, `_roms_in`)
 - 2026-12-22 dolphin-step branch review: with no `data_folder` for PPSSPP, a second `plan` before you have opened it
   says `controls.ini is nowhere reap can see`, a problem, where the first said its settings follow on the next run: the
-  first run counts as still to come only in the run that installs the app. (src/reap/settings/step.py, `_files`)
+  first run counts as still to come only in the run that installs the app. Every new handheld meets it: `plan` exits 1 and `apply` has two FAIL lines until
+  PPSSPP is opened, while `by-hand` rightly says to open it (tasks/2027-01-01-dress-rehearsal.md, finding 2). (src/reap/settings/step.py, `_files`)
 - 2026-12-22 refactor-split: lines written before that date name `settings/step.py`, `appdata.py` and `scan/apps/android.py`
   for code that has moved; the map of where is in tasks/2026-12-22-refactor-split.md, "Old-to-new map".
 - 2026-12-22 refactor-split: `settings/places.py` imports `absolute` and doesn't use it. (src/reap/settings/places.py)
@@ -773,11 +773,8 @@ Recovered from the earlier runs' task files on 2026-10-17 (`tasks/2026-10-17-bac
   the old folder, with no note (ARMSX2: Custom folder, then Internal). A ROM folder taken out of the app's library
   keeps its grant too, so it still reads as picked. When the marker is in both the granted folder and
   the `at` folder, say so for both, as for a place moved privately. (tasks/2026-12-22-armsx2-scanner-run.md)
-- 2026-12-22 armsx2 run: two texts for every app: an installed version older than the mapping's is called "newer than its
-  mapping", and a hotkey set to `none` reads `= none` where the app says "Not set".
+- 2026-12-22 armsx2 run: a hotkey set to `none` reads `= none` where the app says "Not set".
   (tasks/2026-12-22-armsx2-scanner-run.md)
-- 2026-12-22 ppsspp-2-0-2: a device on an older version than the mapping's gets the note `<app>: v1.20.4 is newer than its
-  mapping (v2.0.2)`: `step._build_notes` only tests that the two differ. (tasks/2026-12-22-ppsspp-2-0-2.md)
 
 From the Dolphin design, 2026-12-22 (R2 of the GC/PS2 goal):
 
@@ -1046,8 +1043,6 @@ From the app releases sweep, 2026-12-25 (`tasks/2026-12-25-app-releases-sweep.md
   alone doesn't. (docs/topics/devices.md; tasks/2026-12-25-dolphin-hotkeys.md)
 - 2026-12-25 app-releases-sweep → the next change to ARMSX2's scanner: a text in frame generation's own file, `I18nLsfg.kt`, could replace one in the
   maps it reads, and the scan wouldn't notice. None does at 3.0.6. (src/reap/scan/apps/armsx2settings.py, `_ENGLISH`)
-- 2026-12-25 app-releases-sweep → whoever changes the "newer than its mapping" note: a handheld still on ARMSX2 3.0.5 or Dolphin 2609b is now told so, though it
-  is older. The same as the 2026-12-22 armsx2 run's line. (src/reap/settings/step.py, `_build_notes`)
 
 From core options piece 1, the reader, 2026-12-25 (`tasks/2026-12-25-core-options-reader.md`):
 - 2026-12-25 core-options reader, updated by core-options built check → whoever doubts a build judgement: libretro's shared CI templates, which the arm64 jobs
@@ -1193,3 +1188,29 @@ From the token in the config, piece 2 of Obtainium's settings, 2026-12-31 (`task
 - 2026-12-31 obtainium token's review → whoever next touches the config's checks: an unknown name with nothing after it is still shown under `library`, `systems.<system>.library`, `shaders`, `theme`, `match` and a core's
   `builds`, where configuration.md says a name is shown only where it has a value. From before this piece. (src/reap/config/validate.py, the calls of `unknown` with no `value`)
 - 2026-12-31 obtainium token's review → anyone, when passing: an answer from GitHub nested thousands deep ends `reap doctor` in a traceback, which holds no token. (src/reap/net.py, `Response.json`)
+
+### From the dress rehearsal of 2027-01-01
+
+Each is a finding of tasks/2027-01-01-dress-rehearsal.md, by its number there.
+
+- 2027-01-01 dress rehearsal → the Nova checks, before the first real `apply` (finding 1): `reap-scan models probe --screen` on the Nova. Without it none of 20 systems gets whole-number
+  scaling there, and `auto` gives no app a resolution. The same read as the 2026-12-23 display plan 1 line.
+- 2027-01-01 dress rehearsal → anyone, when passing (finding 1): `no screen facts for this model: nothing that depends on the screen is worked out` names no setting, not even one your
+  config sets, such as `display.integer_scale: true`. (src/reap/settings/step.py)
+- 2027-01-01 dress rehearsal → whoever next works on the DS apps' places (finding 3): WatermelonDS is listed `set watermelonds's save_state_location to <your states folder> in the app`, and its stored scan
+  has that key as a choice of three (`Save file directory`, `ROM directory`, `Internal directory`), which takes no folder. The saves pick beside it says `first set use_rom_dir = false in the app`, where
+  the app shows `Save next to ROM file`. Both names on screen are in the scan. (src/reap/settings/places.py, the `preference` mover and `needs`)
+- 2027-01-01 dress rehearsal → whoever next works on the library's steps (finding 4): games or system files that don't fit are a problem in the plan alone. `apply` then prints only `ok`
+  lines and exits 1, and nothing at its end says that no games were copied. (src/reap/library/step.py, src/reap/commands/plan_apply.py)
+- 2027-01-01 dress rehearsal → whoever next works on the library's steps (finding 5): on a new handheld the first `apply` goes into the games' copy, hours long, with the shaders, the core options,
+  ES-DE, PPSSPP and Flycast still to set up. Nothing on screen says that a second `reap apply` can run in another terminal meanwhile; only library.md does. (src/reap/library/step.py, `_copy`)
+- 2027-01-01 dress rehearsal → anyone, when passing (finding 6): Ctrl-C while the settings step writes says only that you stopped it, not which files it had written by then: a step's outcomes are shown as it
+  ends. The next `plan` is right. (src/reap/pipeline.py, `apply_device`)
+- 2027-01-01 dress rehearsal → the user, whether it's worth changing (finding 7): a `plan` with nothing left for reap to do is 73 lines, 34 of them `unchanged` and 32 notes that are the same on every run. Eleven are `no key for it`,
+  seven of those for one `display.integer_scale: true`, which reaches RetroArch alone; two are about ES-DE, which draws no game. (src/reap/settings/wanted.py)
+- 2027-01-01 dress rehearsal → anyone, when passing (finding 8): `by-hand` says `something failed in this device's plan, so an app may be missing here` also where a secret is missing or the games don't fit, when no app is.
+  (src/reap/pipeline.py, `render_by_hand`)
+- 2027-01-01 dress rehearsal → anyone, when passing (finding 9): with the theme's title in the config, `plan` lists `download A Title` in ES-DE and notes that `made-up-es-de` is the name to write. Done as
+  listed, the line stays for good. (src/reap/settings/theme.py)
+- 2027-01-01 dress rehearsal → anyone, when passing (finding 10): on an empty card, games that don't fit come with the note on games `of a set you no longer copy`. (src/reap/library/step.py, `_files_or_games`)
+- 2027-01-01 dress rehearsal → anyone, when passing (finding 11): another card in a handheld that is set up gives a note of its own for each of 12 folders of system files that `can't be compared yet`. (src/reap/settings/system_files.py)

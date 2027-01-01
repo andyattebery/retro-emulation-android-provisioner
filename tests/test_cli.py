@@ -27,6 +27,16 @@ def test_reap_error_is_reported_and_exits_1(monkeypatch):
     assert err.getvalue() == "reap: error: something specific went wrong\n"
 
 
+def test_ctrl_c_ends_a_command_with_a_line_and_exit_1(monkeypatch):
+    def run(ctx, args):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(cli, "commands", lambda: {"boom": (lambda sub: sub.add_parser("boom"), run)})
+    err = io.StringIO()
+    assert cli.main(["boom"], adb=object(), err=err) == 1
+    assert err.getvalue() == "\nreap: stopped by Ctrl-C\n"
+
+
 def test_usage_errors_exit_1_because_2_means_pending(capsys):
     for argv in (["no-such-command"], ["config"]):
         with pytest.raises(SystemExit) as exit_info:

@@ -78,17 +78,20 @@ def _controller(run: DeviceRun) -> tuple[Controller | None, str]:
 
 
 
-def _build_notes(key: str, mapping: Mapping, stored: StoredScan | None, info: PackageInfo | None) -> list[str]:
-    """Another build, or a newer version, than the mapping describes: written anyway (writing.md#the-file-route)."""
+def _build_notes(app_plan: AppPlan, mapping: Mapping, stored: StoredScan | None, info: PackageInfo | None, predicted: bool) -> list[str]:
+    """Another build, or another version, than the mapping describes: written anyway (writing.md#the-file-route). An app this run is to
+    upgrade is judged by the build it gets."""
     if info is None:
         return []
-    notes = []
+    key, notes = app_plan.want.key, []
+    if predicted and app_plan.outcome == "upgrade":
+        info = replace(info, version_name=app_plan.apk.version_name, target_sdk=app_plan.apk.target_sdk)
     built = stored.facts.build.target_sdk if stored is not None else None
     if built is not None and info.target_sdk is not None and built != info.target_sdk:
         notes.append(f"{key}: installed build targets SDK {info.target_sdk}, the facts describe SDK {built}; written anyway")
     reviewed = mapping.reviewed
     if reviewed is not None and not info.version_name.removeprefix("v").startswith(reviewed.version.removeprefix("v")):
-        notes.append(f"{key}: {info.version_name} is newer than its mapping ({reviewed.version}); written anyway")
+        notes.append(f"{key}: {info.version_name} isn't the version its mapping describes ({reviewed.version}); written anyway")
     return notes
 
 
@@ -503,7 +506,7 @@ class SettingsStep:
         info = package_info(run.device, package)
         work = AppWork(
             key, package, mapping, files=[], instructions=[], folders=[], found={},
-            notes=_build_notes(key, mapping, stored, info), problems=[], first_run=None,
+            notes=_build_notes(app_plan, mapping, stored, info, predicted), problems=[], first_run=None,
             first_install_time=info.first_install_time if info is not None else None,
             # the build the app has once the apps step has run: an upgrade in this run hasn't unpacked its bundle yet
             build=app_plan.apk.version_code if predicted and app_plan.outcome in CHANGES else run.installed.get(package),
