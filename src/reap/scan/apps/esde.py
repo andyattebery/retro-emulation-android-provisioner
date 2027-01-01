@@ -17,7 +17,9 @@ At the release's commit it reads:
 - es-core/src/ThemeData.cpp, ThemeData.h and utils/FileSystemUtil.cpp, and es-app/src/guis/GuiThemeDownloader.cpp: the folders it
   looks for themes in and which of them wins, the theme it falls back to, the folder names it passes over, its own
   transitions, font sizes and aspect ratios, the words it reads in a theme's capabilities.xml, and its theme list's address;
-- themes/<name>/capabilities.xml: what each theme in its source declares.
+- themes/<name>/capabilities.xml: what each theme in its source declares;
+- its seven menus, for each key's name on screen, its choices and the menu it is in (reap.scan.apps.esdemenus), with a sweep of every other source
+  file that sets a key.
 
 Facts the code states are checked by their tokens, and a token that has gone is a ScanError naming the file
 (docs/topics/scanning.md#building-or-fixing-a-scanner).
@@ -27,12 +29,14 @@ from __future__ import annotations
 
 import re
 import xml.etree.ElementTree as ET
+from dataclasses import replace
 
 from reap.appdata import (
     Alternative, Build, Command, Facts, Input, Key, Mover, Place, Scan, System, Theme, Themes, ThemeWords, UnreadableTheme, key_item, place_item,
     read_capabilities, system_item, theme_item,
 )
 from reap.errors import ScanError
+from reap.scan.apps import esdemenus
 from reap.scan.apps.cpp import compiled_lines, find, method, strip_comment
 from reap.scan.gitcache import GitCache
 from reap.scan.release import Release, highest_tag
@@ -60,10 +64,12 @@ FIND_RULES = "resources/systems/android/es_find_rules.xml"
 CFG = "es_settings.xml"
 GAMELIST = "gamelist.xml"
 
-# The macros an Android build defines, and every macro the #ifs of Settings.cpp and ThemeData.cpp may name; any other is a scanner problem.
-# USE_OPENGLES is inferred: CMake links OpenGL ES 3 only when GLES is on and ANDROID, so the closed Gradle build passes it.
-ANDROID_MACROS = frozenset({"__ANDROID__", "__linux__", "__unix__", "USE_OPENGLES"})
-KNOWN_MACROS = ANDROID_MACROS | {"__IOS__", "__APPLE__", "_WIN64", "__FreeBSD__", "STEAM_DECK", "RETRODECK", "VIDEO_HW_DECODING", "APPIMAGE_BUILD"}
+# The macros an Android build defines, and every macro the #ifs of the files read line by line may name; any other is a scanner problem.
+# USE_OPENGLES is inferred: CMake links OpenGL ES 3 only when GLES is on and ANDROID, so the closed Gradle build passes it. So is
+# APPLICATION_UPDATER: CMake's default, which it takes back for the builds it names, and _build checks that Android's isn't one.
+ANDROID_MACROS = frozenset({"__ANDROID__", "__linux__", "__unix__", "USE_OPENGLES", "APPLICATION_UPDATER"})
+KNOWN_MACROS = ANDROID_MACROS | {"__IOS__", "__APPLE__", "_WIN64", "__FreeBSD__", "STEAM_DECK", "RETRODECK", "VIDEO_HW_DECODING", "APPIMAGE_BUILD",
+                                 "__HAIKU__", "IS_PRERELEASE", "DEINIT_ON_LAUNCH", "GETTEXT_DUMMY_ENTRIES"}
 
 _TYPES = {"Bool": "bool", "Int": "int", "Float": "float", "String": "string"}
 _MAP = re.compile(r'^\s*m(Bool|Int|Float|String)Map\["([^"]+)"\]\s*=\s*\{(.*)$')
@@ -74,6 +80,7 @@ _STRING_DEFAULT = re.compile(r'^"((?:[^"\\]|\\.)*)"\s*,')
 _NUMBER = re.compile(r"^-?\d+(\.\d+)?f?$")
 _ARITHMETIC = re.compile(r"^(?!.*\*\*)[\d\s()*+\-]+$")  # digits and + - *, never **
 _PACKAGE = re.compile(r'ANDROID_APPLICATION_ID="([^"]+)"')
+_UPDATER_ON = 'option(APPLICATION_UPDATER "Set to OFF to build without the application updater" ON)'
 _VERSION = re.compile(r'#define PROGRAM_VERSION_STRING\s+"([^"]+)"')
 _EMULATOR = re.compile(r"%EMULATOR_([^%]+)%")  # ES-DE's own rule names: PLAY!, M64PLUS-FZ, MAME4DROID-2024
 _CORE = re.compile(r"/cores/([^/\s]+?)(?:_libretro_android|_libretro)\.so")  # mesen-s, bsnes-jg: a core may hold a hyphen
@@ -146,6 +153,7 @@ def scan(tree: Tree) -> Scan:
     _settings_file(settings, places, where)
     _gamelists(systemdata, read(GAMELIST_PARSER).splitlines(), places, keys, where)
     _folders(filedata, systemdata, {key.key[0] for key in keys if key.file == CFG}, places, where)
+    _menus(tree, keys, where)
     systems = _systems(read(SYSTEMS), read(FIND_RULES), where)
     build, where["build"] = _build(read(CMAKE).splitlines())
     version, where["version"] = _version(read(VERSION).splitlines())
@@ -246,6 +254,18 @@ def _keys(settings: list[str], skip: set[str], keys: list[Key], where: dict[str,
         raise ScanError(f"{SETTINGS}:{pending[0]}: the definition of {pending[2]} never closes")
     if not found:
         raise ScanError(f"{SETTINGS}: no keys found in setDefaults")
+
+
+def _menus(tree: Tree, keys: list[Key], where: dict[str, str]) -> None:
+    """Each key a menu sets, with what the menu says of it. One with a list of choices becomes an enum, held as the type it has."""
+    shown = esdemenus.read(tree, _condition, {key.key[0]: key for key in keys})
+    for index, key in enumerate(keys):
+        if (menu := shown.get(key.key[0])) is None:
+            continue
+        keys[index] = replace(key, label=menu.label, menu_path=menu.menu_path, scale=menu.scale)
+        if menu.values is not None:
+            keys[index] = replace(keys[index], type="enum", values=menu.values, held_as="int" if key.type == "int" else None)
+        where[key_item(CFG, key.key)] += f", {menu.where}"
 
 
 # --- places ------------------------------------------------------------------------------------------
@@ -490,7 +510,11 @@ def _themes(tree: Tree, places: dict[str, Place], where: dict[str, str]) -> Them
 
 def _build(cmake: list[str]) -> tuple[Build, str]:
     """The package CMake compiles in. ES-DE's Android build files are closed, so there is no flavor and no
-    target SDK to read; the APK carries them."""
+    target SDK to read; the APK carries them. It builds with the updater, whose menu row ANDROID_MACROS counts on."""
+    find(cmake, _UPDATER_ON, CMAKE, "the updater's option")
+    for off in [number for number, line in enumerate(cmake, 1) if re.match(r"\s*(?:set|unset|option)\s*\(\s*APPLICATION_UPDATER\b", line) and _UPDATER_ON not in line]:
+        if "ANDROID" in cmake[off - 2] or not cmake[off - 2].startswith("if("):
+            raise ScanError(f"{CMAKE}:{off}: the updater is off in a build this scanner doesn't know, Android's perhaps")
     for number, line in enumerate(cmake, 1):
         match = _PACKAGE.search(line)
         if match:

@@ -100,6 +100,8 @@ there ([install.md](install.md#storage-access)).
   the leading number. The encoder writes the template; `values` keep the number.
 - **`held_as`,** for an enum in a file that names each value's type, `es_settings_xml`: `int`, where the app holds the choice as a whole number,
   as ES-DE does its `ScreenRotate`. reap adds the key in that type's element. Left out for text.
+- **`scale`,** for a number the app's screen shows in another unit than its file holds: how many of the file's make one on the screen. `60000` for ES-DE's
+  `ScreensaverTimer`, set in minutes and kept in milliseconds. Only ES-DE's scanner gives it.
 - **`label`:** the app's own name for the key, where the source has one. Instructions use it.
 - **`menu_path`:** where in the app a key with a `label` is: the titles above it, from the settings' own down, such as
   `["All Settings", "Renderer", "Display & Resolution"]`. For ES-DE it's the entries you open from its main menu,
@@ -423,7 +425,7 @@ ES-DE's settings are in `Settings.cpp`, which has each key's type and default. W
 
 - **the control it is set from:** a list, a switch, a slider or a line of text. The code that saves the menu sets the key from the control, and that ties the two. A switch also has to
   start from the same key, as it is;
-- **its `label`:** the text of the control's row, as the source has it, which is what an English screen shows;
+- **its `label`:** the text of the control's row, as the source has it, which is what a screen in US English shows;
 - **its `values`,** for a list: each choice's value and name. The file keeps the chosen value, or, for `ScraperFilter`, its number in the list. The default has to be one of them. The
   sort orders are read from `FileSorts.cpp`, less the last two, which the menu leaves out;
 - **its `menu_path`:** the entries from the main menu down to the function that builds the control's menu.
@@ -431,12 +433,20 @@ ES-DE's settings are in `Settings.cpp`, which has each key's type and default. W
 A list ES-DE makes as it runs has no `values`. The scanner names those keys: the theme's seven, the automatic and custom collections, the start-up system and the system the importer
 imports to. A key no menu sets, such as `ScraperConnectionTimeout`, keeps its type and default alone.
 
-**What stops the scan:** a list with a choice the reader can't read, or one that is there only sometimes, unless the scanner names its key; a named list that has become one it can read;
-a key set from something it can't tie to a control; two controls for one key; a control with no row, or in a menu nothing opens; a default that isn't among the choices; and a key `Settings.cpp`
-doesn't have. So a release that changes how a menu is written is read right or stops, and never loses a choice unseen.
+**What stops the scan:**
+
+- a list with a choice the reader can't read, one that is there only sometimes, or a list used in a way that may add one, unless the scanner names its key; and a named list that has become one
+  it can read;
+- a saved value that may not be the choice itself, or a key with choices that the menus also set to something else;
+- a key set from something it can't tie to a control, two controls for one key, and a switch that starts from another key;
+- a control with no row, a row with a name that sets no key, a row in a menu nothing opens, or that two entries open;
+- a default that isn't among the choices, and a key `Settings.cpp` doesn't have;
+- code where the reader doesn't look: in a menu's header, outside its class's methods, in a macro or in a file included inside a method.
+
+What it can't see is another source file that changes a menu's control, or ES-DE's own controls doing something new with what they are given.
 
 **Its sweep:** every C++ file under `es-app/src` and `es-core/src` that calls `setBool`, `setInt`, `setFloat` or `setString`, the only way ES-DE sets a key, is one of the seven, or is
-listed in the scanner as no menu with the reason. A listed file that makes one of ES-DE's controls, or has a row or a save function, is a scanner problem all the same.
+listed in the scanner as no menu with the reason. `Settings.h` is checked for any other way. A listed file that makes one of ES-DE's controls, or has a row or a save function, is a scanner problem all the same.
 
 ### `<app>.yaml`: the mapping
 
@@ -952,7 +962,7 @@ For each app:
 4. **Compare:**
    - **Newest against stored:**
      - a key or a place is New or Gone;
-     - a key's type, default, values, `values_from`, `written_as`, `held_as`, label, `menu_path`, `secret`, `saved`,
+     - a key's type, default, values, `values_from`, `written_as`, `held_as`, `scale`, label, `menu_path`, `secret`, `saved`,
        `per_game` or `list` Changed;
      - a place's kind, format, purpose, `keeps_foreign`, `made`, `at`, `moved_by`, marker, `holds`, scope,
        `keys_from`, `takes`, layering, `carries` or `written` Changed;
