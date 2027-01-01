@@ -11,7 +11,7 @@ from reap.run import Outcome
 from reap.settings.formats import parse
 from tests.test_settings_flycast import on, pad_file
 from tests.test_settings_step import (
-    CFG, CFG_PATH, CORE_CFG, OVERRIDES_ON, PS2, PSP, RA_CONFIG, READ, RETROARCH, SNES, STORAGE, TREE, WRITE, bench, copied, install,
+    CFG, CFG_PATH, CORE_CFG, ES_SETTINGS, OVERRIDES_ON, PS2, PSP, RA_CONFIG, READ, RETROARCH, SNES, STORAGE, TREE, WRITE, bench, copied, esde_bench, install,
     key_of, melonds_bench, nova_bench, nova_device, planned, ppsspp_bench, rom_bench, set_lines,
 )
 
@@ -47,6 +47,13 @@ def test_a_raw_key_is_listed_written_read_back_and_quiet_once_the_app_saves_it_i
     b.dev.remote_files[CFG_PATH] = written.replace(b'"0.5"', b'"0.500000"')
     again = b.step.plan(b.run, b.earlier)
     assert set_lines(again) == [] and not again.changes
+
+
+def test_a_choice_the_app_holds_as_a_number_is_added_in_a_numbers_element(tmp_path):  # ES-DE takes no number from <string>
+    b = esde_bench(tmp_path, raw("esde", "es_settings.xml", {"ScreenRotate": 90, "StartupView": "gamelist"}))
+    b.step.apply(b.run, b.step.plan(b.run, b.earlier), b.earlier)
+    written = b.dev.remote_files[ES_SETTINGS]
+    assert b'<int name="ScreenRotate" value="90" />' in written and b'<string name="StartupView" value="gamelist" />' in written
 
 
 def test_a_raw_key_beats_a_setting_and_plan_names_both(tmp_path):
