@@ -193,9 +193,9 @@ From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-w
 
 ## Waits on a named plan
 
-- 2026-12-31 esde theme selected → piece 4 (changes made on the device stay), or whoever next works on `apply`: a key of a planned file that `plan` didn't list
-  is written all the same, since `apply` is held to the planned files, not their keys. The theme's keys are held to the listed ones (`settings/theme.py`,
-  `only_planned`); whether every key should be. (tasks/2026-12-31-esde-theme-selected.md)
+- 2026-12-31 esde theme selected → whoever next works on `apply`: a key of a planned file that `plan` didn't list is written all the same, since `apply` is held to the planned files, not their
+  keys. The keys of a file in `kept_on_device` are held to the listed ones and to the values `plan` showed (`settings/on_record.py`, `held_to_plan`); whether every app's should be.
+  (tasks/2026-12-31-esde-theme-selected.md, 2027-01-01-esde-kept-on-device.md)
 - 2026-12-31 esde theme selected → piece 6's plan (the theme, fetched), which has the themes at hand: read the `capabilities.xml` of each theme in ES-DE's list with
   `read_capabilities`. Only the three in ES-DE's source were, and a file ES-DE's parser takes and Python's doesn't (a repeated attribute, a second
   root) is a problem line today. (src/reap/appdata/themes.py)
@@ -1089,7 +1089,8 @@ From core options piece 7, the readers for fbneo, mame2003_plus and neocd, 2026-
 From core options piece 4, writing options, 2026-12-26 (`tasks/2026-12-26-core-options-writing.md`):
 - 2026-12-26 core-options writing → whoever has a handheld out anyway: check 67, that RetroArch reads an options file reap wrote. (docs/topics/devices.md, "Open checks")
 - 2026-12-26 core-options writing → whoever meets it: an option taken out of the config leaves the record only in an `apply` with something else to do for RetroArch. Put back with
-  no such `apply` between, after the device's was changed, it's left with "was changed on the device"; another value and then the first one writes it.
+  no such `apply` between, after the device's was changed, it's left with "was changed on the device"; another value and then the first one writes it. The same for a key of
+  ES-DE's settings file since 2027-01-01.
   (src/reap/settings/step.py, `_apply_app`; src/reap/state.py, `keep_options`)
 - 2026-12-26 core-options writing → whoever meets it: a system's options file reap made and you removed is still on record as made by reap, so one you then save from
   RetroArch's menu counts as reap's, and a core's option of yours is written over what it holds, shown by `plan` first. (src/reap/state.py, `OptionsRecord.made`)
@@ -1110,7 +1111,7 @@ From core options piece 5, frame sizes that know their options, 2026-12-26 (`tas
 From core options piece 6, a mapping per core, 2026-12-26 (`tasks/2026-12-26-core-options-mapping.md`):
 - 2026-12-26 core-options mapping → whoever next changes the options record: a write the device refused counts as landed once the file holds anything but the value before, so a value you typed can be left
   with a note though reap never wrote it; naming another value and then the first one writes it. The other way round, after a write that landed and was never confirmed, a menu change back to the value before
-  it is taken for a write that never landed, and reap writes its value over it, a worked-out size included. By piece 4's rule; found by a review. (src/reap/state.py, `OptionsRecord.known`)
+  it is taken for a write that never landed, and reap writes its value over it, a worked-out size included. By piece 4's rule; found by a review. A key of ES-DE's settings file goes by the same record. (src/reap/state.py, `OptionsRecord.known`)
 - 2026-12-26 core-options mapping → whoever meets it: with `auto_overrides_enable` false, a value set for a core with no mapping, or for one of its systems, gets no `no key for it` note. The same for any setting the
   core can't take, from before this piece. (src/reap/settings/scoped.py, `_layered`)
 - 2026-12-26 core-options mapping → anyone, if people ask for it: `reap config show` doesn't say what `auto` comes to for a core; `plan` does, on the line that writes it. (src/reap/settings/rules.py, `answers`)
@@ -1148,6 +1149,19 @@ From ES-DE's account, piece 2 of its settings, 2026-12-31 (`tasks/2026-12-31-esd
   read as its text. ES-DE's own reader wasn't looked at. From before this piece. (src/reap/settings/formats.py)
 - 2026-12-31 esde account's review → whoever adds a second app to an account: the parts of an account are pooled over the mappings, so a part only one app needs is asked of every config that names it.
   (src/reap/appdata/apps.py, `accounts`)
+
+From what you change in ES-DE stays, piece 4 of its settings, 2027-01-01 (`tasks/2027-01-01-esde-kept-on-device.md`):
+- 2027-01-01 esde kept on device → whoever has a handheld with ES-DE out: check 82, that ES-DE saves a change where reap reads it, and changes no key reap wrote by itself. Each key it does change
+  shows as a note you can't explain. (docs/topics/devices.md, "Open checks")
+- 2027-01-01 esde kept on device → the follow-up that turns `kept_on_device` on for another app's file (the line on adopting from a device, under "Waits on a named plan"): a bind and the pad's name
+  count as typed by you (`KeyChange.yours` is only worked out for a setting), and a file your config names no key of any more keeps its record. Neither can happen in ES-DE's file.
+  (src/reap/settings/wanted.py; src/reap/settings/step.py, `_files`)
+- 2027-01-01 esde kept on device → the user, if they meet it: name another theme in the config, and a variant you had changed in ES-DE for the old one is still left, with a note, though the new theme may
+  not have it. The design's table says so; the other way is to take the choices off the record when the name changes. (src/reap/settings/step.py, `_file_keys`)
+- 2027-01-01 esde kept on device → whoever meets it: settings ES-DE made afresh in the same place, with no run of reap in between, look like ones you put back, so none is written and each gets a note.
+  Removing the file and running `apply` before ES-DE is opened writes them all. (src/reap/settings/on_record.py, `_gone`)
+- 2027-01-01 esde kept on device → whoever next extends a scanner's secrets rule: a key newly marked secret keeps what `state.json` has of it from before. It had to be typed in `config.yaml` then too.
+  (src/reap/state.py, `keep_kept`)
 
 From whether Obtainium can be configured, 2026-12-31 (`tasks/2026-12-31-obtainium-settings-research.md`):
 - 2026-12-31 obtainium-settings → the next change to the Obtainium import: clearing Obtainium's data goes unseen, though the docs say it is noticed. Obtainium adds itself to its list at its
