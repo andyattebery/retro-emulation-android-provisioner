@@ -193,14 +193,18 @@ From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-w
 
 ## Waits on a named plan
 
+- 2026-12-31 esde theme selected → piece 4 (changes made on the device stay), or whoever next works on `apply`: a key of a planned file that `plan` didn't list
+  is written all the same, since `apply` is held to the planned files, not their keys. The theme's keys are held to the listed ones (`settings/theme.py`,
+  `only_planned`); whether every key should be. (tasks/2026-12-31-esde-theme-selected.md)
+- 2026-12-31 esde theme selected → piece 6's plan (the theme, fetched), which has the themes at hand: read the `capabilities.xml` of each theme in ES-DE's list with
+  `read_capabilities`. Only the three in ES-DE's source were, and a file ES-DE's parser takes and Python's doesn't (a repeated attribute, a second
+  root) is a problem line today. (src/reap/appdata/themes.py)
 - 2026-12-31 esde-settings design → piece 1's plan (secrets by name): it takes up three older lines here, and each leaves when it is built: a YAML
   syntax error that prints a line holding a password (`config/user.py`), `render(resolved, secret=)` defaulting to no mask, and whether
   `netplay_nickname` is a secret. (plans/2026-12-31-esde-settings-design.md, "Secrets")
-- 2026-12-31 esde-settings design → piece 3's plan (the theme, selected): the older line on ES-DE's themes folder leaves when the scanner records
-  the two theme places. (plans/2026-12-31-esde-settings-design.md, "File shapes")
-- 2026-12-31 esde-settings design → the pieces that build them: four device checks, none in `docs/topics/devices.md` yet since nothing is built: ES-DE
-  loads a theme adb copied into its data folder; a theme on an exFAT card doesn't slow ES-DE; ES-DE scrapes with an account reap wrote; which
-  themes are on a handheld with no download. (plans/2026-12-31-esde-settings-design.md, "Device checks")
+- 2026-12-31 esde-settings design → the pieces that build them (5, 5 and 2): three device checks, not in `docs/topics/devices.md` yet since those pieces
+  aren't built: ES-DE loads a theme adb copied into its data folder; a theme on an exFAT card doesn't slow ES-DE; ES-DE scrapes with an account reap
+  wrote. (plans/2026-12-31-esde-settings-design.md, "Device checks")
 - 2026-12-31 esde-settings design → piece 6's plan (the theme, fetched): how reap fetches from `git.es-de.org`, where ES-DE's list keeps Modern and
   Slate for Android. (plans/2026-12-31-esde-settings-design.md, "The three ways")
 - 2026-12-26 library copy 2 → the first `plan` with a library and a handheld: how long the report takes with a real device's side in it
@@ -298,7 +302,7 @@ From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-w
   them receiver-less getters (`_CALL` needs `.get`, `android.py:83`), the `.edit` lookback past property accessors, a
   one-line skipped body, `Spec.source` unread and `pack_release`'s untested branches; the lists are in the sources.
   (tasks/2026-10-16-melonds-scanner-run.md, 2026-10-16-watermelonds-scanner-run.md)
-- 2026-10-14 esde-scanner → ES-DE's next accept: 19 deferred scanner minors, among them `_ARITHMETIC` letting `()`
+- 2026-10-14 esde-scanner → the next ES-DE release (the accept of 2026-12-31 added the theme facts alone): 19 deferred scanner minors, among them `_ARITHMETIC` letting `()`
   through, a skip-list entry on the `};` line dropped, `/* */` comments read as live, `is_secret` without `Token`,
   and `Command` taking packages with no emulator. (tasks/2026-10-14-esde-scanner-run.md)
 - 2026-10-14 impl-05 → RetroArch's next accept: the scanner's 7 deferred T3 minors (`_on`, `_kind` mapping `path` to
@@ -527,6 +531,8 @@ From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-w
   (tasks/2026-12-31-esde-settings-research.md, section 4)
 - 2026-12-31 esde-settings design → anyone, if people ask for it: updating or removing a theme reap copied. reap copies one only where none is
   there. (plans/2026-12-31-esde-settings-design.md, "Not in these pieces")
+- 2026-12-31 esde theme selected → anyone, if someone needs it: one handheld can't opt out of a theme the config's top level names, since the tiers have no
+  "unset"; its profile can only name another. (docs/topics/configuration.md, "Merging")
 - 2026-12-31 esde-settings design → whoever next extends a scanner's secrets rule: one flag means both "never printed" and "must be named in the
   config", so a nickname under `raw` needs a name in `secrets.yaml`. (plans/2026-12-31-esde-settings-design.md, "What secret covers today")
 - 2026-12-31 esde-settings design → piece 7's plan or later: a key ES-DE sets with a slider stays an unchecked number; the scan has no field for a
@@ -693,8 +699,6 @@ Recovered from the earlier runs' task files on 2026-10-17 (`tasks/2026-10-17-bac
 - 2026-10-14 esde-scanner: doc minors: `scanning.md:286`
   says an app that launches nothing has `systems: null`, `:47` says every other app; `:47`'s "core file" is a stem;
   `:150`'s "`own` unless" against `gamelist.xml`. (tasks/2026-10-14-esde-scanner-run.md)
-- 2026-10-14 esde-scanner: ES-DE's themes folder (`Android/data/org.es_de.frontend/files/themes`, seen on the Thor)
-  is recorded only in the task file; record it if reap ever places themes. (tasks/2026-10-14-esde-scanner.md)
 - 2026-10-15 armsx-catalog: `install.md:124` names RetroArch and Pico8 as the legacy-storage apps, and ARMSX1–3's
   target SDK isn't checked; `defaults.md:78-87`'s PS3 reason ignores that ES-DE also launches ARMSX3.
   (tasks/2026-10-15-armsx-catalog.md)
