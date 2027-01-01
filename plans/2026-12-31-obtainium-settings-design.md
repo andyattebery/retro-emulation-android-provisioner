@@ -1,6 +1,6 @@
 # Setting Obtainium's GitHub token: a design view
 
-**Status:** proposed 2026-12-31. The user made its five decisions on cards the same evening ([The decisions](#the-decisions)); approval of the whole is open. Nothing is built.
+**Status:** the user made its five decisions on cards on 2026-12-31 ([The decisions](#the-decisions)) and approved it for building (2026-12-31 21:46 CST): "Approve". Nothing is built.
 **Facts behind it:** `tasks/2026-12-31-obtainium-settings-research.md` ("the research"), read from Obtainium `v1.7.6`, the release reap
 installs today. No device was used. Reviewed by a subagent that saw none of the conversation behind it, and revised to what it found; the research file lists what became of each
 finding. The user's answer on reading back came after that review and took the read-back out.

@@ -1089,3 +1089,5 @@ From whether Obtainium can be configured, 2026-12-31 (`tasks/2026-12-31-obtainiu
   first start, so the list isn't empty as `EMPTIED` wants, and the entries on record still count as arrived. Read in the code, not run. (src/reap/obtainium/step.py, `_reason` and `arrived`;
   docs/topics/obtainium.md, "When it is sent")
 - 2026-12-31 obtainium-settings → once Obtainium has a scanner: the facts about its app list, typed in `applist.py` from a reading by hand, can come from its scan. (src/reap/obtainium/applist.py)
+- 2026-12-31 obtainium-settings → before piece 3 of `plans/2026-12-31-obtainium-settings-design.md` is built, whoever has a handheld out: its check A, that Android's picker shows a file adb
+  put in `Download` and Obtainium takes its settings, with the taps counted. No token in it. (the design, "What has to be seen on a device")

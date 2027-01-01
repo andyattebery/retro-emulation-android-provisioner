@@ -1,8 +1,8 @@
 # Obtainium's settings: can reap set them? Research
 
-## Status: In progress
-Started: ~2026-12-31 17:13 CST · Updated: 2026-12-31 21:45 CST
-The research and the design view (`plans/2026-12-31-obtainium-settings-design.md`) are done and reviewed, and the user made its five decisions; approval is open.
+## Status: Done
+Started: ~2026-12-31 17:13 CST · Updated: 2026-12-31 21:46 CST
+The research and the design view (`plans/2026-12-31-obtainium-settings-design.md`) are done and reviewed, and the user made its five decisions and approved it. Nothing is built, and the pieces' plans aren't written.
 
 ## The answer
 
@@ -172,8 +172,8 @@ By a fresh subagent, 2026-12-31. Every finding was taken in; the load-bearing on
 - 2026-12-31 17:27 CST: reviewed and revised.
 - 2026-12-31 21:45 CST: the user answered the five cards: four as recommended, and "Don't read back" for the third. The design is rewritten to that and to the secrets scheme,
   which the user has approved. The export and its marker (C1, C2, I1 in the review) are gone with it.
+- 2026-12-31 21:46 CST: the user approved the design: "Approve".
 
 ## Open / blocked
 
-- The user's approval.
 - The secrets scheme (`plans/2026-12-31-esde-settings-design.md` on `main`, piece 1) is approved and not built; pieces 2 and 3 wait for it.
