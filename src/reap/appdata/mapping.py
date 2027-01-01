@@ -455,7 +455,8 @@ class Mapping:
     that it takes buttons without the pad's name. `unbound` is what the app writes for a button bound to nothing, which a file route writes for a button setting's `none`.
     `by_hand` says every setting is set in the app, in place of routes. `emulator`, for a frontend, is where it keeps
     each system's emulator. `system_files` says whose files each of its system-files places takes. `shader` says how the
-    app takes a look from its own shader pack, and `theme`, for a frontend with themes, how it is told which to use."""
+    app takes a look from its own shader pack, and `theme`, for a frontend with themes, how it is told which to use. `accounts` gives, for
+    each account of yours the app signs in to, the key of each of its parts."""
 
     app: str
     reviewed: Reviewed | None
@@ -471,6 +472,7 @@ class Mapping:
     system_files: dict[str, SystemFiles] = field(default_factory=dict)
     shader: Shader | None = None
     theme: ThemeKeys | None = None
+    accounts: dict[str, dict[str, KeyRef]] = field(default_factory=dict)
 
     def shows(self) -> set[tuple[str, tuple[str, ...]]]:
         """(file, key) for every key a by-hand route or a by-hand binds block sends you to."""
@@ -486,7 +488,7 @@ class Mapping:
 
     def uses(self) -> set[tuple[str, tuple[str, ...]]]:
         """(file, key) for every key the mapping writes, reads or sends you to: each file route's, each by-hand route's that
-        names one, each of a bind slot's, the pad's name's, the emulator's, the shader block's three, and the theme block's."""
+        names one, each of a bind slot's, the pad's name's, the emulator's, the shader block's three, the theme block's, and the accounts'."""
         used = {(route.file, route.key) for route in self.settings.values() if route.route == "file"} | self.shows()
         if self.binds is not None:
             used |= {(self.binds.file, key) for keys in self.binds.slots.values() for key in keys}
@@ -498,6 +500,7 @@ class Mapping:
             used |= {(ref.file, ref.key) for ref in self.shader.keys()}
         if self.theme is not None:
             used |= {(self.theme.file, key) for key in self.theme.keys()}
+        used |= {(ref.file, ref.key) for parts in self.accounts.values() for ref in parts.values()}
         return used
 
 
@@ -518,7 +521,7 @@ def _read_mapping(path: Path) -> tuple[str, dict[str, Any]]:
 
 _MAPPING_BLOCKS = (
     "reviewed", "first_run", "chords", "unbound", "binds", "pad", "data_folder", "by_hand", "emulator", "system_files", "shader",
-    "theme", "settings",
+    "theme", "accounts", "settings",
 )
 
 
@@ -591,6 +594,14 @@ def _system_files_from(data: Any) -> dict[str, SystemFiles]:
     return {name: place(name, given) for name, given in _map(data).items()}
 
 
+def _accounts_from(data: Any) -> dict[str, dict[str, KeyRef]]:
+    accounts = {name: _named(name, lambda parts=parts: _map(parts)) for name, parts in _map(data).items()}
+    for name, parts in accounts.items():
+        if not all(isinstance(word, str) and word for word in (name, *parts)) or not parts:
+            raise ValueError(f"{name}: an account maps each of its parts, by name, to a key")
+    return {name: {part: _key_ref(f"{name}.{part}", ref) for part, ref in parts.items()} for name, parts in accounts.items()}
+
+
 def _block(path: Path, block: str, build: Callable[[Any], Any], data: Any) -> Any:
     """One block of the mapping, built; a shape error is a ConfigError naming the file and the block."""
     try:
@@ -647,6 +658,7 @@ def load_mapping(apps_dir: Path, app: str) -> Mapping | None:
         system_files=block("system_files", _system_files_from) or {},
         shader=block("shader", _shader_from),
         theme=block("theme", lambda d: ThemeKeys(**_map(d))),
+        accounts=block("accounts", _accounts_from) or {},
     )
 
 
@@ -807,6 +819,28 @@ def _theme_problems(mapping: Mapping, facts: Facts, own: dict, key_problem: Call
     return problems
 
 
+def _account_problems(mapping: Mapping, facts: Facts, own: dict, key_problem: Callable) -> list[str]:
+    """What is wrong with a mapping's accounts against the stored scan. Each part's key is a secret one, since that is what keeps its value
+    out of everything reap prints and records."""
+    problems = []
+    seen: set[KeyRef] = set()
+    for name, parts in mapping.accounts.items():
+        for part, ref in parts.items():
+            here, place = f"{name}.{part}", own.get(ref.file)
+            if place is None or place.scope is not None:
+                problems.append(f"{here}: {ref.file} isn't an unscoped file place with its own keys")
+            elif all(alternative.base == "private" for alternative in place.at):
+                problems.append(f"{here}: {ref.file} is in the app's own storage, where reap can't write")
+            elif problem := key_problem(ref.file, ref.key):
+                problems.append(f"{here}: {problem}")
+            elif not find_key(facts, ref.file, ref.key).secret:
+                problems.append(f"{here}: {'/'.join(ref.key)} isn't marked secret in the stored scan")
+            elif ref in seen:
+                problems.append(f"{here}: another part has {'/'.join(ref.key)} already")
+            seen.add(ref)
+    return problems
+
+
 def raw_refusal(app: str, mapping: Mapping | None, facts: Facts, key: Key) -> str | None:
     """Why `apps.<app>.raw` can't set a key, with what to set instead; None when it can (docs/topics/settings.md#an-apps-
     own-keys). A folder only a pick grants; a key that moves a folder reap has a setting for, which also makes the folder
@@ -852,6 +886,8 @@ def check_mapping(mapping: Mapping, stored: StoredScan | None, settings: dict[st
         problems.append("shader: a by_hand mapping takes no shader block")
     if mapping.by_hand is not None and mapping.theme is not None:
         problems.append("theme: a by_hand mapping takes no theme block")
+    if mapping.by_hand is not None and mapping.accounts:
+        problems.append("accounts: a by_hand mapping takes no accounts block")
     if stored is None:
         if mapping.by_hand is None or names_more or mapping.refusals:
             problems.append("no stored scan to check the mapping against; without one a mapping says by_hand and nothing that names a file or key")
@@ -943,6 +979,7 @@ def check_mapping(mapping: Mapping, stored: StoredScan | None, settings: dict[st
             problems.extend(f"shader: {problem}" for problem in _shader_problems(mapping, facts, own, settings, key_problem))
         if mapping.theme is not None:
             problems.extend(f"theme: {problem}" for problem in _theme_problems(mapping, facts, own, key_problem))
+        problems.extend(f"accounts.{problem}" for problem in _account_problems(mapping, facts, own, key_problem))
         # a file route writes a button setting's `none` as the mapping's `unbound`, so the two go together
         writes_buttons = any(
             route.route == "file" and (setting := settings.get(name)) is not None and setting.type == "button"

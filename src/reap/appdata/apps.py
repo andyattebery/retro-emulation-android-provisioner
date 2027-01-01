@@ -54,6 +54,19 @@ class Apps:
             self._mappings[app] = mapping
         return self._mappings[app]
 
+    def accounts(self) -> dict[str, tuple[str, ...]]:
+        """Each account some app's mapping has a block for, with the parts the mappings name between them. A mapping that doesn't load
+        gives none: it is that app's problem in `plan`."""
+        got: dict[str, dict[str, None]] = {}
+        for path in sorted(self.apps_dir.glob("*.yaml")):
+            try:
+                mapping = self.mapping(path.stem)
+            except ConfigError:
+                continue
+            for name, parts in mapping.accounts.items():
+                got.setdefault(name, {}).update(dict.fromkeys(parts))
+        return {name: tuple(parts) for name, parts in got.items()}
+
     def folders(self) -> dict[str, str]:
         """Each system id's folder under the ROM folder, from folders.json beside `apps_dir`; empty when there's none."""
         if self._folders is None:
