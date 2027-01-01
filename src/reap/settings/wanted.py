@@ -60,7 +60,8 @@ class KeyChange:
     key (a key move: the app may ignore a folder that isn't there). `scoped` names which of a scoped place's files
     it's in; `below` is what the key compares as where that file doesn't hold it: the wanted value of the file below
     in a layered stack, or the instance's default. `why` is a rule's sentence for a value it worked out, which `plan`
-    prints beside the change."""
+    prints beside the change. `yours` is whether you typed the value, for a setting's or the config's own: what a rule works
+    out nobody did, and no built-in one."""
 
     file: str
     key: tuple[str, ...]
@@ -70,6 +71,7 @@ class KeyChange:
     scoped: Scoped | None = None
     below: str | None = None
     why: str | None = None
+    yours: bool = True
 
 
 @dataclass(frozen=True)
@@ -505,7 +507,7 @@ def app_wanted(
             value, why = derived.value, derived.why
         change = _route(app, settings[name], route, value, mapping, stored, arrangement, chord)
         if isinstance(change, KeyChange):
-            change = replace(change, why=why)
+            change = replace(change, why=why, yours=effective[name].yours and why is None)
         elif isinstance(change, Instruction):
             change = replace(change, yours=effective[name].yours)
         got.append(change)

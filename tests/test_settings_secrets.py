@@ -288,7 +288,7 @@ def test_a_secret_shows_nowhere_on_its_way_to_the_app(tmp_path, monkeypatch):
     assert "secret:name" in shown[1] and "env:REAP_TEST_PASSWORD" in shown[1]
     for name in ("Username", "Password"):
         assert f"Scraper{name}ScreenScraper   (another) -> (secret)   (apps.esde.raw)" in planned_[1]
-    assert applied[0] == 0 and "esde: wrote 3 keys in es_settings.xml" in applied[1] and again[0] == 0
+    assert applied[0] == 0 and "esde: wrote 2 keys in es_settings.xml" in applied[1] and again[0] == 0
     written = dev.remote_files[ES_SETTINGS].decode()
     assert f'ScreenScraper" value="{MARK}&lt;&amp;&gt;"' in written and THEIRS not in written
     assert "ok    secrets: 2 named in your config; 1 in" in doctor[1]

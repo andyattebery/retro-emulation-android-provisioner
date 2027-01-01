@@ -45,6 +45,7 @@ def test_a_theme_on_your_computer_is_copied_and_chosen_in_one_run_and_a_second_p
     assert list(opened.pushed)[:4][-1] == f"{STAGED}/capabilities.xml"  # until then it is no theme to ES-DE
     record = b.run.state.data["themes"]["esde"]["copied"][NAME]
     assert record["from"] == f"themes/{NAME}" and record["at"]
+    b.run.state.save()
     again = themed(tmp_path, opened, f"{{name: {NAME}, variant: list}}").plan
     assert again.lines == [] and not again.changes
 
@@ -57,8 +58,9 @@ def test_the_git_file_of_a_submodule_isnt_copied_either(tmp_path, opened):
 def test_a_theme_chosen_already_is_copied_all_the_same(tmp_path, opened, yours):
     opened.remote_files[ES_SETTINGS] = ES.replace(b"</", b"</", 1) + f'<string name="Theme" value="{NAME}" />\n'.encode()
     b = themed(tmp_path, opened, f"{{name: {NAME}}}")
-    assert b.plan.lines == [LINE] and b.plan.changes
-    assert b.step.apply(b.run, b.plan, b.earlier) == [COPIED]
+    records = f"  {'record':<16} {'esde':<14} {'es_settings.xml':<24} Theme   (as wanted already; reap records it)"
+    assert b.plan.lines == [LINE, records] and b.plan.changes
+    assert b.step.apply(b.run, b.plan, b.earlier) == [COPIED, Outcome(True, "esde: 1 key of es_settings.xml on record")]
 
 
 def test_its_choices_are_checked_against_the_copy_on_your_computer_and_its_name_is_as_its_folder_has_it(tmp_path, opened):
@@ -196,7 +198,7 @@ def test_a_copy_stopped_since_the_plan_is_started_again_too(tmp_path, opened, yo
 def test_a_stopped_copy_goes_whatever_the_config_names_now(tmp_path, opened):
     opened.remote_files[f"{STAGED}/theme.xml"] = b"<theme/>"
     b = themed(tmp_path, opened, "{name: linear-es-de}")
-    assert [line.split()[:3] for line in b.plan.lines] == [["remove", "esde", f"{NAME}.reap-tmp,"]] and b.plan.changes
+    assert b.plan.lines[0].split()[:3] == ["remove", "esde", f"{NAME}.reap-tmp,"] and b.plan.changes
     b.step.apply(b.run, b.plan, b.earlier)
     assert under(opened, BY_HAND) == {}
 

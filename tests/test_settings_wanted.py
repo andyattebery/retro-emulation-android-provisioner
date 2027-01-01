@@ -499,3 +499,13 @@ def test_a_raw_key_over_a_built_in_setting_is_yours_with_its_own_value():
     values = {**eff(), "display.filter": InEffect("nearest", "settings", False)}
     (item,) = [item for item in wanted("armsx2", values, raw=raw) if isinstance(item, Instruction) and item.label == "display.filter"]
     assert (item.value, item.yours) == ("2", True)
+
+
+def test_a_change_says_whether_you_typed_its_value():
+    def typed(app, name, values, **kwargs):
+        return [change.yours for change in wanted(app, values, NOVA.arrangements["xbox"], **kwargs) if isinstance(change, KeyChange) and change.label == name]
+
+    assert typed("esde", "controls.layout", eff()) == [False] and typed("esde", "controls.layout", eff(**{"controls.layout": "xbox"})) == [True]
+    scale, fit = "display.resolution_scale", Fit(SCREEN, Native((480, 272), 16 / 9))
+    assert typed("ppsspp", scale, eff(**{scale: "auto"}), fit=fit) == [False]  # a rule worked it out
+    assert typed("ppsspp", scale, eff(**{scale: 3}), fit=fit) == [True]

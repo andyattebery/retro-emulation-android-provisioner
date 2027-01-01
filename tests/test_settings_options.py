@@ -8,7 +8,7 @@ import pytest
 
 from reap.appdata import Apps
 from reap.errors import DeviceError
-from reap.settings.options import _decide
+from reap.settings.on_record import decide
 from reap.settings.step import SettingsStep
 from tests.test_settings_step import (
     CFG, CFG_PATH, INSTALLED, READ, RETROARCH, STORAGE, WRITE, bench, install, nova_device, original_of, planned,
@@ -149,7 +149,7 @@ def test_with_no_options_in_the_config_no_file_is_read_for_a_core_whose_size_goe
     ("a", "b", False, None, "leave"), ("a", "b", False, "c", "leave"), ("a", "b", False, "b", "leave"), ("d", "b", False, "b", "leave"),
 ])
 def test_the_two_tables(held, wanted, typed, record, verdict):
-    assert _decide(held, "d", wanted, typed, record) == verdict
+    assert decide(held, "d", wanted, typed, record) == verdict
 
 
 def test_an_option_changed_on_the_device_is_left_until_the_config_changes(tmp_path):

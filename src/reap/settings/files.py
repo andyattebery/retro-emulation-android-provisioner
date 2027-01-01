@@ -63,6 +63,29 @@ class Recorded:
     there: bool
 
 
+@dataclass(frozen=True)
+class KeptKeys:
+    """The keys to write in a file that go by the rule for what you changed on the device (reap.settings.on_record): `before`, by key path, what each
+    counts as until it is written, its default where the file has no line for it."""
+
+    before: dict[tuple[str, ...], str | None]
+
+
+@dataclass
+class KeptFile:
+    """What is to become of the record of a file whose keys are left once you changed them on the device, by the file's `place` and its `path` now:
+    `in_effect`, each key with a wanted value, with whether you typed it; `right`, the value of each that is as wanted and isn't on record so; `left`, those reap
+    leaves; `off`, those on record that count for nothing, since the theme they are for is gone; `gone`, that the record is of a file that isn't there any more."""
+
+    place: str
+    path: str
+    in_effect: dict[str, bool] = field(default_factory=dict)
+    right: dict[str, str] = field(default_factory=dict)
+    left: set[str] = field(default_factory=set)
+    off: tuple[str, ...] = ()
+    gone: bool = False
+
+
 @dataclass
 class FileWork:
     """One of an app's files with keys to change. `old` holds each changed key's value in the file now (None: absent),
@@ -72,7 +95,7 @@ class FileWork:
     `plan` lists, and `was` the bytes of the file the decision to write was made on, None for one that wasn't there.
     `made_in` is the folder of an own file the app makes only as it saves (its place's `made`), so reap makes it: in that
     folder alone, which the app's first run makes. One adb made would be adb's, and the app couldn't save its other files
-    there. `options` is for a core options file."""
+    there. `options` is for a core options file, and `kept` for one whose keys are left once you changed them on the device."""
 
     place: str
     path: str
@@ -86,6 +109,7 @@ class FileWork:
     was: bytes | None = None
     made_in: str | None = None
     options: OptionsFile | None = None
+    kept: KeptKeys | None = None
 
     @property
     def shown(self) -> str:
@@ -178,7 +202,8 @@ class AppWork:
     them. `in_effect` maps each options file's path to the options in effect for it, each with whether you typed it for that file, and `right`
     holds the paths of those that need nothing written: all is as the config wants. `arriving` holds the system files your library is
     about to bring, which count as there, and those that are late, which don't. `left` are the copies a stopped run left beside the app's files.
-    `theme` is a theme of yours to copy to the device before its keys are written."""
+    `theme` is a theme of yours to copy to the device before its keys are written. `kept` are the files whose keys are left once you changed them on
+    the device, with what is to become of their record."""
 
     key: str
     package: str
@@ -214,6 +239,7 @@ class AppWork:
     arriving: Arriving = field(default_factory=Arriving)
     left: list[str] = field(default_factory=list)
     theme: ThemeCopy | None = None
+    kept: list[KeptFile] = field(default_factory=list)
 
 
 def _lost(dev: DeviceLike) -> bool:
@@ -314,17 +340,18 @@ class Reads:
         return doc.get(key) if doc is not None else None
 
 
+def reads_as(current: str | None, stored: Key | None, unbound: str | None, below: str | None = None) -> str | None:
+    """What a key's value in a file comes to: an absent key as `below`, where there is a file below, else as the stored key's default, else, for a button
+    or binding key, as the mapping's unbound; None where nothing says."""
+    if current is not None or below is not None or stored is None:
+        return current if current is not None else below
+    return unbound if stored.default is None and stored.type in ("button", "binding") else stored.default
+
+
 def same(current: str | None, wanted: str, stored: Key | None, unbound: str | None, below: str | None = None) -> bool:
-    """Whether a key holds the wanted value already (design decision 6): an absent key reads as `below` (the file
-    below's wanted value, in a scoped file that layers on another), else as the stored key's default, else, for a
-    button or binding key, as the mapping's unbound; else it never matches. A number is compared as one (same_value)."""
-    if current is None and below is not None:
-        current = below
-    elif current is None and stored is not None:
-        if stored.default is not None:
-            current = stored.default
-        elif stored.type in ("button", "binding"):
-            current = unbound
+    """Whether a key holds the wanted value already (design decision 6), an absent one by what it reads as (`reads_as`; `below` is the file
+    below's wanted value, in a scoped file that layers on another), and never where nothing says. A number is compared as one (same_value)."""
+    current = reads_as(current, stored, unbound, below)
     return current is not None and same_value(stored, current, wanted)
 
 
@@ -345,7 +372,8 @@ def rewrite(
     copied into the old one and read back, and the copy removed whether or not that worked (reap.device.staged). A file written whole is written only over the bytes
     it was decided on (`was`); another is a FormatError, and the file is left. A scoped file that wasn't there when the
     work was planned, and still isn't, starts empty, or a core options file as another (`_first_lines`), and is created,
-    with no original to keep; one that appeared since (closing the app can write it) is read like any other. `writing` is
+    with no original to keep; one that appeared since (closing the app can write it) is read like any other. A key under the rule for what you
+    changed on the device that has another value by now than it was decided on is a FormatError, and the file is left. `writing` is
     called just before the file itself is written: from then on a failure can leave part of it. Returns
     None when the file reads back as the bytes pushed; else what differs: the first managed key that didn't read back,
     or `bytes differ` when every one did. MissingFile and FormatError fail this file; any other DeviceError is adb
@@ -356,6 +384,9 @@ def rewrite(
         # written whole only over the bytes it was decided on: a preset saved in the app since then is yours
         raise FormatError(f"{file.path} changed since it was read; run plan again")
     doc = parse(file.format, data)
+    for key in [change.key for change in file.changes if file.kept is not None and change.key in file.kept.before]:
+        if doc.get(key) not in (file.kept.before[key], file.old[key]):  # the app saved it as it closed
+            raise FormatError(f"{'/'.join(key)} changed on the device since it was read; run plan again")
     if not created and not original.exists():
         original.parent.mkdir(parents=True, exist_ok=True)
         original.write_bytes(keep(data))

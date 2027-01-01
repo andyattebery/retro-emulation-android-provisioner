@@ -2,7 +2,7 @@
 
 import pytest
 
-from reap.appdata import check_mapping, data_dir, load_mapping, load_settings, load_stored
+from reap.appdata import Apps, check_mapping, data_dir, load_mapping, load_settings, load_stored
 from reap.errors import ConfigError
 
 SETTINGS = load_settings()
@@ -13,6 +13,11 @@ def checked(tmp_path, files, app="esde", extra=""):
     got = load_mapping(tmp_path, app)
     check_mapping(got, load_stored(data_dir() / "apps", app), SETTINGS)
     return got
+
+
+def test_it_is_on_for_es_des_settings_file_alone():
+    apps = {path.stem for path in (data_dir() / "apps").glob("*.yaml")}
+    assert {app: files for app in apps if (files := Apps().mapping(app).kept_on_device)} == {"esde": ("es_settings.xml",)}
 
 
 def test_a_mapping_that_lists_a_file_sets_something(tmp_path):
