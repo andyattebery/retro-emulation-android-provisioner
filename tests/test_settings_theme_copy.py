@@ -49,6 +49,11 @@ def test_a_theme_on_your_computer_is_copied_and_chosen_in_one_run_and_a_second_p
     assert again.lines == [] and not again.changes
 
 
+def test_the_git_file_of_a_submodule_isnt_copied_either(tmp_path, opened):
+    put(tmp_path / "themes" / NAME, {**FILES, ".git": b"gitdir: elsewhere\n"})
+    assert LINE in themed(tmp_path, opened, f"{{name: {NAME}}}").plan.lines
+
+
 def test_a_theme_chosen_already_is_copied_all_the_same(tmp_path, opened, yours):
     opened.remote_files[ES_SETTINGS] = ES.replace(b"</", b"</", 1) + f'<string name="Theme" value="{NAME}" />\n'.encode()
     b = themed(tmp_path, opened, f"{{name: {NAME}}}")
@@ -116,10 +121,19 @@ def test_with_its_data_folder_still_to_be_picked_the_copy_waits_for_the_pick(tmp
 def test_the_room_that_counts_is_where_the_data_folder_is_going(tmp_path, opened, yours, full, fits):
     opened.on(f"df -k {full}", lambda command: "Filesystem 1K-blocks Used Available Use% Mounted on\n/dev/fuse 100 90 10 90% /x\n")
     opened.remote_files[f"{BY_HAND}/{NAME}/theme.xml"] = b"in the folder ES-DE is to leave"
+    opened.remote_files[f"{STAGED}/theme.xml"] = b"x"
+    opened.on(f"find {STAGED}", lambda command: f"{2 * GB} {STAGED}/theme.xml\n")  # what it leaves there is no room on the card
     b = themed(tmp_path, opened, f"{{name: {NAME}}}, data_folder: /storage/1234-ABCD/ES-DE")
     assert any("copy theme" in line for line in b.plan.lines) is fits
     assert b.plan.problems == ([] if fits else [
         f"esde: {NAME} needs {SIZE} B and the card has 10.2 KB free, 1.0 GB of it to be left free: not copied"])
+
+
+def test_a_theme_in_the_folder_to_be_picked_is_there_already(tmp_path, opened, yours):
+    opened.free = 0  # so a copy wouldn't fit
+    opened.remote_files[f"{STORAGE}/Emulators/ES-DE/themes/Made-Up-es-de/capabilities.xml"] = MADE_UP
+    b = themed(tmp_path, opened, f"{{name: {NAME}}}, data_folder: Emulators/ES-DE")
+    assert b.plan.problems == [] and not any("copy theme" in line for line in b.plan.lines) and set_lines(b.plan) == []
 
 
 def test_a_data_folder_picked_since_the_plan_gets_the_theme_and_its_keys_wait_for_a_plan(tmp_path, opened, yours):
@@ -265,10 +279,11 @@ def test_a_theme_gone_from_the_device_since_the_plan_isnt_chosen_though_you_have
     assert opened.remote_files[ES_SETTINGS] == ES and not opened.pushed
 
 
-def test_a_link_in_the_theme_is_a_problem(tmp_path, opened, yours):
-    (yours / "art" / "link.png").symlink_to(yours / "art" / "zz.png")
+@pytest.mark.parametrize("link, to", [("art/link.png", "art/zz.png"), ("fonts", "art")])
+def test_a_link_in_the_theme_is_a_problem(tmp_path, opened, yours, link, to):
+    (yours / link).symlink_to(yours / to)
     b = themed(tmp_path, opened, f"{{name: {NAME}}}")
-    assert b.plan.problems == [f"esde: {NAME} isn't copied: {yours / 'art' / 'link.png'} is a link, which a device can't hold; put what it"
+    assert b.plan.problems == [f"esde: {NAME} isn't copied: {yours / link} is a link, which a device can't hold; put what it"
                                " points to in its place"] and b.plan.lines == []
 
 

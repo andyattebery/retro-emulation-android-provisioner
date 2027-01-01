@@ -113,7 +113,7 @@ def theme_wanted(reads: Reads, keys: ThemeKeys, given: dict[str, str], themes: P
         wanted.copy = theme_copy(reads, keys, source, picking)
     except (CantCopy, DeviceError, OSError) as exc:
         return ThemeWanted([], [f"{app}: {source.name} {exc}" if isinstance(exc, CantCopy) else f"{app}: {source.name} can't be copied: {exc}"])
-    if wanted.copy is not None and wanted.copy.waits is not None and reads.exists(reads.located(keys.file).path):
+    if picking is not None and reads.document(keys.file) is not None:
         wanted.items = [waiting]  # the file there is the one in the folder the app is to leave
     return wanted
 

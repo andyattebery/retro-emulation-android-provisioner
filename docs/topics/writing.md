@@ -804,12 +804,15 @@ ES-DE's data folder, the place the mapping's `theme.copy_to` names, and its keys
 - **Only once ES-DE has made `es_settings.xml`,** which is how reap knows where the data folder is, and only once you have picked the data folder your
   config names. Until then the line says what the copy waits for, `; once you have opened esde and it has made es_settings.xml` or
   `; once you have picked its data folder`, and so does the outcome of an `apply`, which copies nothing and is pending.
-  The folder to be picked is where the theme goes, so the line names that one, and the check for room is of its storage.
+  The folder to be picked is where the theme goes, so the line names that one, and the check for room is of its storage. A theme that is in that
+  folder already isn't copied.
 - **Staged, then named:** the theme's files are pushed into `<name>.reap-tmp` beside its place, and each one's size is compared with the one on your
   computer. `capabilities.xml` goes last, once the others are whole, since ES-DE takes any folder that holds one for a theme. Then the folder gets its name.
 - **A copy that fails** is removed, and is an outcome that fails. One that was stopped, by Ctrl-C or a device unplugged, leaves the staged folder.
   The next run lists it as `remove`, whichever theme your config names by then, removes it, and starts the copy again. One in a data folder ES-DE
   has left since isn't looked for.
+- **Run nothing else of reap's on that device meanwhile:** a second run takes the copy that is going on for one that was stopped, as it does
+  [a settings file's](#secrets), and a second `apply` removes it.
 - **Never over a theme that is there.** Where the data folder's `themes/` has a folder of that name with no `capabilities.xml`, which is no theme to ES-DE,
   `plan` has a problem that says to remove it.
 - **The check for room:** the files' sizes, with 1 GB to be left free on that storage, by what `df` says is free there. The 1 GB covers what a card

@@ -71,16 +71,19 @@ def free_on(dev: DeviceLike, path: str) -> int:
 
 
 def theme_copy(reads: Reads, keys: ThemeKeys, source: Path, picking: str | None) -> ThemeCopy | None:
-    """The copy of the theme at `source`, which the device hasn't got. None where the app's folder for themes is nowhere reap can see, as its
-    settings file then is, of which the step says so. CantCopy when something is in its place, when it doesn't fit, or for a link in it."""
+    """The copy of the theme at `source`, which the app hasn't got. None where it is in the folder you are to pick already, and where the app's
+    folder for themes is nowhere reap can see, as its settings file then is, of which the step says so. CantCopy when something else is in its
+    place, when it doesn't fit, or for a link in it."""
     folder = reads.located(keys.copy_to).path
     if folder is None:
         return None
     if picking is not None:  # the app keeps its themes in the folder you are to pick, once you have
         folder = picking + folder.removeprefix(reads.located(data_place(reads.facts)).path)
-    elif reads.exists(folder):
+    if reads.exists(folder):
         there = next((each for each in _listing(reads.dev, folder) if each.casefold() == source.name.casefold()), None)
         if there is not None:
+            if reads.exists(f"{folder}/{there}/{keys.describes}"):
+                return None
             raise CantCopy(f"isn't copied: {folder}/{there} is there and has no {keys.describes}, so it is no theme to {reads.app}, and reap"
                            " replaces none; remove it, then run plan again")
     files = _files(source, keys.describes)

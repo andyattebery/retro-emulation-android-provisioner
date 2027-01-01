@@ -1,8 +1,8 @@
 # ES-DE's theme, copied (piece 5)
 
-## Status: In progress
-Started: 2026-12-31 23:17 CST · Updated: 2026-12-31 23:46 CST
-The plan has been through its pre-flight; the build is next.
+## Status: Done
+Started: 2026-12-31 23:17 CST · Updated: 2026-12-31 23:59 CST
+Built, reviewed and fixed on `claude/zen-haslett-a5ac4b`; the orchestration session merges it. No handheld has shown it (open checks 80 and 81).
 
 ## Goal
 
@@ -44,6 +44,24 @@ handheld is copied from `themes/` in the workspace. Piece 6 (fetched by name) is
 - Three other threads build beside this one and said which files they change: "ES-DE 2" (`settings/step.py`, `mapping.py`, `esde.yaml`, and open check 79, so this piece's are 80 and 81),
   "ES-DE 7" (one line of `settings/files.py`), "Obtainium 1" (one line of `settings/step.py`, one property in `mapping.py`). All are additions beside this piece's.
 
+- ~2026-12-31 23:49 CST: **built** by one Opus agent, two commits (`a388306`, `a22c644`), equal to the plan's diffs byte for byte.
+- 2026-12-31 23:59 CST: a fresh Opus reviewer, given the design and the branch and not this file's reasons, returned no critical or important finding and six minor ones:
+  1. a theme already in the data folder you are still to pick was listed as to be copied, or as not fitting. Fixed;
+  2. a second reap run during the copy takes it for a stopped one. `writing.md` says to run nothing else meanwhile; a lock is in the backlog;
+  3. this file, the design's status and the backlog were behind. Done;
+  4. and 5. a linked folder, a `.git` file and a leftover's room on another storage were right and untested. Each has a test now;
+  6. a pick held back under `--move-files` is still named by the theme's line. Left, in the backlog: the problem beside it says why.
+  Both suites after the fixes: 3876 passed, 1 skipped. 41 lines broken one at a time, 40 noticed (the other is the one above).
+- 2026-12-31 23:59 CST: **`reap plan`, `apply` and `by-hand` through the real command line** on the simulated device, with a made-up theme of four files and a `.git`:
+
+  | the device | `plan` | `apply` | afterwards |
+  |---|---|---|---|
+  | the theme in the workspace only | `copy theme` and two keys; exit 2; `by-hand`: nothing for you | copies, then writes 2 keys; exit 0; `.git` stays behind | the record has it, and a second `plan` says nothing to do |
+  | the copy stopped by Ctrl-C | | ends; only `<name>.reap-tmp`, without `capabilities.xml`; no key written | `plan`: `remove`, `copy theme`, the keys; `apply` does all three, exit 0; then quiet |
+  | the theme there already | the two keys, no copy | writes them, exit 0; the folder untouched | |
+  | 1.0 GB free | a problem with the numbers, no copy and no key; exit 1 | nothing of it; exit 1 | |
+  | ES-DE never opened | the install, `copy theme … once you have opened esde and it has made es_settings.xml`, the keys, the pick; exit 2 | installs, copies nothing, says what it waits for; exit 2; `by-hand`: open ES-DE once, pick the ROM folder | once opened, one `apply` copies and writes, exit 0; then quiet |
+
 ### Backlog lines on these files (the pre-flight's list, by first line at `71e64f7`)
 
 - **Settled in part:** 202: its two theme checks are open checks 80 and 81 now; what is left is the ScreenScraper one, piece 2's.
@@ -54,4 +72,13 @@ handheld is copied from `themes/` in the workspace. Piece 6 (fetched by name) is
 
 ## Open / blocked
 
-- On a handheld, and not done here: the two device checks of the design for this piece.
+- On a handheld, and not done here: open checks 80 (ES-DE lists and loads a theme adb copied into its data folder's `themes/`, and `df` prints what reap reads) and 81 (one on
+  an exFAT card doesn't slow ES-DE) in `docs/topics/devices.md`. Not tried either: a real theme of some thousand files, and Windows as the computer.
+- Leftovers are in `tasks/backlog.md`: one line under "Waits on a named plan", three under "Anyone, when passing".
+
+## Summary of the finished work
+
+- **Names:** `copy_to`, `themes_dir`, `ThemeCopy` and `copy theme` are the same words in the mapping, the code and the docs.
+- **Structure:** finding and checking a theme is in `settings/theme.py`, copying it in `settings/theme_copy.py`; no code outside the scanner names ES-DE.
+- **Leftovers:** none in the code. The plan's diffs are as built; the review's fixes are the commit after them.
+- **Goal:** each part of row 5 is built, and nothing of pieces 2, 4, 6 and 7.
