@@ -13,7 +13,11 @@ At the release's commit it reads:
 - es-core/src/InputManager.cpp: pads matched by SDL GUID; es_input.xml, the per-pad bindings InputManager
   writes, is checked for its path's token only and not read;
 - resources/systems/android/es_systems.xml and es_find_rules.xml: every system, its folder, its commands and
-  their emulators' packages.
+  their emulators' packages;
+- es-core/src/ThemeData.cpp and utils/FileSystemUtil.cpp, and es-app/src/guis/GuiThemeDownloader.cpp: the folders it
+  looks for themes in and which of them wins, the theme it falls back to, the folder names it passes over, its own
+  transitions, font sizes and aspect ratios, the words it reads in a theme's capabilities.xml, and its theme list's address;
+- themes/<name>/capabilities.xml: what each theme in its source declares.
 
 Facts the code states are checked by their tokens, and a token that has gone is a ScanError naming the file
 (docs/topics/scanning.md#building-or-fixing-a-scanner).
@@ -24,7 +28,10 @@ from __future__ import annotations
 import re
 import xml.etree.ElementTree as ET
 
-from reap.appdata import Alternative, Build, Command, Facts, Input, Key, Mover, Place, Scan, System, key_item, place_item, system_item
+from reap.appdata import (
+    Alternative, Build, Command, Facts, Input, Key, Mover, Place, Scan, System, Theme, Themes, ThemeWords, UnreadableTheme, key_item, place_item,
+    read_capabilities, system_item, theme_item,
+)
 from reap.errors import ScanError
 from reap.scan.apps.cpp import compiled_lines, find, method, strip_comment
 from reap.scan.gitcache import GitCache
@@ -32,7 +39,8 @@ from reap.scan.release import Release, highest_tag
 from reap.scan.tree import Tree
 
 SOURCE = "https://gitlab.com/es-de/emulationstation-de.git"
-BEYOND = ("es_input.xml, the per-pad bindings InputManager writes", "collections and theme files under the data folder")
+BEYOND = ("es_input.xml, the per-pad bindings InputManager writes", "collections under the data folder",
+          "a theme's own files, but for its capabilities.xml")
 SETTINGS = "es-core/src/Settings.cpp"
 VERSION = "es-core/src/ApplicationVersion.h"
 CMAKE = "CMakeLists.txt"
@@ -42,6 +50,10 @@ FILEDATA = "es-app/src/FileData.cpp"
 SYSTEMDATA = "es-app/src/SystemData.cpp"
 GAMELIST_PARSER = "es-app/src/GamelistFileParser.cpp"
 INPUT_MANAGER = "es-core/src/InputManager.cpp"
+THEME_DATA = "es-core/src/ThemeData.cpp"
+FILE_SYSTEM = "es-core/src/utils/FileSystemUtil.cpp"
+DOWNLOADER = "es-app/src/guis/GuiThemeDownloader.cpp"
+THEMES = "themes/"  # each theme in the source, a folder of its own
 SYSTEMS = "resources/systems/android/es_systems.xml"
 FIND_RULES = "resources/systems/android/es_find_rules.xml"
 CFG = "es_settings.xml"
@@ -50,7 +62,7 @@ GAMELIST = "gamelist.xml"
 # The macros an Android build defines, and every macro Settings.cpp's #ifs may name; any other is a scanner problem.
 # USE_OPENGLES is inferred: CMake links OpenGL ES 3 only when GLES is on and ANDROID, so the closed Gradle build passes it.
 ANDROID_MACROS = frozenset({"__ANDROID__", "__linux__", "__unix__", "USE_OPENGLES"})
-KNOWN_MACROS = ANDROID_MACROS | {"__IOS__", "__APPLE__", "_WIN64", "__FreeBSD__", "STEAM_DECK", "RETRODECK", "VIDEO_HW_DECODING"}
+KNOWN_MACROS = ANDROID_MACROS | {"__IOS__", "__APPLE__", "_WIN64", "__FreeBSD__", "STEAM_DECK", "RETRODECK", "VIDEO_HW_DECODING", "APPIMAGE_BUILD"}
 
 _TYPES = {"Bool": "bool", "Int": "int", "Float": "float", "String": "string"}
 _MAP = re.compile(r'^\s*m(Bool|Int|Float|String)Map\["([^"]+)"\]\s*=\s*\{(.*)$')
@@ -86,6 +98,27 @@ _SAVE_TOKENS = (
     'append_attribute("value")',
     "settingsSkipSaving.cbegin()",
 )
+# The themes folders an Android build looks in, in the order in which a later one's theme replaces an earlier one's.
+_THEME_PATHS = (
+    'userThemeDirectory {Utils::FileSystem::getInternalAppDataDirectory() + "/themes"};',
+    'themePaths {Utils::FileSystem::getProgramDataPath() + "/themes", Utils::FileSystem::getAppDataDirectory() + "/themes", userThemeDirectory};',
+    "for (auto path : themePaths) {",
+    "sThemes[theme.getName()] = theme;",
+)
+_PASSED_OVER = re.compile(
+    r'if \(themeDirName == "([^"]+)" \|\| \(themeDirName\.length\(\) >= (\d+) && '
+    r'Utils::String::toLower\(themeDirName\.substr\(themeDirName\.length\(\) - \2, \2\)\) == "([^"]+)"\)\) continue;'
+)
+_ENTRY = re.compile(r'^\s*\{"([^"]+)"(?:, "[^"]*")?\}(?:,|(\};))\s*$')
+_FALLBACK = re.compile(r'theme = sThemes\.find\("([^"]+)"\);')
+_LIST_URL = re.compile(r'const std::string repositoryName \{"themes-list"\}; const std::string url \{"(https://[^"]+)"\};')
+# What parseThemeCapabilities reads of a theme's file, which reap.appdata's read_capabilities reads too.
+_CAPABILITIES = (
+    '"/capabilities.xml"', 'doc.child("themeCapabilities")', 'themeCapabilities.child("aspectRatio")', 'themeCapabilities.child("fontSize")',
+    'themeCapabilities.child("variant")', 'name == "all"', 'variant.child("selectable")', 'themeCapabilities.child("colorScheme")',
+    'themeCapabilities.child("transitions")', 'transitions.child("selectable")', "if (!readTransitions.empty()) {",
+    'themeCapabilities.child("suppressTransitionProfiles")', 'suppressTransitionProfiles.child("entry")',
+)
 
 
 def newest(cache: GitCache) -> Release:
@@ -116,29 +149,30 @@ def scan(tree: Tree) -> Scan:
     build, where["build"] = _build(read(CMAKE).splitlines())
     version, where["version"] = _version(read(VERSION).splitlines())
     input, where["input"] = _input(read(INPUT_MANAGER).splitlines())
-    return Scan(Facts(build, version, places, input, tuple(keys), systems), where)
+    themes = _themes(tree, places, where)
+    return Scan(Facts(build, version, places, input, tuple(keys), systems, themes=themes), where)
 
 
 # --- reading the source ------------------------------------------------------------------------------
 
 
-def _condition(expression: str, number: int) -> bool:
+def _condition(expression: str, number: int, file: str = SETTINGS) -> bool:
     """Whether an Android build takes a #if. A macro the scanner doesn't know is a scanner problem."""
 
     def defined(match: re.Match[str]) -> str:
         name = match.group(1)
         if name not in KNOWN_MACROS:
-            raise ScanError(f"{SETTINGS}:{number}: #if names {name}, which this scanner doesn't know")
+            raise ScanError(f"{file}:{number}: #if names {name}, which this scanner doesn't know")
         return " True " if name in ANDROID_MACROS else " False "
 
     text = _DEFINED.sub(defined, expression).replace("!", " not ").replace("&&", " and ").replace("||", " or ")
     tokens = text.replace("(", " ( ").replace(")", " ) ").split()
     if not tokens or any(token not in ("True", "False", "not", "and", "or", "(", ")") for token in tokens):
-        raise ScanError(f"{SETTINGS}:{number}: can't read #if {expression.strip()}")
+        raise ScanError(f"{file}:{number}: can't read #if {expression.strip()}")
     try:
         return bool(eval(" ".join(tokens), {"__builtins__": {}}))  # only True, False, not, and, or and parentheses remain
     except SyntaxError as exc:
-        raise ScanError(f"{SETTINGS}:{number}: can't read #if {expression.strip()}") from exc
+        raise ScanError(f"{file}:{number}: can't read #if {expression.strip()}") from exc
 
 
 # --- keys --------------------------------------------------------------------------------------------
@@ -357,6 +391,95 @@ def _systems(systems_text: str, rules_text: str, where: dict[str, str]) -> dict[
     if not systems:
         raise ScanError(f"{SYSTEMS}: no systems")
     return systems
+
+
+# --- themes ------------------------------------------------------------------------------------------
+
+
+def _compiled(lines: list[str], signature: str, file: str) -> str:
+    """A method's text as an Android build compiles it, without comments, each run of white space one space."""
+    start, end = method(lines, signature, file)
+    body = compiled_lines(lines, start, end, lambda expression, number: _condition(expression, number, file), file)
+    return " ".join(" ".join(strip_comment(line) for _number, line in body).split())
+
+
+def _holds(text: str, token: str, file: str, context: str) -> None:
+    if token not in text:
+        raise ScanError(f"{file}: {context} no longer has {token!r}")
+
+
+def _one(pattern: re.Pattern[str], text: str, file: str, what: str) -> re.Match[str]:
+    found = pattern.search(text)
+    if found is None:
+        raise ScanError(f"{file}: can't find {what}")
+    return found
+
+
+def _listed(lines: list[str], name: str) -> tuple[str, ...]:
+    """One of ThemeData.cpp's lists of names, an entry to a line: each entry's first text, which is the name in a theme's file."""
+    start = f"ThemeData::{name} {{"
+    names: list[str] = []
+    for number, line in enumerate(lines[find(lines, start, THEME_DATA, "the source") :], find(lines, start, THEME_DATA, "the source") + 1):
+        entry = _ENTRY.match(strip_comment(line))
+        if entry is None:
+            raise ScanError(f"{THEME_DATA}:{number}: can't read this entry of {name}")
+        names.append(entry[1])
+        if entry[2]:
+            return tuple(names)
+    raise ScanError(f"{THEME_DATA}: {name} never ends")
+
+
+def _themes(tree: Tree, places: dict[str, Place], where: dict[str, str]) -> Themes:
+    """Where ES-DE keeps themes, and what its source says of them. Of the three folders, the one inside the app is no place,
+    since adb can't list it. `downloaded_themes` is the app's external files folder by ES-DE's own name for it; that Android's
+    getExternalFilesDir is behind that name is in the closed Android code, and was seen on a device."""
+    data, downloader = tree.read(THEME_DATA).splitlines(), tree.read(DOWNLOADER).splitlines()
+    populate = _compiled(data, "void ThemeData::populateThemes()", THEME_DATA)
+    for token in _THEME_PATHS:
+        _holds(populate, token, THEME_DATA, "populateThemes")
+    own_name = find(tree.read(FILE_SYSTEM).splitlines(), "std::string getInternalAppDataDirectory()", FILE_SYSTEM, "the folders")
+    after = tree.read(FILE_SYSTEM).splitlines()[own_name : own_name + 4]
+    find(after, "return AndroidVariables::sExternalDataDirectory;", FILE_SYSTEM, "getInternalAppDataDirectory")
+    downloading = " ".join(" ".join(strip_comment(line) for line in downloader).split())
+    _holds(downloading, '#if defined(__ANDROID__) mThemeDirectory = Utils::FileSystem::getInternalAppDataDirectory() + "/themes";', DOWNLOADER, "the downloader")
+    places["themes"] = Place("folder", at=(Alternative("data", "themes"),))
+    places["downloaded_themes"] = Place("folder", at=(Alternative("app_external", "themes"),))
+    found = find(data, "themePaths {Utils::FileSystem::getProgramDataPath()", THEME_DATA, "populateThemes")
+    where[place_item("themes")] = where["themes"] = f"{THEME_DATA}:{found}"
+    found = find(downloader, 'getInternalAppDataDirectory() + "/themes"', DOWNLOADER, "the downloader")
+    where[place_item("downloaded_themes")] = f"{DOWNLOADER}:{found}"
+    passed = _one(_PASSED_OVER, populate, THEME_DATA, "the folder names populateThemes passes over")
+    if int(passed[2]) != len(passed[3]):
+        raise ScanError(f"{THEME_DATA}: populateThemes compares the last {passed[2]} characters of a name with {passed[3]!r}")
+    missing = _compiled(data, "const std::string ThemeData::getSystemThemeFile(const std::string& system)", THEME_DATA)
+    fallback = _one(_FALLBACK, missing, THEME_DATA, "the theme getSystemThemeFile falls back to")[1]
+    _holds(missing, 'Settings::getInstance()->setString("Theme", theme->first);', THEME_DATA, "getSystemThemeFile")
+    for token in ('transitionsSetting == "automatic"', 'sSelectedAspectRatio == "automatic"'):
+        find(data, token, THEME_DATA, "the theme's choices")
+    reading = _compiled(data, "ThemeData::ThemeCapability ThemeData::parseThemeCapabilities(const std::string& path)", THEME_DATA)
+    for token in _CAPABILITIES:
+        _holds(reading, token, THEME_DATA, "parseThemeCapabilities")
+    ratios = _listed(data, "sSupportedAspectRatios")
+    if "automatic" not in ratios:
+        raise ScanError(f"{THEME_DATA}: sSupportedAspectRatios no longer has automatic")
+    words = ThemeWords(
+        _listed(data, "sSupportedTransitionAnimations"), _listed(data, "sSupportedTransitions"), _listed(data, "sSupportedFontSizes"),
+        tuple(ratio for ratio in ratios if ratio != "automatic"),
+    )
+    bundled: dict[str, Theme] = {}
+    for path in tree.paths(THEMES):
+        name, _, rest = path.removeprefix(THEMES).partition("/")
+        if rest != "capabilities.xml":
+            continue
+        try:
+            bundled[name] = read_capabilities(tree.read(path), words)
+        except UnreadableTheme as exc:
+            raise ScanError(f"{path}: {exc}") from exc
+        where[theme_item(name)] = path
+    if fallback not in bundled:
+        raise ScanError(f"{THEMES}{fallback}/capabilities.xml isn't in the source, and ES-DE falls back to that theme")
+    address = _one(_LIST_URL, downloading, DOWNLOADER, "the theme list's address")[1]
+    return Themes(fallback, (passed[1], f"*{passed[3]}"), words, address, bundled)
 
 
 # --- build, version, input ---------------------------------------------------------------------

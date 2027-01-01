@@ -8,9 +8,11 @@
     "custom_systems": {"kind": "folder", "at": [{"base": "data", "path": "custom_systems", "when": "always"}], "moved_by": []},
     "data": {"kind": "folder", "purpose": "data", "at": [{"base": "shared", "path": "ES-DE", "when": "always"}], "moved_by": [{"by": "picker", "kept": "grant"}], "marker": "settings/es_settings.xml"},
     "downloaded_media": {"kind": "folder", "at": [{"base": "data", "path": "downloaded_media", "when": "always"}], "moved_by": [{"by": "key", "file": "es_settings.xml", "key": ["MediaDirectory"]}]},
+    "downloaded_themes": {"kind": "folder", "at": [{"base": "app_external", "path": "themes", "when": "always"}], "moved_by": []},
     "es_settings.xml": {"kind": "file", "format": "es_settings_xml", "keys_from": "own", "at": [{"base": "data", "path": "settings/es_settings.xml", "when": "always"}], "moved_by": []},
     "gamelist.xml": {"kind": "file", "format": "es_gamelist_xml", "keys_from": "own", "scope": "system", "layering": "first", "at": [{"base": "data", "path": "gamelists/{system}/gamelist.xml", "when": "always"}], "moved_by": []},
-    "roms": {"kind": "folder", "purpose": "roms", "at": [{"base": "shared", "path": "ROMs", "when": "always"}], "moved_by": [{"by": "picker", "kept": "grant"}], "marker": ".nomedia"}
+    "roms": {"kind": "folder", "purpose": "roms", "at": [{"base": "shared", "path": "ROMs", "when": "always"}], "moved_by": [{"by": "picker", "kept": "grant"}], "marker": ".nomedia"},
+    "themes": {"kind": "folder", "at": [{"base": "data", "path": "themes", "when": "always"}], "moved_by": []}
   },
   "input": {"autodetect": "by_guid", "modifier": null},
   "native": null,
@@ -210,6 +212,20 @@
     "zx81": {"folder": "zx81", "commands": [{"label": "EightyOne", "emulator": "RETROARCH", "packages": ["com.retroarch.aarch64", "com.retroarch.ra32", "com.retroarch"], "core": "81"}]},
     "zxnext": {"folder": "zxnext", "commands": []},
     "zxspectrum": {"folder": "zxspectrum", "commands": [{"label": "Fuse", "emulator": "RETROARCH", "packages": ["com.retroarch.aarch64", "com.retroarch.ra32", "com.retroarch"], "core": "fuse"}, {"label": "Speccy (Standalone)", "emulator": "SPECCY", "packages": ["com.fms.speccy.deluxe", "com.fms.speccy"]}]}
+  },
+  "themes": {
+    "fallback": "linear-es-de",
+    "passed_over": ["themes-list", "*disabled"],
+    "own_transitions": ["builtin-instant", "builtin-slide", "builtin-fade"],
+    "view_changes": ["systemToSystem", "systemToGamelist", "gamelistToGamelist", "gamelistToSystem", "startupToSystem", "startupToGamelist"],
+    "font_sizes": ["medium", "large", "small", "x-large", "x-small"],
+    "aspect_ratios": ["16:9", "16:9_vertical", "16:10", "16:10_vertical", "3:2", "3:2_vertical", "4:3", "4:3_vertical", "5:3", "5:3_vertical", "5:4", "5:4_vertical", "8:7", "8:7_vertical", "19.5:9", "19.5:9_vertical", "20:9", "20:9_vertical", "21:9", "21:9_vertical", "32:9", "32:9_vertical", "1:1"],
+    "list": "https://gitlab.com/es-de/themes/themes-list.git",
+    "bundled": {
+      "linear-es-de": {"variants": [{"name": "textlistWithVideos", "selectable": true}, {"name": "textlistWithoutVideos", "selectable": true}, {"name": "simpleTextlistWithVideos", "selectable": true}, {"name": "simpleTextlistWithoutVideos", "selectable": true}, {"name": "carousel", "selectable": true}, {"name": "simpleCarousel", "selectable": true}], "color_schemes": ["dark", "light", "oled", "nso", "live", "psn"], "font_sizes": ["medium", "large"], "aspect_ratios": ["16:9", "16:10", "4:3", "21:9"], "transitions": [{"name": "instantAndSlide", "selectable": true}, {"name": "instant", "selectable": true}, {"name": "fade", "selectable": true}], "suppressed_transitions": ["builtin-instant", "builtin-slide", "builtin-fade"]},
+      "modern-es-de": {"variants": [{"name": "withVideos", "selectable": true}, {"name": "withoutVideos", "selectable": true}, {"name": "withVideosLegacy", "selectable": true}, {"name": "withoutVideosLegacy", "selectable": true}, {"name": "noGameMedia", "selectable": false}], "color_schemes": ["dark", "light"], "font_sizes": ["medium", "large"], "aspect_ratios": ["16:9", "16:10", "4:3", "21:9"], "transitions": [{"name": "instant", "selectable": true}, {"name": "instantAndSlide", "selectable": true}, {"name": "instantAndFade", "selectable": true}], "suppressed_transitions": ["builtin-instant", "builtin-slide", "builtin-fade"]},
+      "slate-es-de": {"variants": [{"name": "withVideos", "selectable": true}, {"name": "withoutVideos", "selectable": true}, {"name": "noGameMedia", "selectable": false}], "color_schemes": ["dark", "light"], "font_sizes": ["medium", "large"], "aspect_ratios": ["16:9", "16:9_vertical", "4:3", "4:3_vertical"], "transitions": [{"name": "slide", "selectable": true}, {"name": "instant", "selectable": true}, {"name": "fade", "selectable": true}], "suppressed_transitions": ["builtin-instant", "builtin-slide", "builtin-fade"]}
+    }
   },
   "keys": [
     {"file": "es_settings.xml", "key": ["AlternativeEmulatorPerGame"], "type": "bool", "default": "true"},

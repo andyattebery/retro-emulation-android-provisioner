@@ -1,6 +1,10 @@
+import re
+
 import pytest
 
-from reap.appdata import Alternative, Build, Command, Input, Key, Mover, Place, System, key_item, place_item, system_item
+from reap.appdata import (
+    Alternative, Build, Command, Input, Key, Mover, Place, System, Theme, ThemeChoice, ThemeWords, key_item, place_item, system_item, theme_item,
+)
 from reap.errors import ScanError
 from reap.scan.apps import SCANNERS, esde
 from reap.scan.tree import DictTree
@@ -279,6 +283,117 @@ RULES_XML = """\
 </ruleList>
 """
 
+THEME_DATA_CPP = """\
+std::vector<std::string> ThemeData::sSupportedTransitionAnimations {
+    {"builtin-instant"}, // The one used for "automatic".
+    {"builtin-slide"},
+    {"builtin-fade"}};
+
+std::vector<std::string> ThemeData::sSupportedTransitions {
+    {"systemToSystem"},
+    {"systemToGamelist"}};
+
+std::vector<std::pair<std::string, std::string>> ThemeData::sSupportedFontSizes {
+    {"medium", "medium"},
+    {"x-large", "extra large"}};
+
+std::vector<std::pair<std::string, std::string>> ThemeData::sSupportedAspectRatios {
+    {"automatic", "automatic"},
+    {"16:9_vertical", "16:9 vertical"}};
+
+void ThemeData::loadFile()
+{
+        if (sSelectedAspectRatio == "automatic") {
+        }
+}
+
+void ThemeData::populateThemes()
+{
+    // Check for themes first under the user theme directory.
+#if defined(__ANDROID__)
+    const std::string userThemeDirectory {Utils::FileSystem::getInternalAppDataDirectory() +
+                                          "/themes"};
+#else
+    std::string userThemeDirectory;
+#endif
+
+#if defined(__ANDROID__)
+    const std::vector<std::string> themePaths {Utils::FileSystem::getProgramDataPath() + "/themes",
+                                               Utils::FileSystem::getAppDataDirectory() + "/themes",
+                                               userThemeDirectory};
+#elif defined(_WIN64) || defined(APPIMAGE_BUILD)
+    const std::vector<std::string> themePaths {userThemeDirectory};
+#endif
+
+    for (auto path : themePaths) {
+                if (themeDirName == "themes-list" ||
+                    (themeDirName.length() >= 8 &&
+                     Utils::String::toLower(themeDirName.substr(themeDirName.length() - 8, 8)) ==
+                         "disabled"))
+                    continue;
+                sThemes[theme.getName()] = theme;
+    }
+}
+
+const std::string ThemeData::getSystemThemeFile(const std::string& system)
+{
+        theme = sThemes.find("linear-es-de");
+        Settings::getInstance()->setString("Theme", theme->first);
+}
+
+void ThemeData::setThemeTransitions()
+{
+    if (transitionsSetting == "automatic") {
+    }
+}
+
+ThemeData::ThemeCapability ThemeData::parseThemeCapabilities(const std::string& path)
+{
+    const std::string capFile {path + "/capabilities.xml"};
+        const pugi::xml_node& themeCapabilities {doc.child("themeCapabilities")};
+        for (pugi::xml_node aspectRatio {themeCapabilities.child("aspectRatio")}; aspectRatio;
+        for (pugi::xml_node fontSize {themeCapabilities.child("fontSize")}; fontSize;
+        for (pugi::xml_node variant {themeCapabilities.child("variant")}; variant;
+            else if (name == "all") {
+            const pugi::xml_node& selectableTag {variant.child("selectable")};
+        for (pugi::xml_node colorScheme {themeCapabilities.child("colorScheme")}; colorScheme;
+        for (pugi::xml_node transitions {themeCapabilities.child("transitions")}; transitions;
+            const pugi::xml_node& selectableTag {transitions.child("selectable")};
+            if (!readTransitions.empty()) {
+        for (pugi::xml_node suppressTransitionProfiles {
+                 themeCapabilities.child("suppressTransitionProfiles")};
+            for (pugi::xml_node entries {suppressTransitionProfiles.child("entry")}; entries;
+}
+"""
+
+FILE_SYSTEM_CPP = """\
+        std::string getInternalAppDataDirectory()
+        {
+#if defined(__ANDROID__)
+            return AndroidVariables::sExternalDataDirectory;
+#endif
+        }
+"""
+
+DOWNLOADER_CPP = """\
+#if defined(__ANDROID__)
+    mThemeDirectory = Utils::FileSystem::getInternalAppDataDirectory() + "/themes";
+#elif defined(__IOS__)
+    mThemeDirectory = Utils::FileSystem::getAppDataDirectory() + "/themes";
+#endif
+
+    const std::string repositoryName {"themes-list"};
+    const std::string url {"https://gitlab.com/es-de/themes/themes-list.git"};
+"""
+
+LINEAR = """\
+<themeCapabilities>
+    <colorScheme name="dark"/>
+    <variant name="carousel"/>
+    <suppressTransitionProfiles><entry>builtin-fade</entry></suppressTransitionProfiles>
+</themeCapabilities>
+"""
+
 FILES = {
     esde.SETTINGS: SETTINGS_CPP,
     esde.VERSION: VERSION_H,
@@ -291,6 +406,11 @@ FILES = {
     esde.INPUT_MANAGER: INPUT_CPP,
     esde.SYSTEMS: SYSTEMS_XML,
     esde.FIND_RULES: RULES_XML,
+    esde.THEME_DATA: THEME_DATA_CPP,
+    esde.FILE_SYSTEM: FILE_SYSTEM_CPP,
+    esde.DOWNLOADER: DOWNLOADER_CPP,
+    "themes/linear-es-de/capabilities.xml": LINEAR,
+    "themes/linear-es-de/theme.xml": "<theme/>",
 }
 
 
@@ -476,7 +596,7 @@ def test_the_media_and_custom_systems_folders():
     scan = esde.scan(tree())
     assert scan.facts.places["downloaded_media"] == Place("folder", at=(Alternative("data", "downloaded_media"),), moved_by=(Mover("key", CFG, ("MediaDirectory",)),))
     assert scan.facts.places["custom_systems"] == Place("folder", at=(Alternative("data", "custom_systems"),))
-    assert set(scan.facts.places) == {"data", "roms", CFG, GAMELIST, "downloaded_media", "custom_systems"}
+    assert set(scan.facts.places) == {"data", "roms", CFG, GAMELIST, "downloaded_media", "custom_systems", "themes", "downloaded_themes"}
 
 
 def test_a_media_folder_without_its_key_is_a_scanner_problem():
@@ -568,4 +688,42 @@ def test_where_covers_every_fact():
     expected |= {place_item(name) for name in scan.facts.places}
     expected |= {key_item(key.file, key.key) for key in scan.facts.keys}
     expected |= {system_item(name) for name in scan.facts.systems}
+    expected |= {"themes", *(theme_item(name) for name in scan.facts.themes.bundled)}
     assert set(scan.where) == expected
+
+
+def test_the_themes_folders_adb_can_list_and_what_the_source_says_of_themes():
+    scan = esde.scan(tree())
+    assert scan.facts.places["themes"] == Place("folder", at=(Alternative("data", "themes"),))
+    assert scan.facts.places["downloaded_themes"] == Place("folder", at=(Alternative("app_external", "themes"),))
+    themes = scan.facts.themes
+    assert (themes.fallback, themes.passed_over) == ("linear-es-de", ("themes-list", "*disabled"))
+    assert themes.words == ThemeWords(
+        ("builtin-instant", "builtin-slide", "builtin-fade"), ("systemToSystem", "systemToGamelist"), ("medium", "x-large"), ("16:9_vertical",))
+    assert themes.list_ == "https://gitlab.com/es-de/themes/themes-list.git"
+    assert themes.bundled == {"linear-es-de": Theme((ThemeChoice("carousel"),), ("dark",), suppressed_transitions=("builtin-fade",))}
+    assert scan.where[place_item("themes")].startswith(f"{esde.THEME_DATA}:") and scan.where[place_item("downloaded_themes")] == f"{esde.DOWNLOADER}:2"
+    assert scan.where[theme_item("linear-es-de")] == "themes/linear-es-de/capabilities.xml"
+
+
+@pytest.mark.parametrize("path, old, new, problem", [
+    (esde.THEME_DATA, '                                               Utils::FileSystem::getAppDataDirectory() + "/themes",\n', "", "populateThemes no longer has 'themePaths"),
+    (esde.THEME_DATA, "length() - 8, 8)", "length() - 9, 8)", "can't find the folder names populateThemes passes over"),
+    (esde.THEME_DATA, '"disabled"))', '"disable"))', "compares the last 8 characters of a name with 'disable'"),
+    (esde.THEME_DATA, 'sThemes.find("linear-es-de")', "sThemes.find(defaultTheme)", "can't find the theme getSystemThemeFile falls back to"),
+    (esde.THEME_DATA, 'variant.child("selectable")', 'variant.child("hidden")', "parseThemeCapabilities no longer has"),
+    (esde.THEME_DATA, "defined(APPIMAGE_BUILD)", "defined(SNAP_BUILD)", "#if names SNAP_BUILD"),
+    (esde.THEME_DATA, '{"x-large", "extra large"}', "extraLarge", "can't read this entry of sSupportedFontSizes"),
+    (esde.THEME_DATA, '    {"automatic", "automatic"},\n', "", "sSupportedAspectRatios no longer has automatic"),
+    (esde.FILE_SYSTEM, "sExternalDataDirectory", "sInternalDataDirectory", "getInternalAppDataDirectory no longer has"),
+    (esde.DOWNLOADER, "https://gitlab.com/es-de/themes/themes-list.git", "", "can't find the theme list's address"),
+    ("themes/linear-es-de/capabilities.xml", "</themeCapabilities>", "", "capabilities.xml: not well-formed XML"),
+])
+def test_themes_kept_read_or_found_another_way_are_a_scanner_problem(path, old, new, problem):
+    with pytest.raises(ScanError, match=re.escape(problem)):
+        esde.scan(edit(path, old, new))
+
+
+def test_a_source_without_the_theme_it_falls_back_to_is_a_scanner_problem():
+    with pytest.raises(ScanError, match="isn't in the source, and ES-DE falls back to that theme"):
+        esde.scan(tree(**{"themes/linear-es-de/capabilities.xml": None}))
