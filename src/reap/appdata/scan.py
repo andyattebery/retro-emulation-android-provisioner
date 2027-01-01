@@ -35,6 +35,7 @@ KEPT = ("key", "private", "grant")
 SCOPES = ("core", "content_folder", "game", "system")
 LAYERINGS = ("stack", "first")
 KEYS_FROM = ("own", "cores", "shaders", "carried")  # or the name of a file place
+HELD_AS = ("int",)  # the types, but for text, an app holds an enum's choice in
 WRITTEN = ("always", "key")  # when an app writes a settings copy
 MADE = ("on_save",)  # when an app makes a file its first run doesn't: as it first saves what is in it
 TAKES = ("all", "per_game")  # of a source's keys: every one, or those marked per_game
@@ -262,6 +263,8 @@ class Key:
     values: tuple[tuple[str, str | None], ...] | None = None
     values_from: str | None = None
     written_as: str | None = None
+    held_as: str | None = None
+    scale: int | None = None
     label: str | None = None
     menu_path: tuple[str, ...] | None = None
     secret: bool = False
@@ -283,6 +286,12 @@ class Key:
             object.__setattr__(self, "values", tuple((str(v), label) for v, label in self.values))
         if self.written_as is not None and (self.values is None or "{value}" not in self.written_as):
             raise ValueError("written_as is a template over {value} and {label} for an enum with values")
+        if self.held_as is not None:
+            _check("held_as", self.held_as, HELD_AS)
+            if self.values is None:
+                raise ValueError("held_as is the type an enum's values are held in, so only an enum with values has it")
+        if self.scale is not None and (self.type not in ("int", "float") or self.label is None or not isinstance(self.scale, int) or self.scale < 2):
+            raise ValueError("scale is how many of a number make one in the unit the app shows it in, for a number with a label")
         if self.menu_path is not None:
             titles = self.menu_path if isinstance(self.menu_path, (list, tuple)) else ()
             if not titles or not all(isinstance(title, str) and title for title in titles):
@@ -531,6 +540,8 @@ def key_json(k: Key) -> dict[str, Any]:
             ("values", [_drop_none([("value", v), ("label", label)]) for v, label in k.values] if k.values is not None else None),
             ("values_from", k.values_from),
             ("written_as", k.written_as),
+            ("held_as", k.held_as),
+            ("scale", k.scale),
             ("label", k.label),
             ("menu_path", list(k.menu_path) if k.menu_path is not None else None),
             ("secret", True if k.secret else None),
@@ -851,7 +862,8 @@ def check_raw_value(key: Key, value: Any, format: str | None = None) -> str | No
         if isinstance(value, (str, int, float)) and text(value) in allowed:
             return None
         given = "" if key.secret else f", not {value!r}"
-        return f"expected one of {', '.join(allowed)}{given}" + (_QUOTE_IT if isinstance(value, bool) else "")
+        listed = ", ".join(repr(v) if "," in v or not v else v for v in allowed)
+        return f"expected one of {listed}{given}" + (_QUOTE_IT if isinstance(value, bool) else "")
     if key.type == "hex":
         if isinstance(value, str) and _HEX.fullmatch(value):
             return None

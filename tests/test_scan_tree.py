@@ -60,6 +60,10 @@ def test_a_git_tree_reads_each_file_once_and_names_a_missing_one():
 def test_the_lines_that_hold_a_text_are_found_in_the_files_of_a_kind_each_fetched_first():
     files = {**FILES, "D.KT": "val d\nclass D\nenum E"}
     assert DictTree(files).lines_holding(("class", "enum"), (".kt",)) == [("D.KT", "class D"), ("D.KT", "enum E"), ("app/src/main/A.kt", "class A")]
+    assert DictTree(files).lines_holding(("class",), (".kt",), "app/") == [("app/src/main/A.kt", "class A")]
+    under = CountingCache()
+    GitTree(under, URL, "abc").lines_holding(["class"], (".kt",), "common/")
+    assert under.fetched == [(URL, "abc", ["common/src/main/C.kt"])]  # and nothing outside the folder
     cache = CountingCache()
     assert GitTree(cache, URL, "abc").lines_holding(["class"], (".kt",)) == [("app/src/main/A.kt", "class A")]
     assert cache.fetched == [(URL, "abc", ["app/src/main/A.kt", "common/src/main/C.kt"])] and cache.reads == []

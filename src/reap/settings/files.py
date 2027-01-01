@@ -321,7 +321,7 @@ def rewrite(
     if file.whole is None:
         for change in file.changes:  # a place that takes another file's keys has no stored keys of its own: no key_type
             stored = find_key(facts, file.place, change.key)
-            doc.set(change.key, change.value, key_type=stored.type if stored is not None else None)
+            doc.set(change.key, change.value, key_type=(stored.held_as or stored.type) if stored is not None else None)
     pushed = file.whole if file.whole is not None else doc.render()
     # Copied into the file, not moved over it: cp writes into the file that is there, which keeps the app's owner and
     # mode, where a file adb creates belongs to the shell user and the app can't write it back (devices.md, open
