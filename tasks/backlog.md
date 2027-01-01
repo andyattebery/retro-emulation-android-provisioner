@@ -515,6 +515,10 @@ From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-w
 
 ## Anyone, when passing
 
+- 2027-01-01 gc-ps2-rp5 → whoever next runs the cores scan: two cores' sources moved and changed their options, and nobody has accepted them:
+  mame2003_plus (`mame2003-plus_nvram_bootstraps` gone, `mame2003-plus_vector_resolution` with new values) and virtualjaguar (eight new
+  developer options). A config that names the gone option still loads against the stored facts. `reap-scan cores scan`, read the comparison,
+  then `accept`. (tasks/2026-12-22-gc-ps2-rp5.md, the Progress entry of 2027-01-01 17:20 CST)
 - 2026-12-31 esde-settings design → its own design, when wanted: a RetroAchievements account under `accounts:`. Only RetroArch holds a password;
   Dolphin, Flycast, PPSSPP, melonDS and WatermelonDS hold a token their own login makes, so it is mostly by hand.
   (tasks/2026-12-31-esde-settings-research.md, section 4)
