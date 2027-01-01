@@ -1,10 +1,11 @@
-"""`reap config show` and `reap config options` (docs/topics/cli.md#commands)."""
+"""`reap config show`, `reap config options` and `reap config keys` (docs/topics/cli.md#commands)."""
 
 from __future__ import annotations
 
 from reap.appdata import Apps
 from reap.commands.common import add_device_options, load_configs, select
 from reap.config.card import put_on_card
+from reap.config.keys import listing as key_listing, no_keys
 from reap.config.options import listing, options_of, unused_options
 from reap.config.resolve import resolve
 from reap.config.show import render
@@ -14,16 +15,23 @@ from reap.settings.rules import answers
 
 
 def add_parser(sub) -> None:
-    config = sub.add_parser("config", help="inspect the merged config, or list a core's options")
+    config = sub.add_parser("config", help="inspect the merged config, or list a core's options or an app's keys")
     actions = config.add_subparsers(dest="config_command", required=True, metavar="ACTION")
     show = actions.add_parser("show", help="print a device's merged config and where each value came from")
     add_device_options(show, allow_all=False)
     options = actions.add_parser("options", help="list a RetroArch core's own options, their choices and their defaults")
     options.add_argument("core", metavar="CORE", help="a core's name, as under `cores`")
+    keys = actions.add_parser("keys", help="list an app's own keys, as `apps.<app>.raw` takes them, with their menus, choices and defaults")
+    keys.add_argument("app", metavar="APP", help="an app's key, as under `apps`")
+    keys.add_argument("word", metavar="WORD", nargs="?", help="only the keys whose file, name, menu or name on screen holds this, in any case")
 
 
 def run(ctx, args) -> int:
-    return _options(ctx, args.core) if args.config_command == "options" else _show(ctx, args)
+    if args.config_command == "options":
+        return _options(ctx, args.core)
+    if args.config_command == "keys":
+        return _keys(ctx, args.app, args.word)
+    return _show(ctx, args)
 
 
 def _options(ctx, core: str) -> int:
@@ -32,6 +40,15 @@ def _options(ctx, core: str) -> int:
     if (why := no_options(core, apps)) is not None:
         raise ConfigError(why)
     print(listing(core, options_of(core, apps)), file=ctx.out)
+    return 0
+
+
+def _keys(ctx, app: str, word: str | None) -> int:
+    """As _options: no device and no config.yaml is read."""
+    apps = Apps()
+    if (why := no_keys(app, apps)) is not None:
+        raise ConfigError(why)
+    print(key_listing(app, apps.stored(app).facts, apps.mapping(app), word), file=ctx.out)
     return 0
 
 

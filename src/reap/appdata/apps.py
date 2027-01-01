@@ -45,6 +45,10 @@ class Apps:
             self._stored[app] = load_stored(self.apps_dir, app)
         return self._stored[app]
 
+    def scanned(self) -> list[str]:
+        """Every app reap has a stored scan of, by its key."""
+        return sorted(path.name.removesuffix(".scan.json") for path in self.apps_dir.glob("*.scan.json"))
+
     def mapping(self, app: str) -> Mapping | None:
         if app not in self._mappings:
             stored = self.stored(app)
