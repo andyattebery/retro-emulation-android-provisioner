@@ -222,12 +222,47 @@ def test_a_secret_in_a_profile_is_refused_as_at_the_top():
     ("apps: {cheevos_password:hunter2}", "apps: a name with no map after it"), ("apps: {hunter2}", "apps: a name with no map after it"),
     ("settings: {cheevos_password:hunter2}", "settings: `cheevos_password` needs"), ("cheevos_password:hunter2: x", "top level: `cheevos_password` needs"),
     ("settings: {folders: {cheevos_password:hunter2}}", "settings.folders: `cheevos_password` needs"),
+    ("apps:\n  retroarch:\n    raw:\n      retroarch.cfg:\n        cheevos_password:\n        hunter2:x: y", "retroarch.cfg: a name needs a colon"),
+    ("accounts: {screenscraper: {username: secret:a, password: hunter2}}", "accounts.screenscraper.password: this key is a secret"),
+    ("accounts: {screenscraper: {username: secret:a, password:hunter2}}", "accounts.screenscraper: `password` needs a colon and a space after it"),
+    ("accounts: {screenscraper: {username: secret:a, hunter2: x}}", "accounts.screenscraper: an unknown key; it takes username and password"),
+    ("accounts: {screenscraper: {username: secret:a, hunter2:x}}", "accounts.screenscraper: a name needs a colon and a space after it"),
+    ("accounts:\n  screenscraper:\n    username: secret:a\n    password:\n      hunter2: x", "accounts.screenscraper.password: this key is a secret"),
+    ("accounts:\n  screenscraper:\n    username: secret:a\n    password:\n    hunter2:", "screenscraper: an unknown key with nothing after it"),
+    ("accounts: {screenscraper: hunter2}", "accounts.screenscraper: expected a map with username and password"),
+    ("accounts:\n  screenscraper:\n  hunter2: x", "accounts: an unknown key; the accounts reap knows: screenscraper"),
+    ("accounts:\n  screenscraper:\n    username: secret:a\n    password:\n  hunter2:\n    x: y", "accounts: an unknown key; the accounts"),
+    ("accounts:\n  screenscraper:\n    username: secret:a\n    password:\n  hunter2:x:\n    x: y", "accounts: a name needs a colon"),
+    ("accounts: {hunter2}", "accounts: an unknown key with nothing after it"), ("accounts: hunter2", "accounts: expected a map"),
+    ("accounts: {username:hunter2}", "accounts: a name needs a colon and a space after it, and then its value; the accounts reap knows: screenscraper"), ("accounts: [hunter2]", "accounts: expected a map"),
 ])
 def test_a_secret_that_a_slip_makes_a_name_is_not_quoted(tmp_path, config, says):
     (tmp_path / "config.yaml").write_text(f"{config}\n", encoding="utf-8")
     with pytest.raises(ConfigError) as info:
         load_user(tmp_path / "config.yaml", IDS)
     assert says in str(info.value) and "hunter2" not in str(info.value)
+
+
+def test_an_account_is_one_a_mapping_has_with_every_part_in_each_tier():
+    def config(parts, name="screenscraper"):
+        return {"accounts": {name: parts}}
+
+    both = {"username": "secret:name", "password": "command:show it"}
+    for fine in (config(both), config({"username": "none", "password": "none"}), {"accounts": {}},
+                 {"profiles": [{"name": "a", "match": {"serial": "S1"}, **config({"username": "env:NAME", "password": "env:WORD"})}]}):
+        validate_layer(fine, "config.yaml", user=True, system_ids=IDS)
+    assert "accounts: an unknown key; the accounts reap knows: screenscraper" in problems(config(both, "retroachievements"))
+    assert "an unknown key (did you mean `screenscraper`?); the accounts reap knows: screenscraper" in problems(config(both, "screenscaper"))
+    assert "accounts: expected a map" in problems({"accounts": None})
+    assert "accounts.screenscraper: needs password too" in problems(config({"username": "secret:name"}))
+    assert "profiles[0].accounts.screenscraper: needs username too: an account has every part, in each tier that names it" in problems(
+        {**config(both), "profiles": [{"name": "a", "match": {"serial": "S1"}, **config({"password": "secret:other"})}]})
+    for empty in ({}, {"username": "secret:name", "password": None}, None):
+        assert "accounts.screenscraper" in problems(config(empty))
+    for half in ({"username": "none", "password": "secret:word"}, {"username": "secret:name", "password": "none"}):
+        assert "accounts.screenscraper: `none` goes for every part" in problems(config(half))
+    message = problems(config({"username": "secret:name", "pasword": "secret:word"}))
+    assert "an unknown key (did you mean `password`?); it takes username and password" in message and "needs password too" in message
 
 
 def test_a_config_that_cannot_be_read_is_a_config_error(tmp_path):

@@ -88,8 +88,9 @@ def _leaf_paths(values: dict, prefix: tuple[str, ...] = ()) -> Iterator[tuple[st
 
 def named_secrets(values: dict, apps: Apps) -> dict[tuple[str, ...], str]:
     """Each secret a tier or a merged config names (docs/topics/configuration.md#secrets), by the path of its key:
-    `secret:…`, `env:…` or `command:…`. A key that says `none` names none."""
-    named: dict[tuple[str, ...], str] = {}
+    `secret:…`, `env:…` or `command:…`, an account's parts first. A key that says `none` names none."""
+    accounts = values.get("accounts") or {}
+    named = {("accounts", name, part): value for name, parts in accounts.items() for part, value in parts.items() if value != NONE}
     for app, spec in (values.get("apps") or {}).items():
         raw = spec.get("raw") if isinstance(spec, dict) else None
         if not isinstance(raw, dict) or (stored := apps.stored(app)) is None:

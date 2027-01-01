@@ -127,5 +127,9 @@ def test_the_secrets_line_says_what_is_missing_and_runs_no_command(tmp_path):
     python = f'command:"{sys.executable}" -c "open(1/0)"'  # it would fail if it ran
     assert named("secret:a", "none", python) == (0, [
         f"ok    secrets: 3 named in your config, 1 by a command, which wasn't run; 3 in {tmp_path / 'secrets.yaml'}"])
+    (tmp_path / "config.yaml").write_text("accounts: {screenscraper: {username: 'secret:a', password: 'secret:gone'}}\n", encoding="utf-8")
+    assert "FAIL  secrets: secrets.yaml has no gone" in run_doctor(tmp_path, FakeAdb([FakeDevice()]))[1]
+    (tmp_path / "config.yaml").write_text("accounts: {screenscraper: {username: none, password: none}}\n", encoding="utf-8")
+    assert "ok    secrets: your config names none; 3 in" in run_doctor(tmp_path, FakeAdb([FakeDevice()]))[1]
     (tmp_path / "secrets.yaml").write_text("a: [zqMARKEDzq]\n", encoding="utf-8")
     assert named("none") == (1, [f"FAIL  secrets: {tmp_path / 'secrets.yaml'}: line 1: expected text after the name, not a map or a list"])
