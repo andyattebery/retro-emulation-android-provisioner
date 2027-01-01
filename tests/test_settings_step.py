@@ -1014,9 +1014,12 @@ def test_an_app_with_no_mapping_is_one_note(tmp_path):
 def test_an_app_that_is_no_systems_emulator_gets_no_note(tmp_path):
     dev = nova_device()
     dev.switch = "1"
-    b = bench(tmp_path, dev, [planned(tmp_path, "obtainium", "dev.imranr.obtainium", outcome="install")])
+    install(dev, "dev.imranr.obtainium", 35, "99.0.0", uid=10150)  # newer than reap's facts, which set nothing of it
+    b = bench(tmp_path, dev, [planned(tmp_path, "obtainium", "dev.imranr.obtainium")])
+    before = len(dev.commands)
     plan = b.step.plan(b.run, b.earlier)
     assert plan.notes == [] and plan.lines == [] and not plan.changes
+    assert dev.commands[before:] == ["settings get system flip_button_layout"]  # nothing asked about the app
 
 
 ESDE = "org.es_de.frontend"
