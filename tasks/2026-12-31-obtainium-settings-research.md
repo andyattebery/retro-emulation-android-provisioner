@@ -1,15 +1,15 @@
 # Obtainium's settings: can reap set them? Research
 
 ## Status: In progress
-Started: ~2026-12-31 17:13 CST · Updated: 2026-12-31 17:28 CST
-The research and the design view (`plans/2026-12-31-obtainium-settings-design.md`) are done and reviewed; the user's decisions and approval are open.
+Started: ~2026-12-31 17:13 CST · Updated: 2026-12-31 21:45 CST
+The research and the design view (`plans/2026-12-31-obtainium-settings-design.md`) are done and reviewed, and the user made its five decisions; approval is open.
 
 ## The answer
 
 **Yes, by a file and about five taps on the handheld. No link and no adb command does it.** Obtainium's own "Obtainium import"
 takes a JSON file with a `settings` block, and the GitHub token is one of those settings. The links reap already uses carry
 apps only. With one more of Obtainium's settings in the same file, Obtainium writes its settings back out (without the token)
-two seconds later, where adb can read them, so reap can see that the import took.
+two seconds later, where adb can read them, so reap could see that the import took. The user chose not to have that, so reap asks instead.
 
 ## Goal
 
@@ -169,9 +169,11 @@ By a fresh subagent, 2026-12-31. Every finding was taken in; the load-bearing on
 - ~2026-12-31 17:18 CST: Obtainium, its plugins and its APK read; the ways in settled.
 - 2026-12-31 17:20 CST: this file written.
 - 2026-12-31 17:21 CST: the design view drafted; its requirements sent to the ES-DE thread.
-- 2026-12-31 17:28 CST: reviewed and revised.
+- 2026-12-31 17:27 CST: reviewed and revised.
+- 2026-12-31 21:45 CST: the user answered the five cards: four as recommended, and "Don't read back" for the third. The design is rewritten to that and to the secrets scheme,
+  which the user has approved. The export and its marker (C1, C2, I1 in the review) are gone with it.
 
 ## Open / blocked
 
-- The user's decisions and approval.
-- The ES-DE thread's secrets scheme, which pieces 2 and 3 wait for.
+- The user's approval.
+- The secrets scheme (`plans/2026-12-31-esde-settings-design.md` on `main`, piece 1) is approved and not built; pieces 2 and 3 wait for it.
