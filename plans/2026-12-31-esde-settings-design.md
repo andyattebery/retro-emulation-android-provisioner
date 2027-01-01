@@ -1,8 +1,8 @@
 # Configuring ES-DE: its theme, your ScreenScraper account, and the rest: design view
 
 **Status:** proposed 2026-12-31, after one independent review ([its findings](#the-reviews-findings-and-what-became-of-each)).
-Pieces 1 (secrets by name, `tasks/2026-12-31-secrets-by-name.md`) and 3 (the theme, selected,
-`tasks/2026-12-31-esde-theme-selected.md`) are built; and 7 (ES-DE's menus, `tasks/2026-12-31-esde-menus-and-config-keys.md`) are built; 2, 4, 5 and 6 aren't. The user made its five decisions on 2026-12-31 ([The user's answers](#the-users-answers-2026-12-31)); each took the
+Pieces 1 (secrets by name, `tasks/2026-12-31-secrets-by-name.md`), 3 (the theme, selected,
+`tasks/2026-12-31-esde-theme-selected.md`) and 7 (ES-DE's menus, `tasks/2026-12-31-esde-menus-and-config-keys.md`) are built; 2, 4, 5 and 6 aren't. The user made its five decisions on 2026-12-31 ([The user's answers](#the-users-answers-2026-12-31)); each took the
 recommended answer. The user approved it for building on 2026-12-31 (20:26 CST): "Approved".
 **Facts behind it:** `tasks/2026-12-31-esde-settings-research.md` (reap's code and stored scan, ES-DE's source at v3.5.0
 by file and line, ES-DE's theme list). "Research 3" below points at its section 3.
