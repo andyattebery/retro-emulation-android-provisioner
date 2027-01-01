@@ -25,15 +25,21 @@ def test_a_text_is_one_token_with_the_code_in_it():
     assert source("for (var x in xs) {}").tokens[:4] == ["for", "(", "var", "x"]  # an r that starts no raw text
 
 
+def test_a_getters_body_is_found_wherever_it_is():
+    made = source("class A { int get a => 1; int get b { return 2; } } class B { int get a => 3; } var get = x.get;")
+    assert [(name, made.text(start, end)) for name, start, end in made.getters()] == [("a", "1"), ("b", "return 2 ;"), ("a", "3")]
+
+
 def test_what_is_around_an_element_is_named_from_the_inside_out():
     made = source("class A { Widget f() { a(); return B(c: [D(e: (_) { return G(h: 1, i: W()); })]); } Widget g() => J(k: V()); }")
     assert made.around(made.one("W(", "how")) == ["G", "D", "B"] and made.around(made.one("V(", "how")) == ["J"]
-    assert made.around(made.one("W(", "how"), made.one("B(", "how") + 1) == ["G", "D"]
 
 
 def test_an_element_of_an_arrow_function_is_always_shown():
     made = source("class A { int get b => 1; Widget f(x) => Column(children: [W()]); Widget get g => V(); }")
     assert made.condition(made.one("W(", "how")) is None and made.condition(made.one("V(", "how")) is None
+    top = source("Widget a = B(), b = W();")
+    assert top.condition(top.one("W(", "how")) is not None
 
 
 def test_what_never_closes_or_closes_nothing_is_a_scanner_problem():
@@ -93,6 +99,11 @@ def test_a_plain_text_and_a_constant_are_read_and_nothing_else():
     ("if (a) { return Column(children: [W()]); } return B();", False),
     ("if (a) { return B(); } return Column(children: [W()]);", False),
     ("return switch (a) { 1 => W(), _ => B() };", False),
+    ("return Column(children: [switch (a) { Ready() => W(), _ => B() }]);", False),
+    ("return b ?? W();", False),
+    ("return Column(children: [W()].where((w) => a).toList());", False),
+    ("return Column(children: [W()..hide()]);", False),
+    ("Widget w() => W(); return Column(children: [if (a) w()]);", False),
     ("final w = W(); return Column(children: [if (a) w]);", False),
     ("return Builder(builder: (c) => Column(children: [W()]));", True),
     ("return Builder(builder: (c) { if (a) { return B(); } return W(); });", False),

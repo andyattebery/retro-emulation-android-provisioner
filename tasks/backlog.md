@@ -1129,8 +1129,8 @@ From whether Obtainium can be configured, 2026-12-31 (`tasks/2026-12-31-obtainiu
 - 2026-12-31 obtainium-settings → the next change to the Obtainium import: clearing Obtainium's data goes unseen, though the docs say it is noticed. Obtainium adds itself to its list at its
   first start, so the list isn't empty as `EMPTIED` wants, and the entries on record still count as arrived. Read in the code, not run. (src/reap/obtainium/step.py, `_reason` and `arrived`;
   docs/topics/obtainium.md, "When it is sent")
-- 2026-12-31 obtainium-settings → if the scan's schema ever gets a place for them: the facts about Obtainium's app list are typed in `applist.py`. Its scanner now checks each, so a release that changes
-  one stops the scan; but the stored scan has no field for an entry's names, a placeholder's form or what Obtainium turns off itself, and no other app would use one. (src/reap/obtainium/applist.py;
+- 2026-12-31 obtainium-settings → if the scan's schema ever gets a place for them: the facts about Obtainium's app list are typed in `applist.py`. Its scanner now checks each where Obtainium writes
+  it, and stops when one is gone; but the stored scan has no field for an entry's names, a placeholder's form or what Obtainium turns off itself, and no other app would use one. (src/reap/obtainium/applist.py;
   `APP_LIST` and `ENTRY` in src/reap/scan/apps/obtainium.py)
 - 2026-12-31 obtainium-scanner → piece 3 of `plans/2026-12-31-obtainium-settings-design.md`: an import also writes `categories` and `categoriesExcludedFromChecks` again, with a random colour for each
   category an app has and the list lacks. So the pack's `categories` have to go in the same file as its entries. (docs/topics/obtainium.md, "Its settings and its import")

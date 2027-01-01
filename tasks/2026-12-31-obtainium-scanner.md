@@ -1,8 +1,8 @@
 # Obtainium's scanner
 
 ## Status: In progress
-Started: 2026-12-31 23:18 CST · Updated: 2026-12-31 23:54 CST
-Built, reviewed and mended. A second look at the mended scanner is under way; then the branch goes to the orchestrator.
+Started: 2026-12-31 23:18 CST · Updated: 2027-01-01 00:06 CST
+Built, reviewed twice and mended. The branch is ready for the orchestrator to check and merge.
 
 ## Goal
 
@@ -42,17 +42,24 @@ Dart, a stored `obtainium.scan.json`, and the place fact `read`. Nothing a user 
 | finding | what became of it |
 |---|---|
 | 1 settings reached from an extension of the provider went unseen | read, or a scanner problem; a `part` file is one too |
-| 2 a question, a filter or a hiding widget on the way to the import went unseen | the way in is compared whole from the tap to the message, and each widget around a button has to be a known one |
-| 3 "the rest stay as they are" is false: an import writes the categories again | the docs and the design's row are corrected, the function is compared whole, and piece 3 has a backlog line |
-| 4 nothing tied the Source-specific screen's fields to the preferences | its form and the sources' reading of it are compared whole |
+| 2 a question, a filter or a hiding widget on the way to the import went unseen | the last tap to the message is compared whole; the two taps before it have to do what they did and nothing first; each button has to be always there, in known widgets, out to the function that shows it. A widget that hides what that whole function shows is not seen |
+| 3 "the rest stay as they are" is false: an import writes the categories again | the docs and the design's row are corrected, `addMissingCategories` is compared whole (not `setCategories`, which it calls), and piece 3 has a backlog line |
+| 4 nothing tied the Source-specific screen's fields to the preferences | its form and the sources' reading of it are compared whole, and a source that reads them by a function of its own is a scanner problem. What a source lays over them afterwards is not seen |
 | 5 the app list's folder, placeholder ids and entry could change unseen | compared whole, and each name of an entry has to be written once |
 | 6 a crash where a file ends right after a call | mended |
 | 7 `_get<T>` by itself, a helper passed on by name, a loop over keys | scanner problems; a cascade is read |
 | 8 an enum kept by another number than its place | a scanner problem |
-| 9 a default that depends on the device | a scanner problem; a value the app sets itself at its start is in `BEYOND` |
+| 9 a default that depends on the device | a scanner problem: a getter's whole body has to be one the scanner knows; a value the app sets itself at its start is in `BEYOND` |
 | 10 fields given by something else than a getter | a scanner problem |
-| 11 another secret in the export's rule | a scanner problem |
+| 11 another secret in the export's rule | the export is compared whole |
 | 12 harmless edits that stop the scan | left, but for a key's constant in an enum's getter: each stops with a clear message, and costs a maintainer one look |
+
+**The second look,** by another fresh subagent, 2027-01-01: no stored fact was wrong, but the first fixes had brought in a crash (`_get` with no type) and let a default by
+`prefs?.getBool` through unseen, and this table said more than the code did. Both are mended, and so are the other crashes it found, a switch on a pattern, `??`, a list
+changed after its bracket, and calls inside a text. The table above is as the code is now. What stays unseen is named in `BEYOND` and in `scanning.md`.
+
+- 2027-01-01 00:06 CST: every list of edits run again on the real `v1.7.6`, both reviewers' and mine, about 200 in all. Three that matter still pass unseen, each in a function that isn't compared whole: the page's
+  whole list hidden on some devices, values laid over a source's fields, and `setCategories` no longer writing.
 
 ## Open / blocked
 

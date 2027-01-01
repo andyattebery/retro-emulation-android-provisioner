@@ -19,6 +19,7 @@ _TOKEN = re.compile(r"[A-Za-z_$][\w$]*|0[xX][0-9a-fA-F]+|\d+(?:\.\d+)?(?:[eE][+-
 _QUOTE = re.compile(r"""r?('{3}|"{3}|'|")""")
 _COMMENT = re.compile(r"/\*|\*/")
 _PLAIN = re.compile(r"""(['"])([^'"\\$]*)\1""")
+_GIVEN = (",", ")", "]", "}", ";")  # what comes after a call or a list that is given as it is
 _AFTER_ARGUMENTS = ("{", "=>", "async", "sync")
 
 
@@ -178,6 +179,16 @@ class Source:
             elif self.tokens[after] == "=>":
                 yield after + 1, self._expression_end(after + 1)
 
+    def getters(self) -> list[tuple[str, int, int]]:
+        """Each getter's name, and the tokens of its body as `body` gives them."""
+        found = []
+        for index, token in enumerate(self.tokens):
+            if token == "get" and self.peek(index + 2) == "{":
+                found.append((self.tokens[index + 1], index + 3, self._pairs[index + 2]))
+            elif token == "get" and self.peek(index + 2) == "=>":
+                found.append((self.tokens[index + 1], index + 3, self._expression_end(index + 3)))
+        return found
+
     def _expression_end(self, index: int) -> int:
         while index < len(self.tokens) and self.tokens[index] != ";" and self.tokens[index] not in _CLOSE:
             index = self._pairs[index] + 1 if self.tokens[index] in _OPEN else index + 1
@@ -222,14 +233,18 @@ class Source:
         return found[0]
 
     def condition(self, index: int) -> int | None:
-        """Where it is decided that the widget at `index` isn't always in what its function gives back: an `if`, a `for`, a `?` or a
-        switch around it, a return before its own, or a statement that only keeps it. None where the function always gives it
-        back. Whether the widgets around it show it is for `around`."""
+        """Where it is decided that the widget at `index` isn't always in what its function gives back: an `if`, a `for`, a `?`, a
+        `??` or a switch around it, a return before its own, something done to a list or a widget it is in, or a statement that only
+        keeps it. None where the function always gives it back. Whether the widgets around it show it is for `around`."""
+        if self.peek(index + 1) == "(" and self.peek(self._pairs[index + 1] + 1) not in _GIVEN:
+            return index
         while index > 0:
             before = self.tokens[index - 1]
             if before in (",", "(", "["):
                 opened = self._opener(index)
-                if self.tokens[opened] == "{":  # a switch's arms, or a map or a set
+                if opened < 0:
+                    return index
+                if self.tokens[opened] == "{" or self.peek(self._pairs[opened] + 1) not in _GIVEN:  # a switch's arms, a map or a set
                     return opened
                 index = opened
             elif before == "=>":
@@ -241,7 +256,7 @@ class Source:
                 return index
             else:
                 index = self._pairs[index - 1] if before in _CLOSE else index - 1
-                if self.tokens[index] in ("if", "for", "?"):
+                if self.tokens[index] in ("if", "for", "?", "??"):
                     return index
                 if self.tokens[index] == "return":
                     opened = self._opener(index)
@@ -253,13 +268,12 @@ class Source:
                     index = outside
         return None
 
-    def around(self, index: int, outer: int = 0) -> list[str]:
-        """What each call is named that the token at `index` is given to, from the one nearest to it out to the function it is in, or
-        to the token at `outer`."""
+    def around(self, index: int) -> list[str]:
+        """What each call is named that the token at `index` is given to, from the one nearest to it out to the function it is in."""
         names = []
         while True:
             opened = self._opener(index)
-            if opened <= outer:
+            if opened <= 0:
                 return names
             if self.tokens[opened] == "{":
                 outside = self._function(opened)
@@ -280,7 +294,10 @@ class Source:
 
     def _function(self, body: int) -> int | None:
         """Whose body starts with the { or the => at `body`: None for a function with a name or a getter, where one without a
-        name starts, and -1 for what is no function: a condition's block, a loop's, a switch's arm."""
+        name starts, and -1 for what is neither: a condition's block, a loop's, a switch's arm, a function declared in another."""
+        opened = self._opener(body)
+        if self.tokens[body] == "=>" and opened > 0 and self.tokens[opened] == "{" and self.tokens[opened - 1] == ")" and self.tokens[self._pairs[opened - 1] - 1] == "switch":
+            return -1
         end = body - 1
         while self.tokens[end] in ("async", "sync", "*"):
             end -= 1
@@ -290,7 +307,10 @@ class Source:
         named = self.tokens[start - 1]
         if named in ("if", "for", "while", "switch", "catch"):
             return -1
-        return None if re.fullmatch(r"\w+|>", named) and named not in ("return", "await") else start
+        if not re.fullmatch(r"\w+", named) or named in ("return", "await"):
+            return start
+        opened = self._opener(start)  # a function declared in another may be called only sometimes
+        return -1 if opened > 0 and self.tokens[opened] == "{" and self.tokens[opened - 1] in (")", "async") else None
 
     def string(self, start: int, end: int) -> str | None:
         """The text that is all there is between two indices, as the app has it; None for anything else, one with an escape

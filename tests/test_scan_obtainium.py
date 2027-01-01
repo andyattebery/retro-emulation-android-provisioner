@@ -67,7 +67,9 @@ class SettingsProvider with ChangeNotifier {
 
   String get groupBy {
     final stored = _getString('groupBy');
-    if (stored != null && GroupByMode.values.any((m) => m.name == stored)) return stored;
+    if (stored != null && GroupByMode.values.any((m) => m.name == stored)) {
+      return stored;
+    }
     return _getBool('groupByCategory') == true ? GroupByMode.category.name : GroupByMode.none.name;
   }
 
@@ -125,18 +127,7 @@ class SettingsProvider with ChangeNotifier {
 """
 TRANSFER = """\
 extension AppsProviderImportExport on AppsProvider {
-  Map<String, dynamic> generateExportJSON() {
-    final additionalSettings = jsonDecode(json['additionalSettings'] as String) as Map<String, dynamic>;
-    additionalSettings.removeWhere((key, _) => key.endsWith('-creds'));
-    json['additionalSettings'] = jsonEncode(additionalSettings);
-    final settingsValueKeys = settingsProvider.prefs?.getKeys().toSet();
-    if (shouldExportSettings < 2) {
-      settingsValueKeys?.removeWhere((k) => k.endsWith('-creds'));
-    }
-    settingsMap = Map<String, Object?>.fromEntries(
-      (settingsValueKeys?.map((key) => MapEntry(key, settingsProvider.prefs?.get(key))).toList()) ?? [],
-    );
-    return schema;
+  Map<String, dynamic> generateExportJSON({List<String>? appIds, int? overrideExportSettings}) {""" + obtainium.EXPORT.replace("<suffix>", "-creds") + """
   }
 
   Future<MapEntry<List<App>, bool>> import(String appsJSON) async {""" + obtainium.IMPORT + """
@@ -205,9 +196,7 @@ extension AppsProviderLifecycle on AppsProvider {
   void addMissingCategories(SettingsProvider settingsProvider) {""" + obtainium.CATEGORIES + """
   }
 
-  Future<void> _writeAppJson(App app) async {
-    final String filePath = '${(await getAppsDir()).path}/${app.id}.json';
-    await File(filePath).writeAsString(jsonEncode(app.toJson()), flush: true);
+  Future<void> _writeAppJson(App app) async {""" + obtainium.WRITE + """
   }
 
   App? reconcileInstallStatus(App app, PackageInfo? installedInfo) {
@@ -308,6 +297,14 @@ class _SettingsPageState extends State<SettingsPage> {
         _settingsRow(context, title: tr('updates'), onTap: () => _pushPage(context, title: tr('updates'))),
       ]),
     );
+  }
+
+  Widget _settingsRow(BuildContext context, {required String title, required VoidCallback onTap}) {
+    return ListTile(title: Text(title), onTap: () { context.read<SettingsProvider>().selectionClick(); onTap(); });
+  }
+
+  void _pushPage(BuildContext context, {required String title, required Widget Function(BuildContext) childBuilder}) {
+    Navigator.of(context).push(MaterialPageRoute(builder: (ctx) => Scaffold(body: childBuilder(ctx))));
   }
 
   Widget _buildSourceSpecificForm(BuildContext context) {
@@ -413,7 +410,7 @@ def test_what_upstream_may_change_freely_is_read():
 
 @pytest.mark.parametrize("path, old, new, problem", [
     # the settings
-    (obtainium.SETTINGS, "_getInt('interval') ?? 360", "_getInt('interval') ?? fallback", "no default this scanner can read for interval"),
+    (obtainium.SETTINGS, "_getInt('interval') ?? 360", "_getInt('interval') ?? (fallback)", "no default this scanner can read for interval"),
     (obtainium.SETTINGS, "getSettingString('exportName')", "getSettingString('exportName') ?? fallback", "no default this scanner can read for exportName"),
     (APPGALLERY, "'huaweiAppGallery-session'", "'appGallerySession'", "no setting is called huaweiAppGallery-session any more"),
     (obtainium.SETTINGS, "prefs?.setInt('interval', min)", "prefs?.setString('interval', '$min')", "interval is written as string and read as int"),
@@ -423,22 +420,33 @@ def test_what_upstream_may_change_freely_is_read():
     (obtainium.SETTINGS, "prefs = await", "SharedPreferences.setPrefix('o.');\n    prefs = await", "the preferences are set up in a way"),
     (obtainium.SETTINGS, "prefs?.remove('groupByCategory')", "prefs?.clear()", r"a use of the preferences this scanner doesn't read: prefs \?\. clear"),
     (obtainium.SETTINGS, "{ system, light, dark }", "{ system(0), light(1); const ThemeSettings(this.n); }", "ThemeSettings is more than a list of names"),
-    (obtainium.SETTINGS, "return ThemeSettings.system;", "return isTV ? ThemeSettings.dark : ThemeSettings.system;", "theme's default isn't one this scanner can read"),
-    (obtainium.SETTINGS, "t.index", "t.index + 1", "theme isn't stored as its place in ThemeSettings"),
-    (obtainium.SETTINGS, "m.name == stored)) return", "m.label == stored)) return", "groupBy isn't stored by its name in GroupByMode"),
+    (obtainium.SETTINGS, "return ThemeSettings.system;", "return isTV ? ThemeSettings.dark : ThemeSettings.system;", "theme's default, or how it goes by"),
+    (obtainium.SETTINGS, "t.index", "t.index + 1", "theme isn't stored by its place in ThemeSettings"),
+    (obtainium.SETTINGS, "GroupByMode.values.any((m) => m.name", "GroupByMode.values.any((m) => m.label", "groupBy's default, or how it goes by what it has stored"),
+    (obtainium.SETTINGS, "    final stored = _getInt('theme');", "    if (isTV) return ThemeSettings.dark;\n    final stored = _getInt('theme');", "theme's default, or how it goes by"),
+    (obtainium.SETTINGS, "_getInt('theme');", "_getInt('theme')?.remainder(2);", "theme's default, or how it goes by"),
+    (obtainium.SETTINGS, "legacy ? GroupByMode.category.name : GroupByMode.none.name", "legacy.code", "groupBy isn't stored by its name in GroupByMode"),
+    (obtainium.SETTINGS, "  void _migrate() {", "  bool first() => !isTV && (_getBool('firstRun') ?? true);\n  void _migrate() {", "firstRun has a default that something else may decide"),
+    (obtainium.SETTINGS, "  void _migrate() {", "  Object? any() => _get('any');\n  void _migrate() {", "_get used in a way"),
+    (obtainium.SETTINGS, "  void _migrate() {", "  String shown() => 'x${_getString('shown')}';\n  void _migrate() {", "a use of the settings inside a text"),
+    (obtainium.SETTINGS, "return _getBool('pinUpdates') ?? true;", "if (isTV) return true; return prefs?.getBool('pinUpdates') ?? true;", "pinUpdates gives more than"),
     (obtainium.SETTINGS, "    return _getBool('pinUpdates')", "    if (isTV) return false;\n    return _getBool('pinUpdates')", "pinUpdates gives more than its setting and a default"),
     (obtainium.SETTINGS, "_getBool('pinUpdates') ??", "_get<bool>('pinUpdates') ??", "_get used in a way this scanner doesn't read"),
     (obtainium.SETTINGS, "return _getBool('pinUpdates') ?? true;", "return ['pinUpdates'].map(_getBool).first ?? true;", "_getBool used in a way this scanner doesn't read"),
     (obtainium.SETTINGS, "const Color", "part 'more.dart';\nconst Color", "a part of the settings in another file"),
-    (obtainium.SETTINGS, "stored == 'dhizuku' ?", "known(stored) ?", "mode holds what it has stored against something"),
+    (obtainium.SETTINGS, "stored == 'dhizuku' ?", "known(stored) ?", "mode's default, or how it goes by"),
     (obtainium.SETTINGS, "Color(0xFF6438B5)", "Color(seed)", "the theme colour's default is seed"),
     # which are secret
     (GITHUB, "'github-creds'", "'githubToken'", "githubToken is a password field, but the export leaves out only what ends in -creds"),
     (GITHUB, "password: true", "password: hidden", "whether github-creds is a password isn't said outright"),
     (GITHUB, "GeneratedFormSwitch(", "GeneratedFormDropdown(", "a field this scanner doesn't read: GeneratedFormDropdown"),
     (GITHUB, "=> [", "=> super.sourceConfigSettingFormItems + [", "the sources' own settings are more than a list"),
-    (obtainium.TRANSFER, "settingsValueKeys?.removeWhere((k) => k.endsWith('-creds'));", "", "what the export leaves out isn't one ending"),
-    (obtainium.TRANSFER, "    settingsMap = Map", "    settingsValueKeys?.remove('huaweiAppGallery-session');\n    settingsMap = Map", "what the export leaves out"),
+    (obtainium.TRANSFER, "settingsValueKeys?.removeWhere((k) => k.endsWith('-creds'));", "{}", "what the export leaves out isn't one ending"),
+    (obtainium.TRANSFER, "    final schema = ExportSchema(", "    settingsMap?.remove('huaweiAppGallery-session');\n    final schema = ExportSchema(", "generateExportJSON has changed"),
+    (GITHUB, "class GitHub extends AppSource {", "class GitHub extends AppSource {\n  Future<Map<String, String>> getSourceConfigValues(a, b) async => vault;", "read another way by one source"),
+    (GITHUB, "GeneratedFormTextField('github", "GeneratedFormTextField.secret('github", "a field made in a way"),
+    (obtainium.SETTINGS_PAGE, "Navigator.of(context).push(", "if (!await asked()) return; Navigator.of(context).push(", "_pushPage does more than show the page"),
+    (obtainium.SETTINGS_PAGE, "onTap(); }", "if (ok) onTap(); }", "the way to the import: `onTap"),
     (GITHUB, "get sourceConfigSettingFormItems => [", "sourceConfigSettingFormItems = [", "are given by something else than a getter"),
     (obtainium.APP_SOURCE, "settingsProvider.getSettingString(e.key)", "secrets.read(e.key)", "getSourceConfigValues has changed"),
     (obtainium.SETTINGS_PAGE, "settingsProvider.setSettingString(key, value ?? '')", "secrets.write(key, value)", "_buildSourceSpecificForm has changed"),
@@ -465,11 +473,12 @@ def test_what_upstream_may_change_freely_is_read():
     (obtainium.ENGLISH, '"one": "{} App", ', "", "apps isn't a text for one"),
     (obtainium.ENGLISH, '"Continue"', '""', "continue isn't a text"),
     # the app list, the build
-    (obtainium.LIFECYCLE, "${app.id}.json", "${app.id}.db", "the app list"),
+    (obtainium.LIFECYCLE, "/${app.id}.json", "/${app.id}.db", "_writeAppJson has changed"),
     (obtainium.LIFECYCLE, "if (cached != null &&", "if (private != null &&", "getAppsDir has changed"),
     (obtainium.LIFECYCLE, "'${(await getAppStorageDir()).path}/app_data'", "folder", "getAppsDir names no folder"),
     (obtainium.PROVIDER, "return extDir;", "return inside(extDir);", "getAppStorageDir has changed"),
     (obtainium.APP, "    'url': url,", "    'url': url, 'url': encode(url),", "toJson doesn't write url once"),
+    (obtainium.APP, "    'overrideSource': overrideSource,\n  };", "    'overrideSource': overrideSource,\n  }..remove('url');", "toJson isn't just a list of names"),
     (obtainium.APP, "jsonEncode(additionalSettings)", "additionalSettings", "the app list"),
     (obtainium.APP, "{12}", "{16}", "isTempId has changed"),
     (obtainium.PUBSPEC, "1.7.6+2364", "next", "no version: line"),
@@ -487,6 +496,9 @@ def test_what_no_longer_says_a_fact_is_a_scanner_problem(path, old, new, problem
     ("lib/more.dart", "extension on SettingsProvider { void wipe() => prefs?.clear(); }", "a use of the preferences this scanner doesn't read: prefs \\?\\. clear"),
     ("lib/more.dart", "extension on SettingsProvider { bool hidden(String n) => getSettingBool('hide-$n'); }", "getSettingBool takes the key"),
     ("lib/more.dart", "final read = settings.getSettingString;", "getSettingString used in a way this scanner doesn't read"),
+    ("lib/more.dart", "void f(SettingsProvider s) => s.setSettingBool('a');", "setSettingBool names no key, or no value for it"),
+    ("lib/more.dart", "String f(SettingsProvider s) => 'x${s.getSettingBool('a')}';", "a use of the settings inside a text"),
+    ("lib/more.dart", "extension on SettingsProvider { bool get a { if (isTV) return true; return getSettingBool('a'); } }", "a gives more than its setting and a default"),
     ("lib/main.dart", "void main() { settings.getSettingString(name); }", "getSettingString takes the key name, which this scanner can't tell"),
     ("lib/app_sources/new.dart", "class New { List<GeneratedFormItem> get sourceConfigSettingFormItems { return [A()]; } }", "the sources' own settings are more than a list"),
     ("android/app/src/main/kotlin/MainActivity.kt", 'val p = getSharedPreferences("x", 0)', "MainActivity.kt: Android code that opens preferences"),

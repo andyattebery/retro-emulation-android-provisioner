@@ -65,6 +65,7 @@ COPY = "import"
 BEYOND = (
     "what its plugins keep beside its settings in the preferences file, the language easy_localization saves among them",
     "the type a setting has in the preferences file: Flutter's plugin keeps a decimal and a list as text",
+    "what a function does that a setting or a tap goes through, beyond those in SAME: a source that reads its fields from elsewhere, or a page that hides the one in it",
     "a value Obtainium sets by itself where you set none, as it starts or where it moves an older version's setting",
     "the default of searchDeselected, which Obtainium works out from its sources as it runs",
     "the label and the screen of each setting",
@@ -103,6 +104,7 @@ _SETS = {
 }
 # What a file outside the provider may call: names only it has. An app's own settings have a getString too.
 _PUBLIC = tuple(name for name in HELPERS if not name.startswith("_"))
+_IN_TEXT = re.compile(rf"\b(?:prefs|{'|'.join(HELPERS)})\b")
 _LITERAL = {"bool": r"true|false", "int": r"\d+", "float": r"\d+\.\d+"}
 NO_DEFAULT = frozenset({"searchDeselected"})  # saved, with a default no source line gives
 # Secret though the export has them: AppGallery's session, whose signature Obtainium's requests to it carry.
@@ -266,6 +268,18 @@ APPS_DIR = """
       return cachedAppsDir = fallbackDir;
     }
     return cachedAppsDir = appsDir;"""
+WRITE = """
+    if (!isValidAppId(app.id)) {
+      AppLogger.warn('Refusing to write app JSON with unsafe ID: ${app.id}');
+      throw ObtainiumError(tr('invalidInput'));
+    }
+    Future<void> attempt() async {
+      final String filePath = '${(await getAppsDir()).path}/${app.id}.json';
+      final String tmpPath = '$filePath.${DateTime.now().microsecondsSinceEpoch}-${_saveTempCounter++}.tmp';
+      await File(tmpPath).writeAsString(jsonEncode(app.toJson()), flush: true);
+      await File(tmpPath).rename(filePath);
+    }
+    try { await attempt(); } on FileSystemException { cachedAppsDir = null; await attempt(); }"""
 PLACEHOLDER = "return RegExp(r'^[0-9]+$').hasMatch(app.id) || RegExp(r'^[0-9a-f]{12}$').hasMatch(app.id);"
 # The functions compared whole, and what a difference in each is about.
 SAME = (
@@ -279,13 +293,12 @@ SAME = (
     (LIFECYCLE, "addMissingCategories", CATEGORIES, "what the import changes beside its settings"),
     (NAVIGATION, "pushSettingsPage", OPEN_SETTINGS, "the way to the import"),
     (PROVIDER, "getAppStorageDir", STORAGE, "the app list"),
+    (LIFECYCLE, "_writeAppJson", WRITE, "the app list"),
     (APP, "isTempId", PLACEHOLDER, "the app list"),
 )
 
 # What else reap.obtainium.applist goes by, each in one function: (file, function, code).
 APP_LIST = (
-    (LIFECYCLE, "_writeAppJson", "'${(await getAppsDir()).path}/${app.id}.json'"),
-    (LIFECYCLE, "_writeAppJson", "jsonEncode(app.toJson())"),
     (LIFECYCLE, "reconcileInstallStatus", "app = autoDisableVersionDetection(app);"),
     (APP, "autoDisableVersionDetection", "setInstalledVersionMatch(settings, InstalledVersionMatch.off);"),
     (APP, "setInstalledVersionMatch", "settings[versionDetectionSetting] = match != InstalledVersionMatch.off;"),
@@ -299,18 +312,56 @@ PAGE = ("Column", "_pushPage", "_settingsRow")  # from the import out to its row
 ENTRY = {"id": "id", "url": "url", "overrideSource": "overrideSource", "additionalSettings": "jsonEncode ( additionalSettings )"}
 _FOLDER = re.compile(r"'\$\{\(await getAppStorageDir\(\)\)\.path\}/([\w-]+)'")
 _EXPORTS = re.compile(r"removeWhere \( \( (?:\w+|\w+ , \w+) \) => \w+ \. endsWith \( '([^']+)' \) \)")
-# All the export does with an entry's settings and with the app's, around the one ending it leaves out.
-EXPORT = (
-    "final additionalSettings = jsonDecode(json['additionalSettings'] as String) as Map<String, dynamic>;"
-    " additionalSettings.removeWhere((key, _) => key.endsWith('{suffix}')); json['additionalSettings'] = jsonEncode(additionalSettings);",
-    "final settingsValueKeys = settingsProvider.prefs?.getKeys().toSet();"
-    " if (shouldExportSettings < 2) {{ settingsValueKeys?.removeWhere((k) => k.endsWith('{suffix}')); }}"
-    " settingsMap = Map<String, Object?>.fromEntries("
-    "(settingsValueKeys?.map((key) => MapEntry(key, settingsProvider.prefs?.get(key))).toList()) ?? []);",
-)
-# A getter of a switch or a number that has a default: nothing but the setting decides what it gives.
-_READ = r"_get\w+ \( '[^']+' \) \?\? [\w.]+"
-_GETTER = re.compile(rf"(?:return )?{_READ}(?: ;)?|final stored = {_READ} ; return stored < 0 \? 0(?:\.0)? : stored ;")
+# All the export does, around the one ending it leaves out of an entry's settings and of the app's.
+EXPORT = """
+    int shouldExportSettings = settingsProvider.exportSettings;
+    if (overrideExportSettings != null) { shouldExportSettings = overrideExportSettings; }
+    final appList = apps.values
+        .where((e) => appIds == null || appIds.contains(e.app.id))
+        .where((e) => !settingsProvider.exportInstalledOnly || e.app.installedVersion != null)
+        .map((e) {
+          final json = e.app.toJson();
+          if (shouldExportSettings < 2) {
+            final additionalSettings = jsonDecode(json['additionalSettings'] as String) as Map<String, dynamic>;
+            additionalSettings.removeWhere((key, _) => key.endsWith('<suffix>'));
+            json['additionalSettings'] = jsonEncode(additionalSettings);
+          }
+          return json;
+        })
+        .toList();
+    Map<String, dynamic>? settingsMap;
+    if (shouldExportSettings > 0) {
+      final settingsValueKeys = settingsProvider.prefs?.getKeys().toSet();
+      if (shouldExportSettings < 2) { settingsValueKeys?.removeWhere((k) => k.endsWith('<suffix>')); }
+      settingsMap = Map<String, Object?>.fromEntries(
+        (settingsValueKeys?.map((key) => MapEntry(key, settingsProvider.prefs?.get(key))).toList()) ?? [],
+      );
+    }
+    final schema = ExportSchema(
+      schemaVersion: currentExportSchemaVersion,
+      exportedAt: DateTime.now().toIso8601String(),
+      appVersion: kPackageVersion,
+      apps: appList,
+      settings: settingsMap,
+    );
+    return schema.toJson();"""
+# The getters that are read, each with nothing in it that changes what the setting says: a switch or a number, with its default;
+_READ = r"(?:_getBool|_getInt|_getDouble|getSettingBool|prefs \?\. get(?:Bool|Int|Double))"
+_READS = re.compile(rf"(?<!\w){_READ} \(")
+_ONE = rf"{_READ} \( \S+ \)"
+_GETTER = re.compile(rf"(?:return )?{_ONE}(?: \?\? [\w.]+)?(?: ;)?|final stored = {_ONE} \?\? [\w.]+ ; return stored < 0 \? 0(?:\.0)? : stored ;")
+# the theme's colour, as a number;
+COLOUR = "final int? colorCode = _getInt('themeColor'); return (colorCode != null) ? Color(colorCode) : obtainiumThemeColor;"
+# and a choice of the enum {kind}, kept as its place in it or by its name. An older version's switch may decide where none is kept.
+_KEPT = r"final stored = (?P<call>\w+|prefs \?\. \w+) \( (?P<key>\S+) \) ; "
+_OLD = r"(?:final (?P<old>\w+) = _getBool \( \S+ \) ; if \( (?P=old) != null \) \{{ return (?P=old) \? {kind} \. \w+ : {kind} \. \w+ ; \}} )?"
+_NONE = (r"return (?:\(? ?_getBool \( '\w+' \) (?:== (?:true|false)|\?\? false \)) \? {kind} \. \w+(?: \. name)? : )?"
+         r"{kind} \. (?P<default>\w+)(?: \. name)? ;")
+# A choice of texts the getter names itself: `stored == 'a' || stored == 'b' ? stored! : 'c'`.
+_NAMED_TEXTS = r"return stored == '\w+'(?: \|\| stored == '\w+')* \? stored ! : '(?P<default>\w+)' ;"
+_BY_PLACE = (_KEPT + r"if \( stored != null && stored >= 0 && stored < {kind} \. values \. length \) \{{ return {kind} \. values \[ stored \] ; \}} " + _OLD + _NONE)
+_BY_NAME = (_KEPT + r"if \( stored != null && {kind} \. values \. any \( \( (?P<each>\w+) \) => (?P=each) \. name == stored \) \) \{{ "
+            r"return (?:stored|{kind} \. values \. byName \( stored \)) ; \}} " + _OLD + _NONE)
 _VERSION = re.compile(r"^version: (\d+(?:\.\d+)+)\+\d+$", re.MULTILINE)
 
 
@@ -326,7 +377,8 @@ def scan(tree: Tree) -> Scan:
     compared: dict[str, list[tuple[int, int]]] = {}
     for path, name, code, what in SAME:
         compared.setdefault(path, []).append(files[path].same(name, code, what))
-    suffix = _secret_suffix(files[TRANSFER])
+    suffix, export = _secret_suffix(files[TRANSFER])
+    compared[TRANSFER].append(export)
     keys = _keys(tree, files, compared, suffix, where)
     places = {
         PREFS: Place("file", format="preferences", keys_from="own", at=(Alternative("private", f"shared_prefs/{PREFS}"),)),
@@ -401,25 +453,22 @@ def _provider(source: Source, found: dict[str, _Setting], helpers: list[tuple[in
             called = source.peek(index + 1) == "("
             if called and source.declares(index) or token == "_get" and source.tokens[index - 1] == "?" and source.peek(index + 1) == "<":
                 continue
-            if not called:
+            if not called or token == "_get":
                 raise ScanError(f"{source.at(index)}: {token} used in a way this scanner doesn't read: {source.text(index, index + 4)}")
             _call(source, index, found)
     _prefs(source)
+    _texts_hold_none(source)
     enums = {source.tokens[index + 1]: _members(source, index) for index in source.find("enum") if source.tokens[index + 2] == "{"}
-    for name in _getters(source):
-        if not _choice(source, name, enums, found):
-            start, end = source.body(name, "a setting's getter")
-            text = source.text(start, end)
-            if re.search(r"(?:_getBool|_getInt|_getDouble) \( '[^']+' \) \?\?", text) and not _GETTER.fullmatch(text):
-                raise ScanError(f"{source.at(start)}: {name} gives more than its setting and a default: {text}")
+    chosen = {name for name, start, end in source.getters() if _choice(source, name, start, end, enums, found)}
+    _plain(source, chosen | {"themeColor"})
     _colour(source, found)
 
 
 def _call(source: Source, index: int, found: dict[str, _Setting]) -> None:
     """A call's key, its type and its default."""
     method, arguments = source.tokens[index], source.arguments(index + 1)
-    if not arguments:
-        raise ScanError(f"{source.at(index)}: {method} names no key")
+    if len(arguments) < (2 if method in _SETS or method in ("_bgGuardMode", "_setBgGuardMode") else 1):
+        raise ScanError(f"{source.at(index)}: {method} names no key, or no value for it")
     guard = method in ("_bgGuardMode", "_setBgGuardMode")
     for argument, type in ((arguments[0], "string"), (arguments[1], "bool")) if method == "_bgGuardMode" else ((arguments[0], None),):
         name = source.string(argument.start, argument.end) or source.constant(source.text(argument.start, argument.end))
@@ -433,8 +482,20 @@ def _call(source: Source, index: int, found: dict[str, _Setting]) -> None:
         setting.gets.add(type or _GETS[method])
         if not guard:
             default = _default(source, index, _GETS[method], name)
+            if default is not None and source.peek(source.close(index + 1) + 1) == "??" and not _stands_alone(source, index):
+                raise ScanError(f"{source.at(index)}: {name} has a default that something else may decide, which this scanner doesn't read")
             if default is not None:
                 setting.defaults.add(default)
+
+
+def _stands_alone(source: Source, index: int) -> bool:
+    """Whether a read, with what it is on, is all that is returned, kept or given: not one side of a condition."""
+    while source.tokens[index - 1] in (".", "?."):
+        index = source.close(index - 2) if source.tokens[index - 2] == ")" else index - 2
+    before = source.tokens[index - 1]
+    if before == "(" and source.peek(source.close(index - 1) + 1) == "?":  # `(… ?? false) ? a : b`, of a getter that is read whole
+        before = source.tokens[index - 2]
+    return before in ("return", "=", "=>", ",", ":") or before == "(" and re.fullmatch(r"\w+", source.tokens[index - 2]) is not None
 
 
 def _default(source: Source, index: int, type: str, name: str) -> str | None:
@@ -445,7 +506,7 @@ def _default(source: Source, index: int, type: str, name: str) -> str | None:
     if source.tokens[index] == "getSettingBool":
         return "false"
     if sign == "??":
-        text = source.string(after + 1, after + 2)
+        text = source.string(after + 1, after + 2) if after + 1 < len(source.tokens) else None
         if source.peek(after + 2) in (";", ")", ",") and (text is not None if type == "string" else re.fullmatch(_LITERAL.get(type, "(?!)"), value)):
             return (text or None) if type == "string" else value  # an empty text is no text to getSettingString
         if name in NO_DEFAULT:
@@ -465,15 +526,27 @@ def _prefs(source: Source) -> None:
         if token.startswith("SharedPreferences") and index not in (declared, opened + 3):
             raise ScanError(f"{source.at(index)}: the preferences are set up in a way this scanner doesn't read: {source.text(index, index + 4)}")
         if token == "prefs" and index not in (declared + 2, opened):
-            dot, method, bracket = source.tokens[index + 1 : index + 4]
+            dot, method, bracket = (source.peek(index + ahead) for ahead in (1, 2, 3))
             if dot not in (".", "?.") or bracket != "(" or (method not in _GETS and method not in _SETS and method not in ("get", "remove")):
                 raise ScanError(f"{source.at(index)}: a use of the preferences this scanner doesn't read: {source.text(index, index + 4)}")
     if len(source.find("prefs?.get(")) != 1:
         raise ScanError(f"{source.at(source.find('prefs?.get(')[-1])}: a setting read with no type")
 
 
-def _getters(source: Source) -> list[str]:
-    return [source.tokens[index + 1] for index in source.find("get") if source.tokens[index + 2] in ("{", "=>")]
+def _plain(source: Source, read: set[str]) -> None:
+    """Every getter that reads a switch or a number gives it as it is, or its default, and nothing else decides. `read` are those
+    read already."""
+    for name, start, end in source.getters():
+        text = source.text(start, end)
+        if name not in read and _READS.search(text) and not _GETTER.fullmatch(text):
+            raise ScanError(f"{source.at(start)}: {name} gives more than its setting and a default: {text}")
+
+
+def _texts_hold_none(source: Source) -> None:
+    """A text is one token, so a call in its ${…} isn't read."""
+    for index, token in enumerate(source.tokens):
+        if token[-1] in ("'", '"') and "${" in token and _IN_TEXT.search(token):
+            raise ScanError(f"{source.at(index)}: a use of the settings inside a text, which this scanner doesn't read: {token}")
 
 
 def _members(source: Source, index: int) -> list[str]:
@@ -484,64 +557,46 @@ def _members(source: Source, index: int) -> list[str]:
     return [source.tokens[item.start] for item in items]
 
 
-def _choice(source: Source, getter: str, enums: dict[str, list[str]], found: dict[str, _Setting]) -> bool:
+def _choice(source: Source, getter: str, start: int, end: int, enums: dict[str, list[str]], found: dict[str, _Setting]) -> bool:
     """Whether a getter holds what is stored against a list, an enum's names or texts it names itself, which are then the
-    setting's values. The key is the one it reads as `stored`, and the default is what its last return comes to."""
-    start, end = source.body(getter, "a setting's getter")
-    guards = source.find("_bgGuardMode(", start, end)
-    if guards:
+    setting's values. Its whole body has to be one this knows, so that nothing else decides what it gives."""
+    guard = re.fullmatch(r"_bgGuardMode \( (\S+) , \S+ \)", source.text(start, end))
+    if guard:  # the helper, which is compared whole, has the choice
         start, end = source.body("_bgGuardMode", "a setting's getter")
-        name = source.string(guards[0] + 2, guards[0] + 3)
-    else:
-        stored = source.find("final stored =", start, end)
-        if not stored:
-            if source.find(".values", start, end):
-                raise ScanError(f"{source.at(start)}: {getter} goes by an enum, but not by what it has stored, which this scanner doesn't read")
-            return False
-        call = next(index for index in range(stored[0], end) if source.tokens[index] == "(") - 1
-        name = source.string(call + 2, call + 3) or source.constant(source.tokens[call + 2])
-    used = {source.tokens[index] for index in range(start, end - 2) if source.tokens[index + 1 : index + 3] == [".", "values"]}
-    last = start + max((index for index, token in enumerate(source.tokens[start:end]) if token == "return"), default=0) + 1
-    setting = found.get(name or "")
+    text = source.text(start, end)
+    used = {source.tokens[index] for index in range(start, end) if source.tokens[index + 1 : index + 3] == [".", "values"]}
+    if not used and not (text.startswith("final stored = _getString ") and "stored ==" in text):
+        return False
+    if len(used) > 1 or not used <= enums.keys():
+        raise ScanError(f"{source.at(start)}: {getter} goes by {_or(used)}, not by one enum of this file")
+    kind = next(iter(used), "")
+    place, name = (re.fullmatch(form.format(kind=kind), text) for form in (_BY_PLACE, _BY_NAME)) if kind else (None, re.fullmatch(_KEPT + _NAMED_TEXTS, text))
+    chosen = place or name
+    if chosen is None:
+        raise ScanError(f"{source.at(start)}: {getter}'s default, or how it goes by what it has stored, isn't what this scanner can read: {text}")
+    key = guard[1] if guard else chosen["key"]
+    setting = found.get(key[1:-1] if key[0] in "'\"" else source.constant(key) or "")
     if setting is None:
         raise ScanError(f"{source.at(start)}: {getter} reads what it has stored by a key this scanner can't tell")
-    if not used:
-        if setting.gets != {"string"}:
-            return False  # a number with a floor (updateInterval)
-        setting.values, default = _texts(source, getter, last, end)
-        setting.defaults = {default}
+    if not kind:
+        texts = re.findall(r"== '(\w+)'", text)
+        setting.values, setting.defaults = tuple((value, None) for value in [*texts, chosen["default"]]), {chosen["default"]}
         return True
-    if len(used) != 1 or not used <= enums.keys():
-        raise ScanError(f"{source.at(start)}: {getter} goes by {_or(used)}, not by one enum of this file")
-    kind = used.pop()
-    names = enums[kind]
-    chosen = re.fullmatch(rf"(?:\(? ?_getBool \( '\w+' \) (?:== (?:true|false)|\?\? false \)) \? {kind} \. \w+(?: \. name)? : )?{kind} \. (\w+)(?: \. name)? ;", source.text(last, end))
-    if chosen is None or chosen[1] not in names:
-        raise ScanError(f"{source.at(last)}: {getter}'s default isn't one this scanner can read: {source.text(last, end)}")
-    by_number = "int" in setting.gets
-    if by_number and not (source.find(f"return {kind}.values[stored];", start, end) and all(re.fullmatch(r"\w+ \. index", each) for each in setting.stored)):
-        raise ScanError(f"{source.at(start)}: {getter} isn't stored as its place in {kind}: {_or(setting.stored)}")
-    if not by_number and not re.search(rf"{kind} \. values \. any \( \( (\w+) \) => \1 \. name == stored \)", source.text(start, end)):
-        raise ScanError(f"{source.at(start)}: {getter} isn't stored by its name in {kind}")
-    values = tuple((str(number), name) if by_number else (name, None) for number, name in enumerate(names))
-    setting.values, setting.defaults = values, {str(names.index(chosen[1])) if by_number else chosen[1]}
+    names, default = enums[kind], chosen["default"]
+    if default not in names:
+        raise ScanError(f"{source.at(start)}: {getter}'s default, {default}, isn't in {kind}")
+    written = r"\w+ \. index" if place else r"(?:\w+ \. )?\w+ \. name|\w+ \? \w+ \. \w+ \. name : \w+ \. \w+ \. name|resolved|mode"
+    if not all(re.fullmatch(written, each) for each in setting.stored):
+        raise ScanError(f"{source.at(start)}: {getter} isn't stored by its {'place' if place else 'name'} in {kind}: {_or(setting.stored)}")
+    setting.values = tuple((str(number), each) if place else (each, None) for number, each in enumerate(names))
+    setting.defaults = {str(names.index(default)) if place else default}
     return True
-
-
-def _texts(source: Source, getter: str, start: int, end: int) -> tuple[tuple[tuple[str, None], ...], str]:
-    """`stored == 'a' || stored == 'b' ? stored! : 'c'`: the three texts, and the last, which is the default."""
-    text = source.text(start, end)
-    if not re.fullmatch(r"stored == '\w+'(?: \|\| stored == '\w+')* \? stored ! : '\w+' ;", text):
-        raise ScanError(f"{source.at(start)}: {getter} holds what it has stored against something this scanner doesn't read: {text}")
-    texts = re.findall(r"'(\w+)'", text)
-    return tuple((value, None) for value in texts), texts[-1]
 
 
 def _colour(source: Source, found: dict[str, _Setting]) -> None:
     """themeColor's default, a colour this file names, as the whole number it is stored as."""
     what = "the theme colour's default"
-    start, end = source.body("themeColor", what)
-    source.one("final int? colorCode = _getInt('themeColor'); return (colorCode != null) ? Color(colorCode) : obtainiumThemeColor;", what, start, end)
+    source.same("themeColor", COLOUR, what)
     number = source.tokens[source.one("const Color obtainiumThemeColor = Color(", what) + 6]
     if not re.fullmatch(r"0x[0-9a-fA-F]{8}", number):
         raise ScanError(f"{source.path}: {what} is {number}, not a colour's number")
@@ -554,12 +609,14 @@ def _sweep(tree: Tree, files: dict[str, Source], found: dict[str, _Setting], com
     marked = {path for path, _line in tree.lines_holding(["SharedPreferences", "prefs", *_PUBLIC], (".dart",)) if path.startswith("lib/")}
     for path in sorted(marked - {SETTINGS}):
         source = files[path] if path in files else Source(tree.read(path), path)
+        _plain(source, set())
+        _texts_hold_none(source)
         for index, token in enumerate(source.tokens):
             if token.startswith("SharedPreferences"):
                 raise ScanError(f"{source.at(index)}: the preferences are opened outside {SETTINGS}")
             if token == "prefs" and source.peek(index + 1) != "==":
                 method = source.peek(index + 2) if source.peek(index + 1) in (".", "?.") else None
-                if method not in _GETS and method not in _SETS and method != "remove" and (path, method) not in ((TRANSFER, "get"), (TRANSFER, "getKeys")):
+                if method not in _GETS and method not in _SETS and method != "remove" and not _within(index, compared.get(path, [])):
                     raise ScanError(f"{source.at(index)}: a use of the preferences this scanner doesn't read: {source.text(index, index + 4)}")
             if (token in _PUBLIC or token in (*_GETS, *_SETS) and index > 1 and source.tokens[index - 2] == "prefs") and not _within(index, compared.get(path, [])):
                 if source.peek(index + 1) != "(":
@@ -575,9 +632,14 @@ def _fields(tree: Tree, base: Source, found: dict[str, _Setting]) -> set[str]:
     what, getter = "the sources' own settings", "sourceConfigSettingFormItems"
     passwords: set[str] = set()
     base.same(getter, "[]", what)
+    for path in sorted({path for path, _line in tree.lines_holding(["getSourceConfigValues"], (".dart",)) if path.startswith("lib/")} - {APP_SOURCE}):
+        source = Source(tree.read(path), path)
+        for index in source.find("getSourceConfigValues("):
+            if source.declares(index):
+                raise ScanError(f"{source.at(index)}: {what} are read another way by one source, which this scanner doesn't read")
     for path in sorted({path for path, _line in tree.lines_holding([getter], (".dart",)) if path.startswith("lib/")} - {APP_SOURCE}):
         source = Source(tree.read(path), path)
-        named = [index for index in source.find(getter) if source.tokens[index - 1] not in (".", "?.")]
+        named = [index for index in source.find(getter) if source.tokens[index - 1] not in (".", "?.") or source.tokens[index - 2] == "this"]
         if not named:
             continue  # it only asks the sources for theirs
         if len(named) != 1 or source.tokens[named[0] - 1] != "get":
@@ -600,6 +662,8 @@ def _field(source: Source, item: Argument, found: dict[str, _Setting], passwords
     kind = source.tokens[start]
     if kind not in ("GeneratedFormTextField", "GeneratedFormSwitch"):
         raise ScanError(f"{source.at(item.start)}: a field this scanner doesn't read: {source.text(item.start, item.start + 3)}")
+    if source.peek(start + 1) != "(":
+        raise ScanError(f"{source.at(start)}: a field made in a way this scanner doesn't read: {source.text(start, start + 4)}")
     key, *rest = source.arguments(start + 1)
     name = source.string(key.start, key.end) or source.constant(source.text(key.start, key.end))
     if name is None:
@@ -618,15 +682,14 @@ def _field(source: Source, item: Argument, found: dict[str, _Setting], passwords
                 passwords.add(name)
 
 
-def _secret_suffix(source: Source) -> str:
-    """How a secret's key ends, by what the export leaves out of an entry's settings and of the app's."""
-    start, end = source.body("generateExportJSON", "what the export leaves out")
+def _secret_suffix(source: Source) -> tuple[str, tuple[int, int]]:
+    """How a secret's key ends, by what the export leaves out of an entry's settings and of the app's, and where the export is."""
+    what = "what the export leaves out"
+    start, end = source.body("generateExportJSON", what)
     endings = _EXPORTS.findall(source.text(start, end))
     if len(endings) != 2 or len(set(endings)) != 1:
-        raise ScanError(f"{source.at(start)}: what the export leaves out isn't one ending, of an entry's settings and of the app's: {endings}")
-    for code in EXPORT:
-        source.one(code.format(suffix=endings[0]), "what the export leaves out", start, end)
-    return endings[0]
+        raise ScanError(f"{source.at(start)}: {what} isn't one ending, of an entry's settings and of the app's: {endings}")
+    return endings[0], source.same("generateExportJSON", EXPORT.replace("<suffix>", endings[0]), what)
 
 
 # --- the import --------------------------------------------------------------------------------------
@@ -645,6 +708,10 @@ def _steps(files: dict[str, Source], english: dict[str, object]) -> tuple[str, .
     """What to tap, from the app list on: the button that opens the settings, the row whose page has the import, the import."""
     what, settings = "the way to the import", files[SETTINGS_PAGE]
     section = settings.one("ImportSection()", what)
+    start, end = settings.body("_pushPage", what)
+    if settings.find("Navigator.of(context).push(", start, end) != [start] or not settings.find("childBuilder(ctx)", start, end):
+        raise ScanError(f"{settings.at(start)}: {what}: _pushPage does more than show the page")
+    settings.one("onTap: () { context.read<SettingsProvider>().selectionClick(); onTap(); }", what, *settings.body("_settingsRow", what))
     page = settings.around(section)
     if page[: len(PAGE)] != list(PAGE) or settings.condition(section) is not None:
         raise ScanError(f"{settings.at(section)}: {what}: the import isn't always straight on the page its row opens: it is in {', '.join(page)}")
@@ -715,8 +782,10 @@ def _app_data(files: dict[str, Source], where: dict[str, str]) -> Place:
     for path, name, code in APP_LIST:
         files[path].one(code, what, *files[path].body(name, what))
     app = files[APP]
-    start, _end = app.body("toJson", what)
-    written = [app.text(each.start, each.end) for each in app.arguments(start)] if app.tokens[start] == "{" else []
+    start, end = app.body("toJson", what)
+    written = [app.text(each.start, each.end) for each in app.arguments(start)] if app.tokens[start] == "{" and app.close(start) == end - 1 else []
+    if not written or any(each.startswith("...") for each in written):
+        raise ScanError(f"{app.at(start)}: {what}: toJson isn't just a list of names, which this scanner doesn't read")
     for name, value in ENTRY.items():
         if [each for each in written if each.startswith(f"'{name}' :")] != [f"'{name}' : {value}"]:
             raise ScanError(f"{app.at(start)}: {what}: toJson doesn't write {name} once, as {value}")

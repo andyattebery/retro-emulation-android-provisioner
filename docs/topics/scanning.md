@@ -1004,8 +1004,9 @@ Each app's exact rule is written with its scanner.
   and whole texts, and finds code however it is laid out. Obtainium's scanner takes each setting from the calls that read and write it: what
   writes it says its type, and what a read falls back to is its default. The functions those facts rest on most (`SAME`) are
   compared whole, since a call that is still there may have a new condition before it: how a setting is read and written, the import from
-  the tap to its message, and where the app list is. A button is followed out to the function that shows it, through widgets the scanner
-  knows, since another might hide it or want a tap of its own.
+  the tap to its message, and where the app list is. A getter that gives a default is read only where nothing else decides what it gives.
+  A button is followed out to the function that shows it, through widgets the scanner knows, since another might hide it or want a tap of its own;
+  what shows that function's widgets in turn isn't followed.
 - **State what the scanner doesn't read.** Every scanner names the storage it knows exists and
   leaves alone (`beyond`: a free-keyed file, a binds file, per-game files). A scanner whose app keeps
   settings in a mechanism with a mark in source also sweeps for it
@@ -1533,6 +1534,9 @@ system, or a settings file's path or folder, or the app's code reads or writes a
 **A third, for Obtainium.** Its settings go through one Dart class. Its scanner looks through every Dart file under `lib/` for the
 class's calls, an extension of the class included, and for the preferences themselves. A call whose key it can't tell, another use of the preferences, and a second place that
 opens them are scanner problems, and so is Android code that opens preferences.
+
+The functions it compares whole are the facts' footing. What another function does with a setting or a tap on its way, such as a source that lays its own values over
+the settings, goes unseen.
 
 **What that buys and what it doesn't.** A release that adds a preference-using class costs one file
 read at triage; a release that changes nothing costs nothing; a release that moves a key a mapping writes
