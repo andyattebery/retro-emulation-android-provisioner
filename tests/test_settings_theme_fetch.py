@@ -30,6 +30,7 @@ def test_a_theme_by_name_alone_is_fetched_copied_and_chosen_and_a_second_plan_is
     assert under(opened, BY_HAND) == {f"{NAME}/{name}": data for name, data in FILES.items()}
     assert b.run.state.data["themes"]["esde"]["copied"][NAME]["from"] == f"var/cache/themes/esde/{NAME}"
     assert [url for url, _headers in net.requests] == [LIST, GITHUB]
+    b.run.state.save()
     again = themed(tmp_path, opened, theme, web=FakeWeb({})).plan
     assert again.lines == [] and not again.changes
 

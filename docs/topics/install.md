@@ -318,8 +318,8 @@ var/
 - the Obtainium import: the pack tag it sent, Obtainium's `firstInstallTime` then, and when it was
   sent; `arrived`, a hash of each entry in the form it arrived in; and `sent`, for each link, its entries' hashes and
   what Obtainium's list lacked of them ([obtainium.md](obtainium.md#reading-the-list-back));
-- the settings step's five sections: `settings` (the instructions it listed), `places` (where it found
-  each place), `presets` (the shader presets it wrote), `options` (the cores' options it wrote or found right) and `themes` (the themes it copied); their fields are in
+- the settings step's six sections: `settings` (the instructions it listed), `places` (where it found
+  each place), `presets` (the shader presets it wrote), `options` (the cores' options it wrote or found right), `kept` (the same for the keys it leaves once you change them on the device) and `themes` (the themes it copied); their fields are in
   [writing.md](writing.md#what-reap-records). No secret is in it ([writing.md](writing.md#secrets)).
 
 For apps, the device is the source of truth; `state.json` records what reap did. Files are written

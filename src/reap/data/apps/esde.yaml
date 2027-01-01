@@ -14,6 +14,7 @@ accounts:
   screenscraper:
     username: {file: es_settings.xml, key: ScraperUsernameScreenScraper}
     password: {file: es_settings.xml, key: ScraperPasswordScreenScraper}
+kept_on_device: [es_settings.xml]  # what you change in ES-DE's own menus stays
 settings:
   controls.layout: {route: file, file: es_settings.xml, key: InputSwapButtons, encoder: text, values: {xbox: "false", nintendo: "true"}}
   controls.on_screen: {route: file, file: es_settings.xml, key: InputTouchOverlay, encoder: text, values: {shown: "true", hidden: "false"}}

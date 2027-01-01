@@ -74,6 +74,7 @@ def test_a_theme_that_is_there_is_chosen_with_its_choices_and_a_second_plan_is_q
     assert b.step.apply(b.run, b.plan, b.earlier) == [Outcome(True, "esde: wrote 6 keys in es_settings.xml")]
     written = opened.remote_files[ES_SETTINGS]
     assert b'<string name="Theme" value="made-up-es-de" />' in written and b'<string name="ThemeVariant" value="list" />' in written
+    b.run.state.save()
     again = themed(tmp_path, opened, theme).plan
     assert again.lines == [] and not again.changes
 
@@ -165,7 +166,7 @@ def test_the_name_is_written_as_the_folder_has_it(tmp_path, opened):
     b = themed(tmp_path / "a", opened, "{name: made-up-es-de}")
     assert changes(b.plan)["Theme"].startswith("(absent) -> 'Made-Up-es-de'") and b.plan.problems == []
     b = themed(tmp_path / "b", opened, "{name: Linear-ES-DE}")  # the one that ships, and ES-DE's already
-    assert b.plan.lines == [] and b.plan.problems == [] and b.plan.asked == []
+    assert set_lines(b.plan) == [] and b.plan.problems == [] and b.plan.asked == []
 
 
 @pytest.mark.parametrize("held, why", [(b"<themeCapabilities>", "not well-formed XML"), (b"<theme/>", "its root is theme, not themeCapabilities")])

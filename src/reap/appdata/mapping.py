@@ -17,7 +17,7 @@ from typing import Any
 import yaml
 
 from reap.appdata.common import BUTTONS, SLOTS, _check, _path, _write_atomic, text
-from reap.appdata.scan import Facts, Key, StoredScan, bool_words, data_folder_moves, find_key, own_files, you_pick
+from reap.appdata.scan import Facts, Key, StoredScan, bool_words, data_folder_moves, find_key, is_private, own_files, you_pick
 from reap.appdata.settings import Setting
 from reap.appdata.themes import THEME_CHOICES
 from reap.errors import ConfigError
@@ -459,7 +459,8 @@ class Mapping:
     `by_hand` says every setting is set in the app, in place of routes. `emulator`, for a frontend, is where it keeps
     each system's emulator. `system_files` says whose files each of its system-files places takes. `shader` says how the
     app takes a look from its own shader pack, and `theme`, for a frontend with themes, how it is told which to use. `accounts` gives, for
-    each account of yours the app signs in to, the key of each of its parts."""
+    each account of yours the app signs in to, the key of each of its parts. `kept_on_device` are the files whose keys reap leaves once you
+    changed them on the device."""
 
     app: str
     reviewed: Reviewed | None
@@ -476,6 +477,7 @@ class Mapping:
     shader: Shader | None = None
     theme: ThemeKeys | None = None
     accounts: dict[str, dict[str, KeyRef]] = field(default_factory=dict)
+    kept_on_device: tuple[str, ...] = ()
 
     @property
     def sets_nothing(self) -> bool:
@@ -529,7 +531,7 @@ def _read_mapping(path: Path) -> tuple[str, dict[str, Any]]:
 
 _MAPPING_BLOCKS = (
     "reviewed", "first_run", "chords", "unbound", "binds", "pad", "data_folder", "by_hand", "emulator", "system_files", "shader",
-    "theme", "accounts", "settings",
+    "theme", "accounts", "kept_on_device", "settings",
 )
 
 
@@ -610,6 +612,14 @@ def _accounts_from(data: Any) -> dict[str, dict[str, KeyRef]]:
     return {name: {part: _key_ref(f"{name}.{part}", ref) for part, ref in parts.items()} for name, parts in accounts.items()}
 
 
+def _files_from(data: Any) -> tuple[str, ...]:
+    if not isinstance(data, list) or not data or not all(isinstance(file, str) and file for file in data):
+        raise ValueError(f"expected a list of files, not {data!r}")
+    if twice := next((file for file in data if data.count(file) > 1), None):
+        raise ValueError(f"names {twice} twice")
+    return tuple(data)
+
+
 def _block(path: Path, block: str, build: Callable[[Any], Any], data: Any) -> Any:
     """One block of the mapping, built; a shape error is a ConfigError naming the file and the block."""
     try:
@@ -667,6 +677,7 @@ def load_mapping(apps_dir: Path, app: str) -> Mapping | None:
         shader=block("shader", _shader_from),
         theme=block("theme", lambda d: ThemeKeys(**_map(d))),
         accounts=block("accounts", _accounts_from) or {},
+        kept_on_device=block("kept_on_device", _files_from) or (),
     )
 
 
@@ -849,6 +860,17 @@ def _account_problems(mapping: Mapping, facts: Facts, own: dict, key_problem: Ca
     return problems
 
 
+def _kept_problems(mapping: Mapping, own: dict, facts: Facts) -> list[str]:
+    """What is wrong with the files whose keys are left once changed on the device, against the stored scan."""
+    problems = []
+    for file in mapping.kept_on_device:
+        if file not in own or own[file].scope is not None:
+            problems.append(f"{file} isn't an unscoped file place with its own keys")
+        elif is_private(facts, file):
+            problems.append(f"{file} is in the app's own storage, where reap can't write")
+    return problems
+
+
 def raw_refusal(app: str, mapping: Mapping | None, facts: Facts, key: Key) -> str | None:
     """Why `apps.<app>.raw` can't set a key, with what to set instead; None when it can (docs/topics/settings.md#an-apps-
     own-keys). A folder only a pick grants; a key that moves a folder reap has a setting for, which also makes the folder
@@ -896,6 +918,8 @@ def check_mapping(mapping: Mapping, stored: StoredScan | None, settings: dict[st
         problems.append("theme: a by_hand mapping takes no theme block")
     if mapping.by_hand is not None and mapping.accounts:
         problems.append("accounts: a by_hand mapping takes no accounts block")
+    if mapping.by_hand is not None and mapping.kept_on_device:
+        problems.append("kept_on_device: a by_hand mapping takes no files")
     if stored is None:
         if mapping.by_hand is None or names_more or mapping.refusals:
             problems.append("no stored scan to check the mapping against; without one a mapping says by_hand and nothing that names a file or key")
@@ -988,6 +1012,7 @@ def check_mapping(mapping: Mapping, stored: StoredScan | None, settings: dict[st
         if mapping.theme is not None:
             problems.extend(f"theme: {problem}" for problem in _theme_problems(mapping, facts, own, key_problem))
         problems.extend(f"accounts.{problem}" for problem in _account_problems(mapping, facts, own, key_problem))
+        problems.extend(f"kept_on_device: {problem}" for problem in _kept_problems(mapping, own, facts))
         # a file route writes a button setting's `none` as the mapping's `unbound`, so the two go together
         writes_buttons = any(
             route.route == "file" and (setting := settings.get(name)) is not None and setting.type == "button"

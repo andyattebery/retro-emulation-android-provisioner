@@ -8,7 +8,7 @@ from __future__ import annotations
 import posixpath
 import shlex
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from contextlib import suppress
 from dataclasses import dataclass, replace
 
@@ -33,11 +33,12 @@ from reap.settings.arriving import Arriving
 from reap.settings.artwork import plan_artwork
 from reap.settings.controller import ModePlan, apply_mode, plan_mode
 from reap.settings.copying import _copy, _planned_copies
-from reap.settings.files import AppWork, FileWork, Reads, _lost, held_secret, rewrite, same, shown_name
-from reap.settings.formats import FormatError, parse
+from reap.settings.files import AppWork, FileWork, KeptFile, Reads, _lost, held_secret, rewrite, same, shown_name
+from reap.settings.formats import Document, FormatError, parse
 from reap.settings.kept import Leftovers, clear, left_on_computer, left_on_device, to_empty, without_secrets
 from reap.settings.mapped import reached
 from reap.settings.moving import _count, _keeping, _key_folders, _move_folders, _moves, _refusals, _waits, _yours
+from reap.settings.on_record import FileKeys, held_to_plan, named
 from reap.settings.options import core_options
 from reap.settings.places import (
     DATA_FOLDER, AppContext, FolderMove, _plain, data_place, join_and, named_after_pad, preference_labels, within,
@@ -50,7 +51,7 @@ from reap.settings.scoped import (
 )
 from reap.settings.shaders import begin
 from reap.settings.system_files import _count_files, _loose_notes, _system_files, system_files_to_come
-from reap.settings.theme import only_planned, theme_wanted, without_theme
+from reap.settings.theme import ThemeWanted, named_keys, only_planned, theme_wanted, without_theme
 from reap.settings.theme_copy import copy_theme, left_themes
 from reap.settings.wanted import Instruction, KeyChange, Note, Scoped, absolute, app_wanted, arrangement_for, your_folder
 from reap.themelist import ThemeList
@@ -262,6 +263,26 @@ def _options(values: dict[str, str]) -> str:
     return f"{len(values)} option{'' if len(values) == 1 else 's'}"
 
 
+def _keys(count: int) -> str:
+    return f"{count} key{'' if count == 1 else 's'}"
+
+
+def _without(kept: list[KeptFile], keys: Collection[tuple[str, ...]]) -> list[KeptFile]:
+    """`kept` with none of `keys` to go on record."""
+    names = {named(key) for key in keys}
+    return [replace(file, right={name: value for name, value in file.right.items() if name not in names}) for file in kept]
+
+
+def _theme_waits(work: AppWork) -> bool:
+    """Whether the theme your config names won't be on the device by the end of an apply, as far as reap can see: one it copies has its keys listed."""
+    return work.theme is None or work.theme.waits is not None
+
+
+def _records(work: AppWork) -> bool:
+    """Whether apply changes the record of a file whose keys are left once you changed them on the device, for a key `plan` names."""
+    return any(file.right or file.off for file in work.kept)
+
+
 def _lines(work: AppWork, moving: bool) -> list[str]:
     lines = work.theme.lines(work.key) if work.theme is not None else []
     for file in work.files:
@@ -285,6 +306,12 @@ def _lines(work: AppWork, moving: bool) -> list[str]:
         are, them = ("is", "it") if len(each.values) == 1 else ("are", "them")
         shown, so = (each.shown, "already") if each.there else (f"{each.shown} isn't needed", "without it")
         lines.append(f"  {'record':<16} {work.key:<14} {shown}: {_options(each.values)} {are} as wanted {so}; reap records {them}")
+    for file in work.kept:  # keys that are as wanted already and not yet on record, and those of a theme that is gone
+        if file.right:
+            tail = f"(as wanted already; reap records {'it' if len(file.right) == 1 else 'them'})"
+            lines.append(f"  {'record':<16} {work.key:<14} {file.place:<24} {', '.join(file.right)}   {tail}")
+        if file.off and _theme_waits(work):
+            lines.append(f"  {'record':<16} {work.key:<14} {file.place:<24} {', '.join(file.off)}   (off the record until the theme is back)")
     for copies in work.copies:
         what = f"{_count_files(len(copies.files))} {copies.source} -> {copies.target}"
         if copies.arriving:
@@ -446,7 +473,7 @@ class SettingsStep:
                 closing = f"  {'warning':<16} {work.key:<14} is closed for this change"
                 work.artwork = replace(work.artwork, lines=(*work.artwork.lines, closing))
         own = mode_plan.changes or bool(left) or any(
-            work.files or work.copies or work.adopt or work.recorded or _to_move(work, moving) for work in works
+            work.files or work.copies or work.adopt or work.recorded or _records(work) or _to_move(work, moving) for work in works
         )
         own = own or any(not run.device.exists(folder) for work in works for folder in work.folders)  # apply makes them
         own = own or any(work.theme is not None and work.theme.waits is None for work in works)
@@ -526,7 +553,7 @@ class SettingsStep:
             wanted = [
                 replace(item, label=labels.get(item.ref, item.label)) if isinstance(item, Instruction) else item for item in wanted
             ]
-            given = (run.values["apps"].get(key) or {}).get("theme")
+            given, theme = (run.values["apps"].get(key) or {}).get("theme"), None
             if mapping.theme is not None and given and not any(within(stored.facts, mapping.theme.file, place) for place in pending):
                 # in a pending place its file waits for a pick, which a note says, and so does a theme in there
                 picking = work.moving.get(data_place(stored.facts))
@@ -548,7 +575,7 @@ class SettingsStep:
             )
             work.notes += [item.text for item in scoped if isinstance(item, Note)]
             wanted += scoped
-            self._files(run, reads, work, wanted, fresh=app_plan.outcome == "install" or info is None, pending=pending)
+            self._files(run, reads, work, wanted, fresh=app_plan.outcome == "install" or info is None, pending=pending, theme=theme)
             options.add_to(work)
             work.later = f"{key}: {LATER}" in work.notes
             wanted = _read_back(reads, stored.facts, wanted)
@@ -613,13 +640,14 @@ class SettingsStep:
 
     def _files(
         self, run: DeviceRun, reads: Reads, work: AppWork, wanted: list[KeyChange | Instruction | Note], fresh: bool,
-        pending: dict[str, str],
+        pending: dict[str, str], theme: ThemeWanted | None,
     ) -> None:
         """The changes, by file, a scoped place's by each of its files: each key the file doesn't hold yet (every key,
         in an own-keys file that isn't there, which the app's first run makes; each key that differs from the file
         below or the default, in one that isn't there and that apply creates). `fresh`: the app is installed
         this run, so a first run that needs you is still to come and makes its data folder. A file inside a `pending`
-        place is neither read nor written until you pick it."""
+        place is neither read nor written until you pick it. In a file the mapping lists in `kept_on_device`, a key you changed on the device since reap
+        wrote it is left (reap.settings.on_record), and `theme`, a frontend's, is what says whether its keys count as on record."""
         key, facts, mapping = work.key, reads.facts, work.mapping
         data = data_place(facts)
         unknown = data is not None and reads.located(data).how == "unknown"
@@ -664,7 +692,10 @@ class SettingsStep:
                 continue
             doc = reads.document(file, scoped)
             shown = shown_name(file, located.path, scoped)
+            ruled = self._file_keys(run, reads, work, file, located.path, doc, theme, shown in reads.problems) if file in mapping.kept_on_device else None
             if shown in reads.problems:  # neither absent nor written
+                if ruled is not None:
+                    ruled.add_to(work, None)
                 continue
             place, kept, old, secret = facts.places[file], [], {}, set()
             keys_in = file if place.keys_from == "own" else place.keys_from  # a place that takes another file's keys
@@ -673,7 +704,10 @@ class SettingsStep:
             for change in group:
                 stored = find_key(facts, keys_in, change.key)
                 current = doc.get(change.key) if doc is not None else None
-                if compared and same(current, change.value, stored, mapping.unbound, below=change.below):
+                if ruled is not None and ruled.covers(stored):
+                    if not ruled.to_write(change, stored, current):
+                        continue
+                elif compared and same(current, change.value, stored, mapping.unbound, below=change.below):
                     continue
                 kept.append(change)
                 old[change.key] = current
@@ -683,13 +717,29 @@ class SettingsStep:
                 if stored is not None and not stored.saved and place.keeps_foreign is not True:
                     work.notes.append(f"{key}: {'/'.join(change.key)} in {shown} lasts only until {key} next saves its"
                                       " settings; a later plan may list it again")
-            if not kept:  # a file that isn't there and needs no key is never created
-                continue
             present = doc is not None
-            work.files.append(FileWork(file, located.path, place.format, kept, present, old, frozenset(secret), scoped, made_in=made_in))
+            work_on = FileWork(file, located.path, place.format, kept, present, old, frozenset(secret), scoped, made_in=made_in) if kept else None
+            if ruled is not None:
+                ruled.add_to(work, work_on)
+            if work_on is None:  # a file that isn't there and needs no key is never created
+                continue
+            work.files.append(work_on)
             needs_run = not present and scoped is None and not (made_in is not None and reads.exists(made_in))
             if needs_run and work.first_run is None:
                 work.first_run = "launch" if asks == "nothing" else "pending"
+
+    @staticmethod
+    def _file_keys(
+        run: DeviceRun, reads: Reads, work: AppWork, file: str, path: str, doc: Document | None, theme: ThemeWanted | None, unread: bool,
+    ) -> FileKeys:
+        """One file's keys by the rule for what you changed on the device, with what is on record of it."""
+        keys = work.mapping.theme if work.mapping.theme is not None and work.mapping.theme.file == file else None
+        given = (run.values["apps"].get(work.key) or {}).get("theme") or {}
+        return FileKeys(
+            reads, work, file, path, doc, run.state.kept_recorded(work.key, work.first_install_time),
+            held=named_keys(keys, given) if keys is not None else (),
+            missing=keys.keys() if keys is not None and theme is not None and theme.missing else (), unread=unread,
+        )
 
     def apply(self, run: DeviceRun, plan: StepPlan, earlier: dict[str, StepPlan]) -> list[Outcome]:
         work: SettingsWork = plan.data
@@ -698,7 +748,7 @@ class SettingsStep:
         todo = [
             app for app in work.apps
             if app.files or app.instructions or app.found or app.waits or app.copies or app.adopt or app.recorded
-            or _to_move(app, moving) or app.theme is not None
+            or _to_move(app, moving) or app.theme is not None or _records(app)
         ]
         cleared = clear(run.device, work.left)
         if not all(outcome.ok for outcome in cleared) and _lost(run.device):
@@ -738,10 +788,24 @@ class SettingsStep:
         if now.first_install_time != run.state.settings_first_install(key):
             run.state.forget_settings(key)  # reinstalled: what was listed for it is listed again
         run.state.keep_options(key, now.in_effect, now.first_install_time)  # one you took out of the config is new when it's put back
+        for file in now.kept:
+            run.state.keep_kept(key, file.path, file.in_effect, now.first_install_time, was=file.was, drop=file.off)
+            for path in file.gone:
+                run.state.forget_kept(key, path)
+                if file.anew:
+                    run.state.record_kept(key, file.place, path, {}, (), now.first_install_time)
         outcomes = [Outcome(False, problem) for problem in now.problems]
+        outcomes += [
+            Outcome(True, f"{key}: {join_and(list(file.off))} of {file.place} off the record until the theme is back")
+            for file in now.kept if file.off and _theme_waits(now)
+        ]
         if now.waits:
             outcomes.append(Outcome(True, now.waits, pending=True))
         now.files, late = only_planned(now.files, planned.files)
+        now.files, unlisted, changed = held_to_plan(now.files, planned.files, now.kept, self.apps.stored(key).facts) if now.kept else (now.files, [], [])
+        outcomes += [
+            Outcome(False, f"{key}: {what} wasn't written: changed on the device since the plan; run plan again") for what in changed
+        ]
         files = {(file.place, file.scoped) for file in planned.files}  # a scoped place's by each of its files
         labels = {instruction.label for instruction in planned.instructions}
         extra = [file for file in now.files if (file.place, file.scoped) not in files]
@@ -750,7 +814,7 @@ class SettingsStep:
             extra = [file for file in extra if not (file.created or file.scoped is not None)]
             outcomes.append(Outcome(True, f"{key}: its per-core and per-system files follow on the next run; run reap again",
                                     pending=True))
-        unplanned = [file.shown for file in extra] + late
+        unplanned = [file.shown for file in extra] + late + unlisted
         theme = now.theme
         if theme is not None and (planned.theme is None or planned.theme.target != theme.target):
             unplanned.append(f"copying the theme {theme.name} to {theme.folder}")
@@ -828,7 +892,7 @@ class SettingsStep:
                 outcome, copied, lost = copy_theme(run, key, theme)
                 outcomes.append(outcome)
             if not copied:  # a frontend replaces the name of a theme it can't find
-                work = replace(work, files=without_theme(work.files))
+                work = replace(work, files=without_theme(work.files), kept=_without(work.kept, work.mapping.theme.keys()))
         if lost:
             outcomes += [Outcome(False, f"{key}: moving {f.old} to {f.new}: {NOT_ATTEMPTED}") for f in first]
         else:
@@ -869,6 +933,10 @@ class SettingsStep:
                 if path in planned.recorded or any(file.path == path for file in planned.files):
                     run.state.record_options(key, path, each.values, each.typed, work.first_install_time, there=each.there)
                     outcomes.append(Outcome(True, f"{key}: {_options(each.values)} of {each.shown} on record"))
+            for file in [file for file in work.kept if file.right]:
+                typed = [name for name in file.right if file.in_effect[name]]
+                run.state.record_kept(key, file.place, file.path, file.right, typed, work.first_install_time)
+                outcomes.append(Outcome(True, f"{key}: {_keys(len(file.right))} of {file.place} on record"))
         return outcomes, lost
 
     def point_artwork(self, run: DeviceRun, plan: StepPlan) -> Outcome:
@@ -947,6 +1015,7 @@ class SettingsStep:
         original = workspace.device_dir(run.facts.serial) / "originals" / work.package / file.path.lstrip("/")
         record = (work.key, file.path, file.whole.decode("utf-8"), work.first_install_time) if file.whole is not None else None
 
+        ruled = [change for change in file.changes if file.kept is not None and change.key in file.kept.before]
         made = False  # whether reap makes the options file: one the app saved as it closed is the app's
 
         def writing() -> None:  # a write that stops part way leaves a preset that is still reap's, or options that may be
@@ -959,6 +1028,10 @@ class SettingsStep:
                     name: (file.options.before[name], change.value, name in file.options.typed) for change in file.changes for name in change.key
                 }
                 run.state.begin_options(work.key, file.path, changes, work.first_install_time, made=made)
+            if ruled:
+                before = file.kept.before
+                changes = {named(change.key): (before[change.key], change.value, change.yours) for change in ruled}
+                run.state.begin_kept(work.key, file.place, file.path, changes, work.first_install_time)
 
         try:
             facts = self.apps.stored(work.key).facts
@@ -974,5 +1047,8 @@ class SettingsStep:
             return Outcome(True, f"{work.key}: wrote {file.shown}")
         if file.options is not None:
             run.state.record_options(work.key, file.path, file.options.records, file.options.typed, work.first_install_time, made=made)
-        count = len(file.changes)
-        return Outcome(True, f"{work.key}: wrote {count} key{'' if count == 1 else 's'} in {file.shown}")
+        if ruled:
+            typed = [named(change.key) for change in ruled if change.yours]
+            values = {named(change.key): change.value for change in ruled}
+            run.state.record_kept(work.key, file.place, file.path, values, typed, work.first_install_time)
+        return Outcome(True, f"{work.key}: wrote {_keys(len(file.changes))} in {file.shown}")

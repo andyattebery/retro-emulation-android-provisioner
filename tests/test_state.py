@@ -143,6 +143,40 @@ def test_a_write_cut_off_counts_as_typed_only_where_the_value_was(tmp_path):
     assert state.options_recorded("retroarch", "t1")["/a.opt"].begun == {"x": ("1", "2", False), "y": ("1", "2", False)}
 
 
+def test_the_record_of_a_kept_file_follows_it_to_another_path(tmp_path, monkeypatch):
+    monkeypatch.setattr(state_module, "now", lambda: "2027-01-01T17:00:00+00:00")
+    path = tmp_path / "S1" / "state.json"
+    path.parent.mkdir()
+    path.write_text(json.dumps({"options": {}}))  # a file from before the section gets it
+    state = DeviceState.load(path)
+    state.keep_kept("esde", "/a/s.xml", {"x": True}, "t1")  # nothing on record, so nothing is made
+    assert state.data["kept"] == {} and state.kept_recorded("esde", "t1") == {}
+    state.begin_kept("esde", "s.xml", "/a/s.xml", {"x": ("0", "1", True), "y": (None, "2", False)}, "t1")
+    state.record_kept("esde", "s.xml", "/a/s.xml", {"x": "1", "y": "2", "z": "3"}, ["x", "z"], "t1")
+    state.save()
+    assert json.loads(path.read_text())["kept"]["esde"] == {"first_install_time": "t1", "files": {"/a/s.xml": {
+        "place": "s.xml", "at": "2027-01-01T17:00:00+00:00", "values": {"x": "1", "z": "3"}, "untyped": {"y": "2"}, "begun": {}}}}
+    state = DeviceState.load(path)
+    assert state.options_recorded("esde", "t1") == {} == state.kept_recorded("esde", "t2")
+    state.begin_kept("esde", "s.xml", "/a/s.xml", {"z": ("3", "4", True)}, "t1")
+    monkeypatch.setattr(state_module, "now", lambda: "2027-01-02T17:00:00+00:00")
+    state.keep_kept("esde", "/b/s.xml", {"x": False, "y": False}, "t1", was="/a/s.xml", drop=["z", "w"])
+    got = state.kept_recorded("esde", "t1")
+    assert got["/b/s.xml"].at > got["/a/s.xml"].at  # the later of the two, should the file move again
+    assert got["/b/s.xml"] == OptionsRecord({}, untyped={"x": "1", "y": "2"}, place="s.xml") and got["/a/s.xml"].values == {"x": "1", "z": "3"}
+    state.keep_kept("esde", "/a/s.xml", None, "t1", drop=["x"])  # a file that can't be read: nothing else of it changes
+    assert state.kept_recorded("esde", "t1")["/a/s.xml"].values == {"z": "3"}
+    state.forget_kept("esde", "/a/s.xml")
+    state.forget_kept("ppsspp", "/a/s.xml")
+    assert list(state.kept_recorded("esde", "t1")) == ["/b/s.xml"]
+
+
+def test_a_write_cut_off_landed_only_where_the_value_is_another_one_to_the_app():
+    record = OptionsRecord(begun={"x": ("0.5", "0.75", True)})
+    assert record.known({"x": "0.500000"}.get, typed=True) == {"x": "0.75"}
+    assert record.known({"x": "0.500000"}.get, typed=True, same=lambda one, other: float(one) == float(other)) == {}
+
+
 def test_the_file_is_written_only_when_something_changed(tmp_path):
     path = tmp_path / "S1" / "state.json"
     state = DeviceState.load(path)

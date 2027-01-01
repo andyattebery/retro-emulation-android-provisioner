@@ -90,6 +90,8 @@ What `plan` prints for the step, in the column style of every step (an action, t
 - **`move`:** with `--move-files`, the items `apply` moves from a folder a place leaves to the new one
   ([Moving files when a folder changes](#moving-files-when-a-folder-changes)), in place of that folder's
   warning.
+- **`record`:** what is as wanted already and goes on reap's record: a shader preset, a core's options, or keys [left once you change them on the
+  device](#a-key-you-changed-on-the-device). Nothing on the device changes.
 - **`fetch theme`:** a frontend's theme that this run downloaded from the frontend's own list, and from where
   ([A theme from the frontend's list](#a-theme-from-the-frontends-list)).
 - **`copy theme`:** a frontend's theme that `apply` copies from your computer, where it goes, and its size
@@ -172,8 +174,9 @@ A route that waits on you makes `apply` exit 2 ([cli.md](cli.md#exit-codes)).
    which drops an unbound name from `controls.ini` when it saves, and RetroArch's unset binds both settle.
    In a file of a core, a folder or a system, it compares first as what applies without the file: the
    wanted value of the file below it, or, in ES-DE's gamelist, the label of the system's default command. A core's options
-   file has rules of its own ([RetroArch's core options files](#retroarchs-core-options-files)).
-   Such a file that isn't there is compared the same way, key by key. `plan` lists every key that differs. A number is
+   file has rules of its own ([RetroArch's core options files](#retroarchs-core-options-files)), and so has a file whose keys are left once [you changed
+   them on the device](#a-key-you-changed-on-the-device). A file of a core, a folder or a system
+   that isn't there is compared the same way, key by key. `plan` lists every key that differs. A number is
    compared as one, since an app saves it in a form of its own: RetroArch's `0.75` is `0.750000`, and `60.0988` is `60.098801`.
    Of a secret key's value only [what it is beside yours](#secrets) is kept.
 5. **Write it,** in `apply`:
@@ -375,6 +378,68 @@ And for an account alone:
 - **Over it goes the app's own key** from your config: neither `plan` nor `apply` looks that part up, and `plan` notes `esde accounts.screenscraper: apps.esde.raw sets
   ScraperUsernameScreenScraper instead`. That key is written even where the account's other part can't be had. One that says `none`, or that can't be
   looked up itself, keeps the whole account back, since the app would have one account's name and another's password; for `none`, a note says so.
+
+### A key you changed on the device
+
+Most keys of a file are put back at each `apply`. A file the app's mapping lists in `kept_on_device` ([scanning.md](scanning.md#appyaml-the-mapping)) goes
+by another rule, the one [a core's options](#retroarchs-core-options-files) have: a key you changed in the app since reap wrote it is left. Today that is
+ES-DE's `es_settings.xml` alone. For each key reap records the value it last wrote, or found there as wanted ([What reap records](#what-reap-records)), and
+goes by that.
+
+A value you **typed**: under `raw`, under `apps.esde.theme`, or for a setting.
+
+| the device has | on record | reap |
+|---|---|---|
+| the config's value | anything | changes nothing, and records it |
+| another | nothing | writes the config's: the first time |
+| another | another than the config's | writes the config's: you changed the config |
+| another | the config's value | leaves it, with a note on every run: you changed it in ES-DE |
+
+A value **nobody typed**: a built-in one, or one a rule worked out.
+
+| the device has | on record | reap |
+|---|---|---|
+| the wanted value | anything | changes nothing, and records it, unless it is the app's default |
+| the app's default | nothing | writes the wanted one |
+| the value on record | that value, and the wanted one is another now | writes it |
+| anything else | anything | leaves it, with a note on every run |
+
+```
+  record           esde           es_settings.xml          ThemeColorScheme, ScraperRegion   (as wanted already; reap records them)
+  note             esde: es_settings.xml ThemeColorScheme is 'light' on the device and 'dark' in your config; left as set on the device
+  note             esde: es_settings.xml InputSwapButtons is 'true' on the device and 'false' as reap's built-in value; left as set on the device
+```
+
+- **A `record` line** lists the keys that are as wanted and aren't on record yet; `apply` records them, and closes nothing for it. Without the record, reap
+  would write its value over the next one you choose on the device.
+- **To keep what you set on the device,** write it in the config, and the note goes. **To put the config's value back,** set it in the app, or
+  change it in the config.
+- **Three kinds of key in such a file are outside the rule,** and written at each `apply` like those of any other file:
+  - a [secret](#secrets), which no record holds;
+  - a key that moves a folder, such as `MediaDirectory`: the stored scan's `moved_by` says which those are;
+  - a key the app reads and never saves (`saved: false`): the app drops it at its next save, which is no change of yours.
+- **The emulator for each system** is in ES-DE's gamelists and not in this file, so it is [written as it was](#a-frontends-emulator-for-each-system).
+- **A theme that is gone.** ES-DE puts `Theme` back to `linear-es-de` when it doesn't find the theme's folder, and that is no change of yours. So whenever reap
+  finds the folder of the theme your config names missing from the device, it takes the theme's keys off its record, and writes them afresh once the theme is
+  back, or in the run that copies it. They come off even in a run that can't read the settings file. Where nothing is copied in this run, a line says so once:
+
+  ```
+    record           esde           es_settings.xml          Theme, ThemeVariant   (off the record until the theme is back)
+  ```
+
+  reap can't tell a folder that went and came back between two runs, with ES-DE opened in between. That shows as the note above, and choosing the theme
+  in ES-DE ends it.
+- **A file that isn't there holds nothing of yours:** each key is listed, and written once the app has made the file again. To have every value of the config written, whatever ES-DE has,
+  remove the file and run `apply` before you open ES-DE, and again after.
+- **The record goes with the file.** It is by the file's path. Where the app's file is at a path with none, and a file on record isn't where it was any more, it has moved, with `--move-files`
+  or by hand, and its record counts. One moved by hand keeps it unless an `apply` ran before you picked the folder in the app, and found no file. Where the one on record is still in the old folder, this is another file, and nothing is on record of it.
+- **Settings ES-DE made afresh between two runs,** in the same place or in another once the old one is gone, look like ones you put back to their defaults: they are left, with the notes.
+- **A card that is out is no change.** The record of a file on it stays as it is. An older file reap finds elsewhere meanwhile goes by a copy of that record.
+- **A reinstalled app starts anew:** its records are dropped, as for the other sections of `state.json`, though ES-DE's file outlives it in shared storage. So the next `apply` writes the
+  config's values, and `plan` lists them first.
+- **`apply` writes no key that `plan` didn't list,** in such a file, those outside the rule included: one that comes up in between fails with `not in the plan; run plan again`. One `plan` listed that
+  goes by the rule and has another value by then fails with `wasn't written: changed on the device since the plan; run plan again`. The file is read once more with
+  the app closed, and where such a key has changed even then, nothing of the file is written.
 
 ### What is yours to do
 
@@ -817,7 +882,8 @@ of ES-DE's mapping names ([scanning.md](scanning.md#appyaml-the-mapping)):
 - **Where the files of ES-DE's data folder are in the folder you want and you haven't picked it in ES-DE yet,** as after `--move-files`, nothing is
   said of the theme: its settings wait for the pick, which a note says ([Moving files when a folder
   changes](#moving-files-when-a-folder-changes)).
-- **Afterwards they are keys like any other** in the file: one you change in ES-DE's menu is listed, and put back by the next `apply`.
+- **Afterwards they are keys like any other** in the file: one you change in ES-DE's menu is left, with a note ([A key you changed on the
+  device](#a-key-you-changed-on-the-device)).
 
 #### A theme copied from your computer
 
@@ -1576,6 +1642,8 @@ per-system files](#retroarchs-per-core-and-per-system-files)), and `none` there 
   your config no longer names for a file there too: one you put back counts as new, while the value in the file still counts as reap's. So does a value of reap's that a new
   system's file has from its core's. A file made again starts a new record
   ([RetroArch's core options files](#retroarchs-core-options-files)).
+- **`kept` in `state.json`,** by app key: `first_install_time`, as for `options`, and `files.<path on the device>`: `place`, the file's name in the stored scan; `values`,
+  `untyped` and `begun`, by key path, as in `options`; and `at`. No secret is in it ([A key you changed on the device](#a-key-you-changed-on-the-device)).
 - **`themes` in `state.json`,** by app key: `copied.<theme>`, for each theme reap copied to the device: `from`, its folder in your workspace, one it downloaded under `var/cache/themes/`, and `at`, when. It
   says which themes came from reap; reap goes by the folders on the device, not by this.
 - **Originals,** in `var/devices/<serial>/originals/<package>/<path on the device>`: each file as it
@@ -1583,7 +1651,7 @@ per-system files](#retroarchs-per-core-and-per-system-files)), and `none` there 
   putting one back doesn't bring back an account you had typed in the app.
 
 The controller mode and every setting with a file route are read from the device on each run, so they aren't
-recorded. A core's options are the exception: they are read each run and recorded too.
+recorded. A core's options and the keys of a file in `kept_on_device` are the exceptions: they are read each run and recorded too.
 
 ## Errors
 
@@ -1607,7 +1675,8 @@ recorded. A core's options are the exception: they are read each run and recorde
 These add to the rules in [install.md](install.md#safety-rules):
 
 - reap writes only the keys it manages, and keeps the original of every file it changes. A core's option you changed on the device is
-  left ([RetroArch's core options files](#retroarchs-core-options-files));
+  left ([RetroArch's core options files](#retroarchs-core-options-files)), and so is a key of ES-DE's settings file ([A key you changed on the
+  device](#a-key-you-changed-on-the-device));
 - a shader preset is the one file it writes whole, and only where the file isn't there or is the one reap last wrote
   there. One you changed between `plan` and `apply` is left, and its outcome fails: `wasn't written: it changed on the
   device since the plan; run plan again`. It is read once more with the app closed, and written only over the bytes it

@@ -27,6 +27,7 @@ partly built, and so is copying your library (feature 15). Updated 2027-01-01.
   - RetroArch's per-core and per-system files, and ES-DE's emulator for each enabled system;
   - ES-DE's theme and its choices, for a theme that is on the device, or that reap copies there from your workspace's `themes/` or downloads from the
     list ES-DE's own downloader uses; and its ScreenScraper account;
+  - ES-DE's settings left as you set them, where you changed one in ES-DE since reap wrote it;
   - a core's own options, for the core or for one system on it, in RetroArch's options files; one you changed on the device since
     is left;
   - the resolution of the Nintendo 64, Jaguar and Saturn cores, which reaches each as one of its own options;
@@ -419,6 +420,8 @@ checked, and on which device.
     core's. reap writes an option you named the first time and whenever you change it in the config, and records it. One you changed in
     RetroArch's menu since is left, and `plan` says what differs. A value nobody typed, such as a resolution reap worked out, goes only over the option's
     default or reap's own.
+  - ES-DE's settings file goes by the same rule: one you changed in ES-DE since reap wrote it is left, and `plan` says what differs. A secret, a key that
+    moves a folder and a key ES-DE never saves are outside it, and written like any other app's. Which files go by it is each mapping's to say.
   - reap keeps a copy of every file before it first changes it, with each secret in it emptied.
 - **Why:** it's the same promise as installing:
   - you see every change first;
@@ -430,6 +433,7 @@ checked, and on which device.
   - a theme's author publishes it for download, and reap gets it where ES-DE's own downloader does: the list's address is read from ES-DE's source
     (feature 13), and reap redistributes nothing;
   - a core's options are what you try out in RetroArch's menu while a game runs, so what you settled on there stays;
+  - ES-DE's look is tuned in ES-DE's own menus, so what you chose there stays too;
   - a changed file can be put back.
 - **Details:** [writing.md](topics/writing.md), [configuration.md](topics/configuration.md#secrets)
 

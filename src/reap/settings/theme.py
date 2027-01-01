@@ -35,7 +35,13 @@ class ThemeWanted:
 
     items: list[KeyChange | Instruction | Note]
     problems: list[str]
+    missing: bool
     copy: ThemeCopy | None = None
+
+
+def named_keys(keys: ThemeKeys, given: dict[str, str]) -> list[tuple[str, ...]]:
+    """The keys that the config's `apps.<app>.theme` has a line for."""
+    return [key for line, key in (("name", keys.name), *keys.choices.items()) if line in given]
 
 
 def _in_folders(reads: Reads, keys: ThemeKeys, name: str) -> str | None:
@@ -87,12 +93,13 @@ def theme_wanted(
     frontends' own lists of themes; `picking` the folder that is still to be picked as the app's data folder, if any; and `planning` is False in `apply`, which downloads nothing."""
     app, line = reads.app, f"apps.{reads.app}.theme"
     if "name" not in given:
-        return ThemeWanted([], [])
-    name, source, fetched, no_theme = given["name"], None, None, []
+        return ThemeWanted([], [], missing=False)
+    name, source, fetched, no_theme, missing = given["name"], None, None, [], False
     waiting = Note(f"{app}: its theme's settings wait for {name} to be on the device")
     try:
         found = _find(reads, keys, name)
-        if found is None:
+        missing = found is None
+        if missing:
             yours = on_computer(themes, name)
             source = next((folder for folder in yours if holds(folder, keys.describes)), None)
             if source is None:
@@ -102,7 +109,7 @@ def theme_wanted(
                 source = listed.folder
                 if source is None:  # a download can be hundreds of MB, so only for a copy that can be made
                     if place_for(reads, keys, listed.name, picking) is None:
-                        return ThemeWanted([waiting, *no_theme], [])
+                        return ThemeWanted([waiting, *no_theme], [], missing=missing)
                     try:
                         source, fetched = lists.download(app, listed, keys.describes, planning)
                     except ThemeError as exc:
@@ -114,18 +121,18 @@ def theme_wanted(
                 except UnreadableTheme as exc:
                     raise exc if listed is None else UnreadableTheme(f"{exc}; remove that folder, and reap downloads it again") from exc
     except ThemeError as exc:
-        return ThemeWanted([*no_theme], [f"{app}: {exc}"])
+        return ThemeWanted([*no_theme], [f"{app}: {exc}"], missing=missing)
     except CantCopy as exc:
-        return ThemeWanted([*no_theme], [f"{app}: {name} {exc}"])
+        return ThemeWanted([*no_theme], [f"{app}: {name} {exc}"], missing=missing)
     except (DeviceError, UnreadableTheme, OSError) as exc:
-        return ThemeWanted([*no_theme], [f"{app}: its theme's settings aren't written, since reap can't tell what the theme has: {exc}"])
+        return ThemeWanted([*no_theme], [f"{app}: its theme's settings aren't written, since reap can't tell what the theme has: {exc}"], missing=missing)
     if found is None:
         get = Instruction("theme", f"theme: {keys.by_hand}: download {name}", repeats=True)
         proper = lists.titled(reads.facts.themes.list_, name)
         said = f"has '{name}' as {proper}, which is the name to write" if proper else (
             f"has no theme {name}: check the name, which is its folder's, or put that folder in themes/ in your workspace")
-        return ThemeWanted([get, waiting, Note(f"{app}: its theme list {said}"), *no_theme], [])
-    wanted = ThemeWanted([KeyChange(keys.file, keys.name, found.name, f"{_LABEL}name", why=line)], [])
+        return ThemeWanted([get, waiting, Note(f"{app}: its theme list {said}"), *no_theme], [], missing=missing)
+    wanted = ThemeWanted([KeyChange(keys.file, keys.name, found.name, f"{_LABEL}name", why=line)], [], missing=missing)
     for choice in [choice for choice in THEME_CHOICES if choice in given]:
         takes = found.theme.takes(choice, reads.facts.themes.words)
         if given[choice] in takes:
@@ -139,7 +146,7 @@ def theme_wanted(
         if wanted.copy is not None:
             wanted.copy = replace(wanted.copy, fetched=fetched)
     except (CantCopy, DeviceError, OSError) as exc:
-        return ThemeWanted([*no_theme], [f"{app}: {source.name} {exc}" if isinstance(exc, CantCopy) else f"{app}: {source.name} can't be copied: {exc}"])
+        return ThemeWanted([*no_theme], [f"{app}: {source.name} {exc}" if isinstance(exc, CantCopy) else f"{app}: {source.name} can't be copied: {exc}"], missing=missing)
     if picking is not None and reads.document(keys.file) is not None:
         wanted.items = [waiting]  # the file there is the one in the folder the app is to leave
     wanted.items += no_theme

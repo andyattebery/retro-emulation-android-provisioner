@@ -15,6 +15,7 @@ from reap.run import DeviceRun
 from reap.settings.files import AppWork, FileWork, OptionsFile, Reads, Recorded, shown_name
 from reap.settings.formats import Document, parse
 from reap.settings.mapped import Wanted, mapped_scales, wanted_options
+from reap.settings.on_record import decide
 from reap.settings.places import conditions, join_and, switched_off
 from reap.settings.rules import scaled
 from reap.settings.scoped import LATER, _cores, _listed, _runs, _shares_core_file
@@ -63,20 +64,6 @@ class _Settled:
     typed: set[str] = field(default_factory=set)
     gives: dict[str, str | None] = field(default_factory=dict)
     notes: list[str] = field(default_factory=list)
-
-
-def _decide(held: str | None, default: str | None, wanted: str, typed: bool, record: str | None) -> str:
-    """Whether an option is `right`, or reap is to `write` it or `leave` it: the two tables of
-    docs/topics/writing.md#retroarchs-core-options-files. `held` is the file's value, None where it has no line for the option;
-    `typed` whether you typed the wanted value for that file; `record` the value reap last wrote or found right there."""
-    now = held if held is not None else default
-    if now == wanted:
-        return "right"
-    if typed:
-        return "leave" if record == wanted else "write"
-    if record is None:
-        return "write" if now == default else "leave"
-    return "write" if now == record else "leave"
 
 
 def _left(what: str, now: str | None, option: CoreOption, wanted: Wanted, typed: bool, record: str | None) -> str:
@@ -179,7 +166,7 @@ class CoreOptions:
         got = _Settled()
         for name, wanted in effects.items():
             option, now, on_record = options[name], held(name), record(name, typed(wanted))
-            verdict = _decide(now, option.default, wanted.value, typed(wanted), on_record)
+            verdict = decide(now, option.default, wanted.value, typed(wanted), on_record)
             if verdict == "leave":
                 now = now if now is not None else option.default
                 what = f"{self.work.key}: {shown} {name}"
