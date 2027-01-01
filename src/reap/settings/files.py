@@ -66,9 +66,10 @@ class Recorded:
 @dataclass(frozen=True)
 class KeptKeys:
     """The keys to write in a file that go by the rule for what you changed on the device (reap.settings.on_record): `before`, by key path, what each
-    counts as until it is written, its default where the file has no line for it."""
+    counts as until it is written, its default where the file has no line for it; `recorded`, whether what is written goes on record."""
 
     before: dict[tuple[str, ...], str | None]
+    recorded: bool = True
 
 
 @dataclass
@@ -385,7 +386,9 @@ def rewrite(
         raise FormatError(f"{file.path} changed since it was read; run plan again")
     doc = parse(file.format, data)
     for key in [change.key for change in file.changes if file.kept is not None and change.key in file.kept.before]:
-        if doc.get(key) not in (file.kept.before[key], file.old[key]):  # the app saved it as it closed
+        was, stored = file.kept.before[key], find_key(facts, file.place, key)
+        now = reads_as(doc.get(key), stored, None)
+        if doc.get(key) != file.old[key] and not (now == was or (None not in (now, was) and same_value(stored, now, was))):  # saved as the app closed
             raise FormatError(f"{'/'.join(key)} changed on the device since it was read; run plan again")
     if not created and not original.exists():
         original.parent.mkdir(parents=True, exist_ok=True)

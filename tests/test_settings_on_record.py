@@ -439,6 +439,12 @@ def test_a_card_that_was_out_takes_nothing_off_the_record(tmp_path, opened):
             plan, _outcomes = apply(b)
             assert not any("left as set" in note for note in plan.notes) and on_record(b)["path"] == path
             assert set(on_record(b)["values"]) == {"Theme", "ThemeVariant", "ScraperRegion"}
+        if old_copy:  # it is held to the plan like any such file
+            b = handheld(tmp_path, opened, f"{themed()}, {raw(ScraperRegion='us', StartupSystem='snes')}")
+            plan = plan_of(b)
+            choose(opened, ScraperRegion="wor")
+            assert [each.message for each in carry_out(b, plan) if not each.ok] == ["esde: es_settings.xml ScraperRegion: not in the plan; run plan again"]
+            assert has(opened, "ScraperRegion") == "wor" and has(opened, "StartupSystem") == "snes"
         opened.remote_files.update(out)
         opened.remote_files.pop(ES_SETTINGS, None)
         plan, _outcomes = apply(handheld(tmp_path, opened, config))
@@ -553,9 +559,18 @@ def test_a_key_plan_listed_that_reap_now_leaves_is_said_to_have_changed():
     assert held_to_plan([], [planned_], [KeptFile(CFG_NAME, ES_SETTINGS)]) == ([], [], [])  # as wanted by now
 
 
-def test_a_default_es_de_writes_out_as_it_closes_is_no_change(tmp_path, opened):
-    opened.on(f"am force-stop {ESDE}", lambda command: choose(opened, ScraperRegion="eu") or "")
-    assert all(each.ok for each in apply(handheld(tmp_path, opened, raw(ScraperRegion="us")))[1]) and has(opened, "ScraperRegion") == "us"
+@pytest.mark.parametrize("before, closed, key, wanted", [
+    ({}, {"ScraperRegion": "eu"}, "ScraperRegion", "us"), ({"ScraperRegion": "eu"}, {}, "ScraperRegion", "us"),  # its default, with a line and without
+    ({"ScreensaverTimer": "0120000"}, {"ScreensaverTimer": "120000"}, "ScreensaverTimer", "60000"),
+])
+def test_a_value_es_de_writes_another_way_as_it_closes_is_no_change(tmp_path, opened, before, closed, key, wanted):
+    def closing(command):
+        opened.remote_files[ES_SETTINGS] = es(InputSwapButtons="false", **closed)
+        return ""
+
+    opened.remote_files[ES_SETTINGS] = es(InputSwapButtons="false", **before)
+    opened.on(f"am force-stop {ESDE}", closing)
+    assert all(each.ok for each in apply(handheld(tmp_path, opened, raw(**{key: wanted})))[1]) and has(opened, key) == wanted
 
 
 def test_a_key_held_back_stops_no_other_as_es_de_closes(tmp_path, opened):

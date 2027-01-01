@@ -52,7 +52,7 @@ def _by(change: KeyChange) -> str:
 
 class FileKeys:
     """One file whose keys are left once you changed them on the device, in one run: `doc`, None where it isn't there, and the `record` of it,
-    if any. `theme` are the keys of a frontend's theme, where your config names one that is `missing` from the device: what is on record of
+    if any. `missing` are the keys of a frontend's theme, where the one your config names isn't on the device: what is on record of
     them counts for nothing. `held` are keys your config names whose value reap can't work out now, so they stay on record."""
 
     def __init__(
@@ -123,11 +123,10 @@ class FileKeys:
     def add_to(self, work: AppWork, file: FileWork | None) -> None:
         """What came of the file, put with the app's work, and with the `file` to write where there is one. The record of a file on a card that is out is
         left as it is."""
-        if self.away:
-            return
-        work.kept.append(self.file)
+        if not self.away:
+            work.kept.append(self.file)
         if file is not None:
-            file.kept = KeptKeys(self.before)
+            file.kept = KeptKeys(self.before, recorded=not self.away)
 
 
 def held_to_plan(files: list[FileWork], planned: list[FileWork], kept: list[KeptFile]) -> tuple[list[FileWork], list[str], list[str]]:

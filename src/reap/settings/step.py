@@ -1003,7 +1003,7 @@ class SettingsStep:
         original = workspace.device_dir(run.facts.serial) / "originals" / work.package / file.path.lstrip("/")
         record = (work.key, file.path, file.whole.decode("utf-8"), work.first_install_time) if file.whole is not None else None
 
-        ruled = [change for change in file.changes if file.kept is not None and change.key in file.kept.before]
+        ruled = [change for change in file.changes if file.kept is not None and file.kept.recorded and change.key in file.kept.before]
         made = False  # whether reap makes the options file: one the app saved as it closed is the app's
 
         def writing() -> None:  # a write that stops part way leaves a preset that is still reap's, or options that may be
