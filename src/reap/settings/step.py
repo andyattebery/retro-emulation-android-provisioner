@@ -33,6 +33,7 @@ from reap.settings.controller import ModePlan, apply_mode, plan_mode
 from reap.settings.copying import _copy, _planned_copies
 from reap.settings.files import AppWork, FileWork, Reads, _lost, rewrite, same, shown_name
 from reap.settings.formats import FormatError, parse
+from reap.settings.kept import Leftovers, clear, left_on_computer, left_on_device, to_empty, without_secrets
 from reap.settings.mapped import reached
 from reap.settings.moving import _count, _keeping, _key_folders, _move_folders, _moves, _refusals, _waits, _yours
 from reap.settings.options import core_options
@@ -60,6 +61,7 @@ _FROM_LIBRARY = "once copied from your library"  # said of what waits for files 
 class SettingsWork:
     mode: ModePlan
     apps: list[AppWork]
+    left: Leftovers
 
 
 def _controller(run: DeviceRun) -> tuple[Controller | None, str]:
@@ -350,6 +352,18 @@ class SettingsStep:
         self._settings = settings
         self._move_files = move_files
 
+    def _left(self, run: DeviceRun, works: list[AppWork]) -> Leftovers:
+        """What earlier runs left that holds a secret, this device's: in the originals of every app reap has facts of, wanted or not."""
+        workspace, serial = run.ctx.workspace, run.facts.serial
+        folder, known = workspace.device_dir(serial) / "originals", {}
+        for app, entry in run.values["apps"].items():
+            package = str(entry.get("package") or entry.get("pack_id"))
+            if (folder / package).is_dir() and (stored := self.apps.stored(app)) is not None:
+                known[package] = (app, stored.facts)
+        originals, notes = to_empty(folder, known)
+        device = [(work.key, path) for work in works for path in work.left]
+        return Leftovers(left_on_computer(workspace.var / "tmp", serial), device, originals, notes)
+
     @property
     def settings(self) -> dict[str, Setting]:
         return self._settings if self._settings is not None else self.apps.settings
@@ -394,7 +408,9 @@ class SettingsStep:
             work.moves = [folder for folder in work.moves if folder not in refused]
             notes += refused.values()
         notes += _loose_notes(run, works, _yours(run, self.settings))
-        lines = [mode_plan.line] if mode_plan.line else []
+        left = self._left(run, works)
+        notes += left.notes
+        lines = left.lines() + ([mode_plan.line] if mode_plan.line else [])
         moving = self._move_files
         for work in works:
             lines += _lines(work, moving)
@@ -406,14 +422,14 @@ class SettingsStep:
             if work.pointing is not None and work.key not in closes:
                 closing = f"  {'warning':<16} {work.key:<14} is closed for this change"
                 work.artwork = replace(work.artwork, lines=(*work.artwork.lines, closing))
-        own = mode_plan.changes or any(
+        own = mode_plan.changes or bool(left) or any(
             work.files or work.copies or work.adopt or work.recorded or _to_move(work, moving) for work in works
         )
         own = own or any(not run.device.exists(folder) for work in works for folder in work.folders)  # apply makes them
         yours = any(work.instructions for work in works)
         return StepPlan(
             self.name,
-            data=SettingsWork(mode_plan, works),
+            data=SettingsWork(mode_plan, works, left),
             lines=lines,
             changes=own or yours,
             asked=[each for work in works for each in work.asked],
@@ -505,6 +521,7 @@ class SettingsStep:
             work.moves = [folder for folder in work.moves if folder.by != "key" or folder.new in keyed]
             work.files = _keeping(work.files, held)
             work.located = reads.found()
+            work.left = left_on_device(run.device, reads) if predicted else []  # `plan` lists them, and `apply` goes by its list
             placed = set(work.located.values())
             work.picked = [grant for grant in reads.ctx.grants if grant not in placed and reads.exists(grant)]
             work.problems += [problem for problem in reads.problems.values() if problem not in work.problems]
@@ -640,13 +657,16 @@ class SettingsStep:
             if app.files or app.instructions or app.found or app.waits or app.copies or app.adopt or app.recorded
             or _to_move(app, moving)
         ]
+        cleared = clear(run.device, work.left)
+        if not all(outcome.ok for outcome in cleared) and _lost(run.device):
+            return [*cleared, *(Outcome(False, f"{app.key}: {NOT_ATTEMPTED}") for app in todo)]
         try:
             mode = apply_mode(run.device, work.mode)
         except DeviceError as exc:  # refused, the mode fails and the apps go on; lost, nothing more is attempted
             mode = Outcome(False, f"controller mode: {exc}")
             if _lost(run.device):
-                return [mode, *(Outcome(False, f"{app.key}: {NOT_ATTEMPTED}") for app in todo)]
-        outcomes = [mode] if mode is not None else []
+                return [*cleared, mode, *(Outcome(False, f"{app.key}: {NOT_ATTEMPTED}") for app in todo)]
+        outcomes = cleared + ([mode] if mode is not None else [])
         for index, planned in enumerate(todo):
             done, lost = self._apply_app(run, planned, earlier, work.apps, arriving)
             outcomes += done
@@ -886,7 +906,10 @@ class SettingsStep:
                 run.state.begin_options(work.key, file.path, changes, work.first_install_time, made=made)
 
         try:
-            differs = rewrite(run.device, file, self.apps.stored(work.key).facts, original, workspace.var / "tmp", writing)
+            facts = self.apps.stored(work.key).facts
+            differs = rewrite(
+                run.device, file, facts, original, workspace.staging(run.facts.serial), lambda data: without_secrets(facts, file.place, data)[0], writing,
+            )
         except (MissingFile, FormatError) as exc:  # this file fails; the device is still there
             return Outcome(False, f"{work.key}: {file.shown}: {exc}")
         if differs is not None:

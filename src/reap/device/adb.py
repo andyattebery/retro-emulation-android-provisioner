@@ -214,7 +214,8 @@ class AdbDevice:
             raise MissingFile(f"{self.connection_id}: {remote} doesn't exist, or can't be read")
         result = self._adb.run_bytes("-s", self.connection_id, "exec-out", f"cat {shlex.quote(remote)}")
         if result.returncode != 0:
-            detail = (result.stderr or result.stdout).decode("utf-8", "replace").strip()
+            # never what came on stdout: that is the file's text, and a device lost part way through leaves the start of it
+            detail = result.stderr.decode("utf-8", "replace").strip() or f"exit {result.returncode}"
             raise DeviceError(f"{self.connection_id}: reading {remote} failed: {detail}")
         return result.stdout
 

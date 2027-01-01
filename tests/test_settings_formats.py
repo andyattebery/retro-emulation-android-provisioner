@@ -1,7 +1,7 @@
 import pytest
 
 from reap.appdata import _LINE_FORMATS, FORMATS
-from reap.settings.formats import FORMATS_HANDLED, FormatError, parse
+from reap.settings.formats import FORMATS_HANDLED, FormatError, parse, without_values
 
 CFG = b'# comment\ninput_enable_hotkey_btn = "109"\nsavefile_directory = "default"\nvideo_driver = "gl"\n'
 
@@ -289,9 +289,30 @@ def test_a_file_that_is_no_json_object_is_refused(data, message):
 
 def test_a_line_that_is_not_utf8_is_named_with_its_bytes_escaped():
     with pytest.raises(FormatError) as info:
-        parse("es_settings_xml", b"<root \xff>\n")
-    assert str(info.value).endswith(r"line 1: <root \xff>")
+        parse("flycast_mapping", b"[emulator]\nversion = 4\n[digital]\nbind0 = \xff\n")
+    assert str(info.value).endswith(r"line 4: bind0 = \xff")
     str(info.value).encode("utf-8")  # printable: no lone surrogate from the bad byte
+
+
+def test_an_error_about_a_file_that_may_hold_an_account_says_where_and_not_what():
+    line = b'<string name="ScraperPasswordScreenScraper" value="hunter2">\n'  # not closed as ES-DE closes it
+    with pytest.raises(FormatError, match="^es_settings_xml: can't follow line 2$"):
+        parse("es_settings_xml", b'<?xml version="1.0"?>\n' + line)
+    for data, where in ((b'{"a": "hunter2', "line 1, column 7"), (b'{\n"a": "\\hunter2"}', "line 2, column 7"), (b'{"a": "\xff"}', "not UTF-8 text")):
+        with pytest.raises(FormatError, match=rf"^not JSON \({where}\)$"):
+            parse("json", data)
+
+
+def test_emptying_keys_leaves_every_other_byte():
+    cfg = b'a = "1"\r\ncheevos_password = "one"\r\n# cheevos_password\r\ncheevos_password = two\r\ncheevos_token = ""\xff'
+    keys = {("cheevos_password",), ("cheevos_token",)}
+    emptied = b'a = "1"\r\ncheevos_password = ""\r\n# cheevos_password\r\ncheevos_password = ""\r\ncheevos_token = ""\xff'
+    assert without_values("retroarch_cfg", cfg, {("cheevos_password",)}) == (emptied, 1)
+    plain = b'Token=\n[achievements]\nToken =\n'  # nothing to empty: not one space changes
+    assert without_values("ini", plain, {("achievements", "Token")}) == (plain, 0)
+    assert without_values("ini", b"[achievements]\nToken = t\n[x]\nToken = t\n", {("achievements", "Token")}) == (b"[achievements]\nToken = \n[x]\nToken = t\n", 1)
+    with pytest.raises(FormatError, match="can't empty a key in this format"):
+        without_values("json", b"{}", keys)
 
 
 @pytest.mark.parametrize("format", sorted(set(FORMATS) - set(FORMATS_HANDLED)))

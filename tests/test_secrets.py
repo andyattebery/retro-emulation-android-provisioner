@@ -9,8 +9,11 @@ import sys
 import pytest
 
 from reap.config.secrets import Reference, reference, secret_problem
-from reap.errors import SecretError
+from reap.device.adb import Adb
+from reap.device.staged import staged
+from reap.errors import DeviceError, SecretError
 from reap.secrets import Secrets, handed_over, is_handed_over
+from tests.fakes import FakeDevice
 
 MARK = "zqMARKEDzq"
 
@@ -173,3 +176,58 @@ def test_a_record_of_what_was_handed_over_tells_it_from_another_and_doesnt_hold_
     assert is_handed_over(MARK, one) and is_handed_over(MARK, two) and not is_handed_over(MARK + "x", one)
     assert one["salt"] != two["salt"] and one["scrypt"] != two["scrypt"]  # so two records of one secret don't show they are
     assert MARK not in json.dumps(one) and MARK.encode().hex() not in json.dumps(one)
+
+
+class Interrupted(FakeDevice):
+    """A device whose push, or whose block, ends badly."""
+
+    def push(self, local, remote):
+        super().push(local, remote)
+        self.seen = (local, local.read_bytes(), local.stat().st_mode & 0o777)
+        if getattr(self, "fails", None):
+            raise self.fails
+
+
+@pytest.mark.parametrize("fails", [DeviceError("lost"), KeyboardInterrupt(), OSError("disk")])
+def test_a_staged_copy_is_gone_however_the_push_ends(tmp_path, fails):
+    dev = Interrupted()
+    dev.fails = fails
+    with pytest.raises(type(fails)):
+        with staged(dev, b"new", "/sdcard/a b.cfg", tmp_path / "tmp" / "S1"):
+            raise AssertionError("the block doesn't run")
+    assert dev.deleted == ["/sdcard/a b.cfg.reap-tmp"] and dev.remote_files == {} and list((tmp_path / "tmp").iterdir()) == []
+
+
+@pytest.mark.parametrize("fails", [None, DeviceError("refused"), KeyboardInterrupt()])
+def test_a_staged_copy_is_there_for_the_block_alone_and_on_the_computer_only_for_the_push(tmp_path, fails):
+    dev, folder = Interrupted(), tmp_path / "tmp" / "S1"
+    try:
+        with staged(dev, b"new", "/sdcard/a.cfg", folder) as copy:
+            assert dev.remote_files == {copy: b"new"} and not folder.exists()
+            if fails is not None:
+                raise fails
+    except type(fails) if fails is not None else ():
+        pass
+    local, data, mode = dev.seen
+    assert data == b"new" and mode == 0o600 and local.parent == folder
+    assert dev.remote_files == {} and not local.exists()
+
+
+def test_when_the_device_is_lost_what_went_wrong_first_is_reported(tmp_path):
+    dev = FakeDevice()
+
+    def gone(command):
+        raise DeviceError("rm: no device")
+
+    dev.on("rm -f ", gone)
+    with pytest.raises(DeviceError, match="^first$"):
+        with staged(dev, b"new", "/sdcard/a.cfg", tmp_path):
+            raise DeviceError("first")
+
+
+def test_a_read_that_stops_part_way_never_says_what_it_had_read():
+    answer = subprocess.CompletedProcess([], 0, "yes\n", "")
+    partial = subprocess.CompletedProcess([], 1, f'cheevos_password = "{MARK}"'.encode(), b"")
+    dev = Adb(runner=lambda args: answer, binary_runner=lambda args: partial).device("X")
+    with pytest.raises(DeviceError, match=r"^X: reading /sdcard/x\.cfg failed: exit 1$"):
+        dev.read("/sdcard/x.cfg")

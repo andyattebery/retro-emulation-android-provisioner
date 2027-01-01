@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Iterator
+from collections.abc import Collection, Iterator
 from typing import Protocol
 from xml.sax.saxutils import escape, unescape
 
@@ -68,6 +68,16 @@ def parse(format: str, data: bytes) -> Document:
     if handler is None:
         raise FormatError(f"{format}: no handler for this format; reap reads {', '.join(FORMATS_HANDLED)}")
     return handler(data)
+
+
+def without_values(format: str, data: bytes, keys: Collection[tuple[str, ...]]) -> tuple[bytes, int]:
+    """`data`, a file in `format`, with every one of `keys` that has a value emptied, and how many had one; the bytes as they were where
+    none had. Only a format whose handler goes key by key (`_Handler`) holds such keys; another is a FormatError."""
+    doc = parse(format, data)
+    if not isinstance(doc, _Handler):
+        raise FormatError(f"{format}: reap can't empty a key in this format")
+    emptied = doc.empty(keys)
+    return (doc.render() if emptied else data), emptied
 
 
 class _Lines:
@@ -139,6 +149,13 @@ class _Handler:
             self._lines.replace(index, self._rewrite(key, value, match))
         if not occurrences:
             self._add(key, value, key_type)
+
+    def empty(self, keys: Collection[tuple[str, ...]]) -> int:
+        """Every line of these keys that holds a value, given none; of how many keys."""
+        held = [(index, found, match) for index, found, match in self._entries() if found in keys and self._read(match)]
+        for index, found, match in held:
+            self._lines.replace(index, self._rewrite(found, "", match))
+        return len({found for _index, found, _match in held})
 
     def keys(self) -> list[tuple[str, ...]]:
         return list(dict.fromkeys(found for _index, found, _match in self._entries()))
@@ -230,7 +247,7 @@ class _EsSettingsXml(_Handler):
         super().__init__(data)
         for number, (text, _ending) in enumerate(self._lines.lines, 1):
             if not _ES_ELEMENT.match(text) and not any(other.match(text) for other in _ES_OTHER):
-                raise FormatError(f"es_settings_xml: can't follow line {number}: {_shown(text)}")
+                raise FormatError(f"es_settings_xml: can't follow line {number}")  # not its text: an account may be on it
 
     def _entries(self):
         for index, (text, _ending) in enumerate(self._lines.lines):
@@ -454,8 +471,12 @@ class _Json:
     def __init__(self, data: bytes):
         try:
             loaded = json.loads(data.decode("utf-8"))
-        except (ValueError, RecursionError) as exc:  # UnicodeDecodeError and JSONDecodeError are both a ValueError
-            raise FormatError(f"not JSON ({exc})") from None
+        except json.JSONDecodeError as exc:  # where, and not what is there
+            raise FormatError(f"not JSON (line {exc.lineno}, column {exc.colno})") from None
+        except UnicodeDecodeError:
+            raise FormatError("not JSON (not UTF-8 text)") from None
+        except RecursionError:
+            raise FormatError("not JSON (nested too deeply)") from None
         if not isinstance(loaded, dict):
             raise FormatError("not a JSON object")
         self._loaded, self._data = loaded, data
