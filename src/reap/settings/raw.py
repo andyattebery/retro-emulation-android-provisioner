@@ -7,7 +7,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterator
 from typing import Any
 
-from reap.appdata import Facts, Key, StoredScan, check_raw_value, find_key, raw_text, same_value, text
+from reap.appdata import Facts, Key, StoredScan, check_raw_value, find_key, is_private, raw_text, same_value, text
 from reap.config.secrets import NONE
 from reap.errors import SecretError
 from reap.settings.wanted import Instruction, KeyChange, Note
@@ -42,7 +42,7 @@ def with_secrets(
                 got[name] = value
             elif value == NONE:
                 continue
-            elif _is_private(stored.facts, file) and key.label is None:
+            elif is_private(stored.facts, file) and key.label is None:
                 got[name] = value  # a key reap can only say it can't write, so its value is asked of nobody
             else:
                 try:
@@ -57,11 +57,6 @@ def with_secrets(
         return got
 
     return {file: filled(level, file, ()) for file, level in (raw or {}).items()}, problems
-
-
-def _is_private(facts: Facts, file: str) -> bool:
-    """Whether a file is in the app's own storage wherever the app keeps it, so adb never reaches it."""
-    return all(alternative.base == "private" for alternative in facts.places[file].at)
 
 
 def _by_hand(app: str, file: str, path: tuple[str, ...], key: Key, value: Any, written: str) -> Instruction | Note | None:
@@ -90,7 +85,7 @@ def raw_wanted(app: str, raw: dict[str, dict] | None, stored: StoredScan | None)
     for file, level in (raw or {}).items():
         for path, key, value in _keys(level, stored.facts, file):
             written = raw_text(stored.facts, key, value)
-            if _is_private(stored.facts, file):
+            if is_private(stored.facts, file):
                 item = _by_hand(app, file, path, key, value, written)
                 got += [item] if item is not None else []
             else:

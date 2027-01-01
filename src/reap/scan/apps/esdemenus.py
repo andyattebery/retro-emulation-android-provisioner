@@ -59,20 +59,20 @@ NO_KEY = frozenset({"SCRAPE THESE SYSTEMS"})
 # A key with choices that a menu also sets by itself: one that isn't a sort order is put back to its default.
 PUT_BACK = frozenset({"DefaultSortOrder"})
 
-_C_FILES = (".cpp", ".h", ".cc", ".cxx", ".hpp", ".inl")
-_SETTER = re.compile(r"(?<!\w)set(Bool|Int|Float|String)\s*\(")
+_C_FILES = (".cpp", ".h", ".cc", ".cxx", ".hpp", ".hh", ".inl", ".mm")
+_SETTER = re.compile(r"(?<!\w)set(Bool|Int|Float|String)(?!\w)")  # by its name alone: it may be handed on, as `&Settings::setBool`
 _SETTERS = {"setBool", "setInt", "setFloat", "setString"}
+_NO_KEYS = {"Settings", "getInstance", "loadFile", "saveFile", "setDefaults"}  # the other methods of ES-DE's settings
 _KEYED = _SETTERS | {f"get{default}{kind}" for default in ("", "Default") for kind in ("Bool", "Int", "Float", "String")}
-_DECLARED = re.compile(r"(?<!\w)(?:(set\w*)\s*[(<]|(\w+)\s*\(\s*const std::string&)")  # a setter, or anything else that takes a key's name
+_METHOD = re.compile(r"(\w+)\s*\(")
 _CONTROL = re.compile(r"(?<!\w)(OptionListComponent|SwitchComponent|SliderComponent|addSaveFunc|addWithLabel|addEditableTextComponent)(?!\w)")
 _TOKEN = re.compile(r'\s*(?:"((?:\\.|[^"\\])*)"|(\'(?:\\.|[^\'\\])+\')|([A-Za-z_]\w*)|(\d[\w.]*)|(->|::|<<|&&|\|\||[=!<>+\-*/|&^%]=|\+\+|--|\S))')
 _OPEN, _CLOSE = {"(": ")", "[": "]", "{": "}"}, {")": "(", "]": "[", "}": "{"}
 _ESCAPES = {"n": "\n", "t": "\t", '"': '"', "'": "'", "\\": "\\"}
 _LIST, _SWITCH, _SLIDER, _TEXT = "OptionListComponent", "SwitchComponent", "SliderComponent", "TextComponent"
 _KINDS = (_LIST, _SWITCH, _SLIDER, _TEXT)
-_MENU_CODE = frozenset({_LIST, _SWITCH, _SLIDER, "add", "addSaveFunc", "addWithLabel", "addEditableTextComponent", "addEntry"})
 _GETTERS = ("getSelected", "getSelectedId", "getSelectedObjects", "getState", "getValue", "getHiddenValue")
-_TYPES = {"Bool": ("bool",), "Int": ("int",), "Float": ("float",), "String": ("string",)}
+_TYPES = {"Bool": "bool", "Int": "int", "Float": "float", "String": "string"}
 # What a menu asks of a list, or does to it, that leaves its choices as they are.
 _HARMLESS = frozenset({
     *_GETTERS, "getNumEntries", "getEnabled", "getParent", "getChildIndex", "selectEntry", "unselectEntry", "setEnabled", "setOpacity", "setCallback",
@@ -170,10 +170,10 @@ def read(tree: Tree, condition: Callable[[str, int, str], bool], keys: dict[str,
 
 def _sweep(tree: Tree) -> None:
     """Every source file that sets a key is a menu parsed here, or one named in NO_MENU, which shows none of the controls."""
-    declared = {"".join(names) for line in tree.read(SETTINGS_HEADER).splitlines() for names in _DECLARED.findall(strip_comment(line))} - {"setDefaults"}
+    declared = {name for line in tree.read(SETTINGS_HEADER).splitlines() for name in _METHOD.findall(strip_comment(line))} - _NO_KEYS
     if not _SETTERS <= declared <= _KEYED:
-        found = ", ".join(sorted(declared - _KEYED)) or "one fewer"
-        raise ScanError(f"{SETTINGS_HEADER}: has {found} to set or ask for a key with, and this scanner knows {', '.join(sorted(_KEYED))}")
+        found = f"has {', '.join(sorted(declared - _KEYED))}, which may set a key" if declared - _KEYED else f"no longer has {', '.join(sorted(_SETTERS - declared))}"
+        raise ScanError(f"{SETTINGS_HEADER}: {found}: find how ES-DE sets a key now")
     setting: dict[str, str] = {}
     for prefix in SOURCES:
         for path, line in tree.lines_holding(sorted(_SETTERS), _C_FILES, prefix):
@@ -301,8 +301,8 @@ class _Reader:
             outside[start + 1 : end] = [None] * (end - start - 1)
             if included := next((token for token in function.tokens if token.kind == "include"), None):
                 raise ScanError(f"{file}:{included.line}: a file included in the middle of {cls}::{name}, which this reader doesn't read")
-        for before, token in zip(outside, outside[1:]):
-            if token is not None and token.kind == "name" and (_sets(token) or token.text in _MENU_CODE) and (before is None or before.text != "::"):  # not a method's own name
+        for token in outside:
+            if token is not None and (_sets(token) or token.text == "->"):
                 raise ScanError(f"{file}:{token.line}: {token.text} outside the methods of its class, where this reader doesn't look")
         own = {function.name for function in found}
         for function in sorted(found, key=lambda one: one.name != one.cls):  # a constructor first: it makes the controls the others use
@@ -318,9 +318,6 @@ class _Reader:
                     after = pairs[name + 1] + 1
                     while after < len(tokens) and tokens[after].text in ("const", "override", "noexcept"):
                         after += 1
-                    if after < len(tokens) and tokens[after].text == "->":  # a return type after the parameters
-                        while after < len(tokens) and tokens[after].text not in ("{", ";"):
-                            after += 1
                     if after < len(tokens) and tokens[after].text == ":":  # what a constructor starts its members as
                         after += 1
                         while after < len(tokens) and not (tokens[after].text == "{" and tokens[after - 1].text in ("}", ")")):
@@ -334,24 +331,21 @@ class _Reader:
     # --- what the files say, together ---------------------------------------------------------------------
 
     def paths(self) -> dict[tuple[str, str], list[tuple[str, ...]]]:
-        """The shortest ways to each method from the main menu, as the entries you open. A menu a method opens by itself is as near
-        as the method."""
+        """Every way to each method from the main menu, as the entries you open. A menu a method opens by itself adds none."""
+        ways: dict[tuple[str, str], list[tuple[str, ...]]] = {method: [] for method in self.functions}
+
+        def follow(method: tuple[str, str], path: tuple[str, ...], through: tuple[tuple[str, str], ...]) -> None:
+            if path not in ways[method]:
+                ways[method].append(path)
+                for label, cls, name in self.functions[method].leads:
+                    if (cls, name) in ways and (cls, name) not in through:
+                        follow((cls, name), path if label is None else (*path, label), (*through, (cls, name)))
+
         start = (MAIN_MENU, MAIN_MENU)
-        if start not in self.functions:
+        if start not in ways:
             raise ScanError(f"{MENUS[0]}: no {MAIN_MENU}::{MAIN_MENU}, which lists the main menu")
-        paths: dict[tuple[str, str], list[tuple[str, ...]]] = {start: [()]}
-        queue = [(start, ())]
-        while queue:
-            method, path = queue.pop(0)
-            for label, cls, name in self.functions[method].leads:
-                longer = path if label is None else (*path, label)
-                known = paths.setdefault((cls, name), [])
-                if (cls, name) in self.functions and longer not in known and (not known or len(longer) <= len(known[0])):
-                    if known and len(longer) < len(known[0]):
-                        known.clear()
-                    known.append(longer)
-                    queue.append(((cls, name), longer))
-        return paths
+        follow(start, (), (start,))
+        return ways
 
     def shown(self, keys: dict[str, Key]) -> dict[str, Shown]:
         paths = self.paths()
@@ -364,7 +358,7 @@ class _Reader:
                 raise ScanError(f"{at}: {name} is set from two controls, {' and '.join(sorted(f'{one.name} (line {one.line})' for one in controls))}")
             if name not in keys:
                 raise ScanError(f"{at}: a menu sets {name}, which Settings.cpp doesn't have in an Android build")
-            if keys[name].type not in _TYPES[first.setter]:
+            if keys[name].type != _TYPES[first.setter]:
                 raise ScanError(f"{at}: set{first.setter} sets {name}, which is a {keys[name].type}")
             label, path, line = self._row(name, first.control, paths)
             values, scale = self._values(name, ties, keys[name]), self._scale(name, ties)
@@ -393,10 +387,11 @@ class _Reader:
         if label is None or any(row[0] != label for row in control.rows):
             raise ScanError(f"{at}: can't read the one name {name} has on screen")
         # the one menu the method makes, or its class's own where it makes none
-        made = [menu for menu, block in function.settings if block == -1 or menu == receiver]
-        if any(row[1] != receiver for row in control.rows) or made != ([] if receiver in ("", "mMenu") else [receiver]):
+        made = [menu for menu, block in function.settings if block == -1]
+        own = receiver in ("", "mMenu") and not made
+        if any(row[1] != receiver for row in control.rows) or not (own or [menu for menu, _block in function.settings if menu == receiver] == made == [receiver]):
             raise ScanError(f"{at}: {name}'s row may be in another menu than {function.cls}::{function.name}'s one, which this reader doesn't follow")
-        ways = [path for path in paths.get((function.cls, function.name), ()) if path]
+        ways = [path for path in paths[function.cls, function.name] if path]
         if len(ways) != 1:
             found = f"{len(ways)} entries" if ways else "no entry"
             raise ScanError(f"{at}: {found} of a menu lead{'' if ways else 's'} to {function.cls}::{function.name}, where {name} is")
@@ -423,6 +418,8 @@ class _Reader:
         values = [value for value, _label in choices]
         if len(set(values)) != len(values):
             raise ScanError(f"{at}: a choice of {name} is there twice")
+        if key.type == "int" and not all(re.fullmatch("-?[0-9]+", value) for value in values):
+            raise ScanError(f"{at}: {name} is a whole number, and a choice of it isn't: {', '.join(values)}")
         if key.default not in values:
             raise ScanError(f"{at}: {name} starts as {key.default!r}, which isn't among its choices: {', '.join(values)}")
         return tuple(choices)
@@ -570,6 +567,8 @@ class _Body:
                     handler(index)
                 elif _sets(token):
                     self._set(index)
+            elif _sets(token):
+                raise ScanError(f"{self.file}:{token.line}: {token.text} handed on, which this reader doesn't follow")
             elif token.text == "elements" and [t.text for t in self.tokens[index + 1 : index + 3]] == [".", "clear"]:
                 if (row := self._row_named(self.tokens[index - 2].text)) is not None:
                     row[2:] = []
@@ -664,8 +663,9 @@ class _Body:
             control.strange = control.strange or f"{self.file}:{self.tokens[index].line}: the choices of {control.name} are taken out and put together again"
 
     def _reworded(self, index: int) -> None:
-        if (control := self.control(self._receiver(index))) is not None and control.kind == _TEXT:
-            control.title = None
+        control = self.control(self._receiver(index))
+        if control is not None and control.kind == _TEXT and control.title:
+            raise ScanError(f"{self.file}:{self.tokens[index].line}: {control.title!r}, a row's name, is changed here, which this reader doesn't follow")
 
     def _label(self, index: int) -> None:
         arguments = self.arguments(index + 1)
@@ -717,7 +717,7 @@ class _Body:
                 if (asked := self._getter(given)) and len(asked) == 1 and not any(one.text in ("{", ";") for one in given):
                     ((name, control),) = asked.items()
                     local[body[at - 1].text] = (control, _shape(given, name))
-            if not _sets(token) or body[at + 1].text != "(":
+            if not _sets(token) or body[at + 1].text != "(":  # one handed on is a problem where `read` comes to it
                 continue
             key, value = self._call(where)
             self.tied.add(where)
@@ -771,8 +771,9 @@ class _Body:
         if opening > 0:
             head = self._lambda(opening)
             if head is not None and len(value) == 1 and value[0].text == head[1]:
+                if head[0] in self.edits:
+                    raise ScanError(f"{self.file}:{line}: {head[0]} sets {self.edits[head[0]][0]} and {key} to what is typed, and a row's name is for one")
                 self.edits[head[0]] = (key, self.tokens[index].text[3:], line)
-                return
         self.reader.loose.setdefault(key, f"{self.file}:{line}")
 
     def _lambda(self, opening: int) -> tuple[str, str] | None:

@@ -7,9 +7,10 @@ import difflib
 
 import yaml
 
-from reap.appdata import Apps, Facts, Key, Mapping, bool_words, check_raw_value, raw_files, raw_refusal, spelled
+from reap.appdata import Apps, Facts, Key, Mapping, bool_words, check_raw_value, is_private, raw_files, raw_refusal, spelled
 
 _SECRET = "a secret, by name: secret:<name>, env:<NAME>, command:<command line> or none"
+_REFUSED = "not under raw"
 _TAKES = {  # what a key with no choices takes, by its type
     "int": "a whole number",
     "float": "a number",
@@ -57,15 +58,19 @@ def _choices(key: Key) -> str:
 
 
 def _takes(app: str, mapping: Mapping | None, facts: Facts, key: Key) -> str:
-    """What you'd write for a key, or why reap takes none, and that the app never saves one it only reads."""
-    return _written(app, mapping, facts, key) + ("" if key.saved else "; the app reads it and never saves it")
+    """What you'd write for a key, or why reap takes none; that reap can't set one it knows no screen for, in a file adb can't write;
+    and that the app never saves one it only reads."""
+    written = _written(app, mapping, facts, key)
+    if key.label is None and is_private(facts, key.file) and not written.startswith(_REFUSED):
+        written += "; reap can't set it"
+    return written + ("" if key.saved else "; the app reads it and never saves it")
 
 
 def _written(app: str, mapping: Mapping | None, facts: Facts, key: Key) -> str:
     if key.file not in raw_files(facts):
-        return f"not under raw: the app has a file of these for each {facts.places[key.file].scope.replace('_', ' ')}"
+        return f"{_REFUSED}: the app has a file of these for each {facts.places[key.file].scope.replace('_', ' ')}"
     if (why := raw_refusal(app, mapping, facts, key)) is not None:
-        return f"not under raw: {why}"
+        return f"{_REFUSED}: {why}"
     if key.secret:
         return _SECRET
     if key.values is not None:
@@ -113,7 +118,7 @@ def listing(app: str, facts: Facts, mapping: Mapping | None, word: str | None = 
     shown = []
     for key in facts.keys:
         place = _place(key)
-        if word is None or any(word.casefold() in text.casefold() for text in (key.file, "/".join(key.key), place)):
+        if word is None or any(word.casefold() in text.casefold() for text in (key.file, "/".join(key.key), _path(key), place)):
             shown.append((key.file, _path(key), place, _takes(app, mapping, facts, key)))
     total = f"{len(facts.keys)} key{'' if len(facts.keys) == 1 else 's'}"
     if word is not None and not shown:
@@ -125,6 +130,10 @@ def listing(app: str, facts: Facts, mapping: Mapping | None, word: str | None = 
     widths = [max((len(row[at]) for row in shown), default=0) for at in range(3)]
     rows = ["  ".join([*(row[at].ljust(widths[at]) for at in range(3) if widths[at]), row[3]]) for row in shown]
     notes = _known(app, facts.keys)
+    private = sorted({row[0] for row in shown if is_private(facts, row[0])})
+    if private:
+        notes.insert(0, f"{_and(private, 'and')} {'is' if len(private) == 1 else 'are'} in the app's own storage, which reap can't write: a key with a name on screen is yours to"
+                        " set there, and `plan` lists it.")
     if any("{n}" in row[1] for row in shown):
         notes.insert(0, "{n} stands for a number: a key of a list names one entry.")
     return "\n".join([head, *(["", *rows] if rows else []), "", *notes])

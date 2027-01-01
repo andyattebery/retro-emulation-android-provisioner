@@ -439,14 +439,15 @@ imports to. A key no menu sets, such as `ScraperConnectionTimeout`, keeps its ty
   it can read;
 - a saved value that may not be the choice itself, or a key with choices that the menus also set to something else;
 - a key set from something it can't tie to a control, two controls for one key, and a switch that starts from another key;
-- a control with no row, a row with a name that sets no key, a row in a menu nothing opens, or that two entries open;
-- a default that isn't among the choices, and a key `Settings.cpp` doesn't have;
+- a control with no row, a row with a name that sets no key or two, and a row in a menu nothing opens, or that is opened two ways;
+- a default that isn't among the choices, a choice of a whole-number key that isn't one, and a key `Settings.cpp` doesn't have;
 - code where the reader doesn't look: in a menu's header, outside its class's methods, in a macro or in a file included inside a method.
 
-What it can't see is another source file that changes a menu's control, or ES-DE's own controls doing something new with what they are given.
+What it can't see: another source file that changes a menu's control, ES-DE's own controls doing something new with what they are given, and a choice the menu shows and then doesn't
+save.
 
-**Its sweep:** every C++ file under `es-app/src` and `es-core/src` that calls `setBool`, `setInt`, `setFloat` or `setString`, the only way ES-DE sets a key, is one of the seven, or is
-listed in the scanner as no menu with the reason. `Settings.h` is checked for any other way. A listed file that makes one of ES-DE's controls, or has a row or a save function, is a scanner problem all the same.
+**Its sweep:** every C++ file under `es-app/src` and `es-core/src` that names `setBool`, `setInt`, `setFloat` or `setString`, the only way ES-DE sets a key, is one of the seven, or is
+listed in the scanner as no menu with the reason. A method in `Settings.h` the scanner doesn't know stops the scan too. A listed file that makes one of ES-DE's controls, or has a row or a save function, is a scanner problem all the same.
 
 ### `<app>.yaml`: the mapping
 

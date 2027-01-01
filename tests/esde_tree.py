@@ -16,6 +16,12 @@ GuiMenu::GuiMenu()
 
     addEntry(_("UI SETTINGS"), mMenuColorPrimary, true, [this] { openUIOptions(); });
     addEntry(_("SOUND SETTINGS"), mMenuColorPrimary, true, [this] { openSoundOptions(); });
+    addEntry(_("UTILITIES"), mMenuColorPrimary, true, [this] { openUtilities(); });
+}
+
+GuiMenu::~GuiMenu()
+{
+    ViewController::getInstance()->startViewVideos();
 }
 
 void GuiMenu::openScraperOptions()
@@ -179,6 +185,31 @@ void GuiMenu::openSoundOptions()
     mWindow->pushGui(s);
 }
 
+void GuiMenu::openUtilities()
+{
+    auto s = new GuiSettings(_("UTILITIES"));
+
+    ComponentListRow row;
+    row.addElement(std::make_shared<TextComponent>(_("GAME IMPORTER"), font, color), true);
+    row.addElement(mMenu.makeArrow(), false);
+    row.makeAcceptInputHandler(std::bind([this, gameImporterUpdateFunc] {
+        mWindow->pushGui(new GuiGameImporter(_("GAME IMPORTER"), gameImporterUpdateFunc));
+    }));
+    s->addRow(row);
+
+    row.elements.clear();
+    row.addElement(std::make_shared<TextComponent>(_("MEDIA VIEWER SETTINGS"), font, color), true);
+    row.makeAcceptInputHandler(std::bind(&GuiMenu::openMediaViewerOptions, this));
+    s->addRow(row);
+
+    mWindow->pushGui(s);
+}
+
+void GuiMenu::openMediaViewerOptions()
+{
+    mWindow->pushGui(new GuiMediaViewerOptions(_p("short", "MEDIA VIEWER SETTINGS")));
+}
+
 void GuiMenu::openScreensaverOptions()
 {
     mWindow->pushGui(new GuiScreensaverOptions(_p("short", "SCREENSAVER SETTINGS")));
@@ -287,6 +318,38 @@ GuiScreensaverOptions::GuiScreensaverOptions(const std::string& title)
 }
 """
 
+GUI_IMPORTER = """\
+GuiGameImporter::GuiGameImporter(std::string title, std::function<void()> updateCallback)
+    : mMenu {title}
+{
+    mGamesOnly = std::make_shared<SwitchComponent>();
+    mGamesOnly->setState(Settings::getInstance()->getBool("ImporterGamesOnly"));
+    mMenu.addWithLabel(_("ONLY INCLUDE APPS "
+                         "CATEGORIZED AS GAMES"), mGamesOnly);
+    mMenu.addSaveFunc([this] {
+        Settings::getInstance()->setBool("ImporterGamesOnly", mGamesOnly->getState());
+    });
+}
+"""
+
+GUI_MEDIA_VIEWER = """\
+GuiMediaViewerOptions::GuiMediaViewerOptions(const std::string& title)
+    : GuiSettings {title}
+{
+    // Saved once you say so, and then at once.
+    auto helpPrompts = std::make_shared<OptionListComponent<std::string>>(_("HELP PROMPTS"), false);
+    helpPrompts->add(_("TOP"), "top", selectedHelpPrompts == "top");
+    helpPrompts->add(_("DISABLED"), "disabled", selectedHelpPrompts == "disabled");
+    addWithLabel(_("HELP PROMPTS"), helpPrompts);
+    addSaveFunc([helpPrompts, this] {
+        const std::string chosen {helpPrompts->getSelected()};
+        mWindow->pushGui(new GuiMsgBox(_("SURE?"), _("YES"), [this, chosen] {
+            Settings::getInstance()->setString("MediaViewerHelpPrompts", chosen);
+        }));
+    });
+}
+"""
+
 SORTS = """\
 namespace FileSorts
 {
@@ -319,13 +382,15 @@ private:
 };
 """
 
-GUI_MENU_CPP, SCRAPER_CPP, _COLLECTIONS, SCREENSAVER_CPP = esdemenus.MENUS[:4]
+GUI_MENU_CPP, SCRAPER_CPP, _COLLECTIONS, SCREENSAVER_CPP, VIEWER_CPP, _STATUS, IMPORTER_CPP = esdemenus.MENUS
 MENU_FILES = {
     **{path: "// Nothing here.\n" for path in esdemenus.MENUS},
     **{path.replace(".cpp", ".h"): "class Gui; // a menu's header only declares -> no code\n" for path in esdemenus.MENUS},
     GUI_MENU_CPP: GUI_MENU,
     SCRAPER_CPP: GUI_SCRAPER,
     SCREENSAVER_CPP: GUI_SCREENSAVER,
+    VIEWER_CPP: GUI_MEDIA_VIEWER,
+    IMPORTER_CPP: GUI_IMPORTER,
     esdemenus.SORTS: SORTS,
     esdemenus.SETTINGS_HEADER: SETTINGS_H,
 }

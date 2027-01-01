@@ -16,7 +16,8 @@ KEYS = {
         ("StartupSystem", "string", ""), ("DefaultSortOrder", "string", "name, ascending"), ("ScreenRotate", "int", "0"), ("MediaDirectory", "string", ""),
         ("DebugMode", "bool", "false"), ("Debug", "bool", "false"), ("AudioDriver", "string", "openslES"), ("Scraper", "string", "screenscraper"),
         ("ScraperFilter", "int", "0"), ("ScraperUsernameScreenScraper", "string", ""), ("ScraperRetryOnErrorCount", "int", "3"),
-        ("ScraperUseAccountScreenScraper", "bool", "true"), ("ScreensaverTimer", "int", "300000"), ("NewThing", "bool", "true"),
+        ("ScraperUseAccountScreenScraper", "bool", "true"), ("ScreensaverTimer", "int", "300000"),
+        ("ImporterGamesOnly", "bool", "false"), ("MediaViewerHelpPrompts", "string", "top"), ("DetectedLocale", "string", ""), ("NewThing", "bool", "true"),
     )
 }
 
@@ -46,6 +47,8 @@ def test_each_key_a_menu_sets_has_its_name_its_menu_and_its_choices():
         "ScraperRetryOnErrorCount": ("SCRAPER > ACCOUNT SETTINGS", "AUTOMATIC RETRIES ON ERROR"),
         "ScraperUseAccountScreenScraper": ("UI SETTINGS > SCREENSAVER SETTINGS", 'USE THIS "ACCOUNT"'),
         "ScreensaverTimer": ("UI SETTINGS > SCREENSAVER SETTINGS", "START SCREENSAVER AFTER (MINUTES)"),
+        "ImporterGamesOnly": ("UTILITIES > GAME IMPORTER", "ONLY INCLUDE APPS CATEGORIZED AS GAMES"),
+        "MediaViewerHelpPrompts": ("UTILITIES > MEDIA VIEWER SETTINGS", "HELP PROMPTS"),
     }
     assert {name: key.values for name, key in shown.items() if key.values is not None} == {
         "DefaultSortOrder": (("name, ascending", "NAME, ASCENDING"), ("name, descending", "NAME, DESCENDING")),
@@ -53,6 +56,7 @@ def test_each_key_a_menu_sets_has_its_name_its_menu_and_its_choices():
         "AudioDriver": (("openslES", "OPENSL ES"), ("AAudio", "AAUDIO")),  # not the one iOS has, nor the one commented out
         "Scraper": (("screenscraper", "SCREENSCRAPER"), ("thegamesdb", "THEGAMESDB")),
         "ScraperFilter": (("0", "ALL GAMES"), ("1", "FAVORITE GAMES")),  # saved as its place in the list
+        "MediaViewerHelpPrompts": (("top", "TOP"), ("disabled", "DISABLED")),
     }
     assert {name: key.scale for name, key in shown.items() if key.scale is not None} == {"ScreensaverTimer": 60000}  # minutes shown, milliseconds kept
     row = MENU_FILES[GUI_MENU_CPP].splitlines()[int(shown["AudioDriver"].where.removeprefix(f"{GUI_MENU_CPP}:")) - 1]
@@ -71,13 +75,18 @@ SORTS_ROW = '    s->addWithLabel(_("GAMES DEFAULT SORT ORDER"), defaultSortOrder
     (SAVE, 'const std::string driver {audioDriver->getSelected()};\n            Settings::getInstance()->setString("AudioDriver", driver);'),
     (SAVE, 'auto& settings = *Settings::getInstance(); settings.setString("AudioDriver", audioDriver->getSelected());'),
     (SAVE, 'const std::string driver {audioDriver->getSelected()};\n if (driver != "") LOG(LogDebug) << driver;\n Settings::getInstance()->setString("AudioDriver", driver);\n restart(driver);'),
-    # a row of the same variable, in a block of its own or declared again
+    # a row or a control of the same name in a block of its own, or a row declared again
+    ('    row.makeAcceptInputHandler(std::bind(&GuiMenu::openMediaViewerOptions', '    {\n ComponentListRow row;\n row.addElement(std::make_shared<TextComponent>(_("FIRST THING"), font), true);\n s->addRow(row);\n }\n'
+     '    row.makeAcceptInputHandler(std::bind(&GuiMenu::openMediaViewerOptions'),
+    ("    rowMediaDir.addElement(mediaDirectory, true);\n", '    {\n auto mediaDirectory = std::make_shared<TextComponent>(_("OTHER"), font);\n }\n    rowMediaDir.addElement(mediaDirectory, true);\n'),
     ("    // Screensaver.\n", '    {\n ComponentListRow screensaverRow;\n screensaverRow.addElement(std::make_shared<TextComponent>(_("FIRST THING"), font), true);\n s->addRow(screensaverRow);\n }\n'),
     ("    rowMediaDir.addElement(mediaDirectory, true);\n", '    rowMediaDir.addElement(std::make_shared<TextComponent>(_("SOMETHING"), font), true);\n rowMediaDir = ComponentListRow();\n rowMediaDir.addElement(mediaDirectory, true);\n'),
 ])
 def test_the_same_menu_written_another_way_reads_the_same(old, new):
-    assert {name: (key.label, key.values) for name, key in read(edited(GUI_MENU_CPP, old, new)).items()} == {
-        name: (key.label, key.values) for name, key in read().items()}
+    def facts(shown):
+        return {name: (key.label, key.menu_path, key.values, key.scale) for name, key in shown.items()}
+
+    assert facts(read(edited(GUI_MENU_CPP, old, new))) == facts(read())
 
 
 def test_a_choice_added_in_another_method_may_not_be_there():
@@ -115,6 +124,9 @@ def test_a_choice_added_in_another_method_may_not_be_there():
     (SAVE, 'std::string driver {audioDriver->getSelected()};\n if (driver == "x") driver = "y";\n Settings::getInstance()->setString("AudioDriver", driver);', "changed after"),
     (SAVE, 'std::string driver {audioDriver->getSelected()};\n normalize(driver);\n Settings::getInstance()->setString("AudioDriver", driver);', "changed after"),
     (SAVE, SAVE + '\n if (audioDriver->getSelected() == "AAudio") Settings::getInstance()->setString("AudioDriver", "aa");', "AudioDriver is set to something else than the choice here too"),
+    (SAVE, SAVE + '\n const std::string driver {"x" + audioDriver->getSelected()};\n Settings::getInstance()->setString("AudioDriver", driver);', "AudioDriver is set from audioDriver in two ways"),
+    ('atoi(screenRotate->getSelected().c_str())', 'screenRotate->getSelectedId() + startupSystem->getSelectedId()', "ScreenRotate is set from two controls at once"),
+    ('screenRotate->add(_("90 DEGREES"), "90", selectedScreenRotate == "90");', 'screenRotate->add(_("AUTOMATIC"), "auto", selectedScreenRotate == "auto");', "ScreenRotate is a whole number, and a choice of it isn't"),
     # a key and its row that don't tie
     (SAVE, 'save("AudioDriver", audioDriver->getSelected());', "the row 'AUDIO DRIVER (REQUIRES RESTART)' sets no key this reader sees"),
     (SAVE, SAVE.replace('"AudioDriver"', "KEY_DRIVER"), "can't read which key this sets"),
@@ -125,14 +137,20 @@ def test_a_choice_added_in_another_method_may_not_be_there():
     (ROW, "s->addWithLabel(driverLabel, audioDriver);", "can't read the one name AudioDriver has on screen"),
     (ROW, "s->addWithLabel(_(\"AUDIO DRIVER\"), audioDriver); " + ROW, "can't read the one name AudioDriver has on screen"),
     ('"MediaDirectory", newVal', '"MediaDirectory", Utils::String::trim(newVal)', "MediaDirectory is set here, and this reader can't tie it to a control"),
+    ('"MediaDirectory", newVal);', '"MediaDirectory", newVal);\n        Settings::getInstance()->setString("DetectedLocale", newVal);', "updateValMediaDir sets MediaDirectory and DetectedLocale to what is typed"),
+    ("rowMediaDir.makeAcceptInputHandler(", "rowMediaDir.onOpened(", "MediaDirectory is set here, and this reader can't tie it to a control"),
+    ("    s->addRow(rowMediaDir);\n", '    mediaDirectory->setText(_("MEDIA FOLDER"));\n    s->addRow(rowMediaDir);\n', "'GAME MEDIA DIRECTORY', a row's name, is changed here"),
+    (SAVE, 'save(&Settings::setString, "AudioDriver");', "setString handed on"),
     # a switch that isn't its key, as it is
     ('debugMode->setState(Settings::getInstance()->getBool("DebugMode"));', 'debugMode->setState(!Settings::getInstance()->getBool("DebugMode"));', "the switch debugMode doesn't start from DebugMode"),
     (ROW, 'auto more = new GuiSettings(_("MORE")); more->addWithLabel(_("AUDIO DRIVER (REQUIRES RESTART)"), audioDriver);', "AudioDriver's row may be in another menu than GuiMenu::openSoundOptions's one"),
     # a menu nothing opens, or two entries do
     ("[this] { openSoundOptions(); }", "nullptr", "no entry of a menu leads to GuiMenu::openSoundOptions"),
     ('    addEntry(_("SOUND SETTINGS")', '    addEntry(_("AUDIO"), mMenuColorPrimary, true, [this] { openSoundOptions(); });\n    addEntry(_("SOUND SETTINGS")', "2 entries of a menu lead to GuiMenu::openSoundOptions"),
+    ("&GuiMenu::openMediaViewerOptions, this", "&GuiMenu::openSoundOptions, this", "2 entries of a menu lead to GuiMenu::openSoundOptions"),  # one of them further down
     # code the reader doesn't look in
-    ("GuiMenu::GuiMenu()\n", 'namespace { void reset() { Settings::getInstance()->setBool("Debug", false); } }\nGuiMenu::GuiMenu()\n', "setBool outside the methods of its class"),
+    ("GuiMenu::GuiMenu()\n", 'namespace { void reset() { Settings::getInstance()->setBool("Debug", false); } }\nGuiMenu::GuiMenu()\n', "outside the methods of its class"),
+    ("void GuiMenu::openMediaViewerOptions()\n", "auto GuiMenu::fill() -> void\n{\n    mTheme->addEntries(more);\n}\n\nvoid GuiMenu::openMediaViewerOptions()\n", "-> outside the methods of its class"),
     ("GuiMenu::GuiMenu()\n", "#define MUTE setBool(\"Debug\", true)\nGuiMenu::GuiMenu()\n", "a macro that may hold a menu's code"),
     ("GuiMenu::GuiMenu()\n", "#define SWITCH(KEY, LABEL) addSwitch(KEY, LABEL)\nGuiMenu::GuiMenu()\n", "a macro that may hold a menu's code"),
 ])
@@ -158,15 +176,40 @@ def test_a_file_listed_as_no_menu_is_let_by_until_it_has_a_menus_parts():
         read({**MENU_FILES, path: sets + "auto mute = std::make_shared<SwitchComponent>();\n"})
 
 
-@pytest.mark.parametrize("declared, name", [("template <typename T> bool set(const std::string& name, T value);", "set"), ("void toggle(const std::string& name);", "toggle")])
+def test_a_row_moved_into_a_menu_inside_a_menus_own_is_a_scanner_problem():
+    own = 'addWithLabel(_("START SCREENSAVER AFTER (MINUTES)"), screensaverTimer);'
+    inside = f'row.makeAcceptInputHandler([this] {{ auto adv = new GuiSettings(_("ADVANCED")); adv->{own} mWindow->pushGui(adv); }});'
+    with pytest.raises(ScanError, match="ScreensaverTimer's row may be in another menu"):
+        read(edited(SCREENSAVER_CPP, own, inside))
+
+
+@pytest.mark.parametrize("how", ["std::bind(&Settings::setBool, Settings::getInstance(), key, on)", "auto set = Settings::getInstance()->setBool"])
+def test_a_setter_handed_on_in_a_file_the_scanner_doesnt_know_stops_the_scan(how):
+    with pytest.raises(ScanError, match="neither a menu this scanner parses nor listed as none"):
+        read({**MENU_FILES, "es-app/src/guis/GuiHelper.cpp": f"{how};\n"})
+
+
+@pytest.mark.parametrize("declared, name", [("template <typename T> bool set(const std::string& name, T value);", "set"), ("void toggle(const std::string& name);", "toggle"), ("void store(\n        std::string_view name);", "store")])
 def test_a_new_way_to_set_a_key_stops_the_scan(declared, name):
-    with pytest.raises(ScanError, match=f"has {name} to set or ask for a key with"):
+    with pytest.raises(ScanError, match=f"Settings.h: has {name}, which may set a key"):
         read(edited(esdemenus.SETTINGS_HEADER, "    bool setBool(", f"    {declared}\n    bool setBool("))
 
 
-def test_a_sort_order_list_made_of_part_of_them_is_a_scanner_problem():
+def test_sort_orders_the_menu_lists_otherwise_are_a_scanner_problem():
     with pytest.raises(ScanError, match="SortTypes isn't all of it"):
         read(edited(esdemenus.SORTS, "SortTypes {typesArr,", "SortTypes {typesArr + 2,"))
+    with pytest.raises(ScanError, match="the last two sort orders aren't the system's"):
+        read(edited(esdemenus.SORTS, "system, descending", "size, descending"))
+
+
+def test_settings_with_a_setter_fewer_are_a_scanner_problem():
+    with pytest.raises(ScanError, match="Settings.h: no longer has setFloat"):
+        read(edited(esdemenus.SETTINGS_HEADER, "    bool setFloat(const std::string& name, float value);\n", ""))
+
+
+def test_a_list_handed_on_by_a_method_above_the_one_that_makes_it_is_a_scanner_problem():
+    with pytest.raises(ScanError, match="`mScraper` used in a way this reader doesn't follow"):
+        read(edited(SCRAPER_CPP, "GuiScraperMenu::GuiScraperMenu(std::string title)\n", "void GuiScraperMenu::more()\n{\n    fill(this->mScraper);\n}\n\nGuiScraperMenu::GuiScraperMenu(std::string title)\n"))
 
 
 def test_code_in_a_menus_header_is_a_scanner_problem():

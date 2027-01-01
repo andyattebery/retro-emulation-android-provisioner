@@ -11,19 +11,20 @@ from reap.config.validate import validate_layer
 from reap.errors import ConfigError
 from tests.fakes import FakeAdb
 
-INI, GAMES = "app.ini", "game.ini"
+INI, GAMES, PRIVATE = "app.ini", "game.ini", "app_prefs.xml"
 
 
 def facts(*keys):
     places = {
         INI: Place("file", format="ini", keys_from="own", at=(Alternative("app_external", INI),)),
         GAMES: Place("file", format="ini", keys_from="own", scope="game", layering="stack", at=(Alternative("app_external", "{game}.ini"),)),
+        PRIVATE: Place("file", format="preferences", keys_from="own", at=(Alternative("private", "app.xml"),)),
     }
     return Facts(Build("org.example", None, None), "1", places, None, keys)
 
 
 def rows(text):
-    return [line for line in text.splitlines() if line.startswith((INI, GAMES))]
+    return [line for line in text.splitlines() if line.startswith((INI, GAMES, PRIVATE))]
 
 
 def test_a_line_gives_the_file_the_key_its_place_and_what_it_takes_with_the_default_marked():
@@ -35,7 +36,7 @@ def test_a_line_gives_the_file_the_key_its_place_and_what_it_takes_with_the_defa
     assert one("enum", "no", values=region, label="Region", menu_path=("Scraper", "Other")) == "Scraper > Other: Region  eu (EUROPE), 'no' (NORWAY, default), us"
     assert one("enum", "90", values=(("0", "Off"), ("90", "90"))) == "0 (Off), 90 (default)"
     assert one("enum", "3 (GL)", values=(("3", "GL"), ("4", "VK")), written_as="{value} ({label})") == "3 (GL, default), 4 (VK)"
-    assert one("enum", "9", values=(("a, b", None), ("4:3", None))) == "'a, b', '4:3'; starts as '9'"
+    assert one("enum", "9", values=(("a, b", None), ("4:3", None), ("x (y)", None))) == "'a, b', '4:3', 'x (y)'; starts as '9'"
     assert one("bool", "1", label="Sound") == "Sound  true (default), false"
     assert one("bool") == "true, false"
     assert one("int", "3") == "a whole number (default 3)"
@@ -48,7 +49,16 @@ def test_a_line_gives_the_file_the_key_its_place_and_what_it_takes_with_the_defa
 def test_a_name_that_holds_a_slash_is_shown_as_the_one_name_it_is():
     both = facts(Key(INI, ("Pad", "Buttons/A"), "string"), Key(INI, ("Pad", "Name"), "string"))
     assert [row.split("  ")[1] for row in rows(listing("app", both, None))] == ["Pad/'Buttons/A'", "Pad/Name"]
-    assert len(rows(listing("app", both, None, "pad/buttons/a"))) == 1
+    for typed in ("pad/buttons/a", "Pad/'Buttons/A'"):
+        assert len(rows(listing("app", both, None, typed))) == 1
+
+
+def test_a_file_reap_cant_write_is_named_and_a_key_with_no_name_there_cant_be_set():
+    text = listing("app", facts(Key(PRIVATE, ("a",), "bool", label="Sound"), Key(PRIVATE, ("b",), "bool"), Key(INI, ("S", "c"), "bool")), None)
+    unnamed, named = [next(row for row in rows(text) if f"  {key} " in row) for key in ("b", "a")]
+    assert unnamed.endswith("true, false; reap can't set it") and named.endswith("true, false")
+    assert f"{PRIVATE} is in the app's own storage, which reap can't write: a key with a name on screen is yours to set there, and `plan` lists it." in text
+    assert "own storage" not in listing("app", facts(Key(INI, ("S", "c"), "bool")), None)
 
 
 def test_a_secret_and_a_key_raw_refuses_say_what_to_write_instead():

@@ -81,6 +81,7 @@ _NUMBER = re.compile(r"^-?\d+(\.\d+)?f?$")
 _ARITHMETIC = re.compile(r"^(?!.*\*\*)[\d\s()*+\-]+$")  # digits and + - *, never **
 _PACKAGE = re.compile(r'ANDROID_APPLICATION_ID="([^"]+)"')
 _UPDATER_ON = 'option(APPLICATION_UPDATER "Set to OFF to build without the application updater" ON)'
+_UPDATER_OFF_IF = "if(AUR_BUILD OR FLATPAK_BUILD OR RETRODECK OR HAIKU OR IOS OR CMAKE_SYSTEM_NAME MATCHES FreeBSD)"
 _VERSION = re.compile(r'#define PROGRAM_VERSION_STRING\s+"([^"]+)"')
 _EMULATOR = re.compile(r"%EMULATOR_([^%]+)%")  # ES-DE's own rule names: PLAY!, M64PLUS-FZ, MAME4DROID-2024
 _CORE = re.compile(r"/cores/([^/\s]+?)(?:_libretro_android|_libretro)\.so")  # mesen-s, bsnes-jg: a core may hold a hyphen
@@ -513,7 +514,7 @@ def _build(cmake: list[str]) -> tuple[Build, str]:
     target SDK to read; the APK carries them. It builds with the updater, whose menu row ANDROID_MACROS counts on."""
     find(cmake, _UPDATER_ON, CMAKE, "the updater's option")
     for off in [number for number, line in enumerate(cmake, 1) if re.match(r"\s*(?:set|unset|option)\s*\(\s*APPLICATION_UPDATER\b", line) and _UPDATER_ON not in line]:
-        if "ANDROID" in cmake[off - 2] or not cmake[off - 2].startswith("if("):
+        if cmake[off - 2].strip() != _UPDATER_OFF_IF:
             raise ScanError(f"{CMAKE}:{off}: the updater is off in a build this scanner doesn't know, Android's perhaps")
     for number, line in enumerate(cmake, 1):
         match = _PACKAGE.search(line)

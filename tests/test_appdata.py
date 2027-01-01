@@ -296,14 +296,14 @@ def test_written_as_needs_values_and_names_the_value():
 
 
 def test_held_as_is_the_type_an_enums_values_are_held_in():
-    for wrong in ({"type": "int"}, {"type": "enum", "values": (("1", None),), "held_as": "string"}):
+    for wrong in ({"type": "int"}, {"type": "enum", "values": (("1", None),), "held_as": "string"}, {"type": "enum", "values": (("1", None), ("auto", None))}):
         with pytest.raises(ValueError, match="held_as"):
             Key(CFG, ("a",), **{"held_as": "int", **wrong})
     assert key_json(Key(CFG, ("a",), "enum", values=(("1", None),), held_as="int"))["held_as"] == "int"
 
 
 def test_scale_is_for_a_number_the_app_shows_by_a_name():
-    for wrong in ({"type": "string"}, {"label": None}, {"scale": 1}):
+    for wrong in ({"type": "string"}, {"label": None}, {"scale": 1}, {"scale": 1.5}):
         with pytest.raises(ValueError, match="scale"):
             Key(CFG, ("a",), **{"type": "int", "label": "Minutes", "scale": 60, **wrong})
     assert key_json(Key(CFG, ("a",), "int", label="Minutes", scale=60))["scale"] == 60

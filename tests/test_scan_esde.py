@@ -59,6 +59,8 @@ void Settings::setDefaults()
     mIntMap["ScraperFilter"] = {0, 0};
     mBoolMap["DebugMode"] = {false, false};
     mBoolMap["Debug"] = {false, false};
+    mBoolMap["ImporterGamesOnly"] = {false, false};
+    mStringMap["MediaViewerHelpPrompts"] = {"top", "top"};
     mIntMap["ScreenWidth"] = {0, 0};
     mStringMap["MediaDirectory"] = {"", ""};
     mStringMap["UIMode_passkey"] = {"uuddlrlrba", "uuddlrlrba"};
@@ -116,7 +118,7 @@ VERSION_H = """\
 
 CMAKE = """\
 option(APPLICATION_UPDATER "Set to OFF to build without the application updater" ON)
-if(AUR_BUILD OR IOS OR CMAKE_SYSTEM_NAME MATCHES FreeBSD)
+if(AUR_BUILD OR FLATPAK_BUILD OR RETRODECK OR HAIKU OR IOS OR CMAKE_SYSTEM_NAME MATCHES FreeBSD)
     set(APPLICATION_UPDATER OFF)
 endif()
 if(ANDROID)
@@ -496,8 +498,11 @@ def test_a_key_a_menu_sets_has_its_name_its_menu_and_its_choices_held_as_the_typ
 
 
 def test_an_updater_switched_off_in_a_build_reap_doesnt_know_is_a_scanner_problem():  # its menu row is read as an Android build has it
-    with pytest.raises(ScanError, match=r"CMakeLists\.txt:3: the updater is off in a build"):
-        esde.scan(edit(esde.CMAKE, "if(AUR_BUILD OR", "if(ANDROID OR AUR_BUILD OR"))
+    for condition in ("if(ANDROID OR AUR_BUILD OR", "if(UNIX OR"):  # Android is UNIX to CMake
+        with pytest.raises(ScanError, match=r"CMakeLists\.txt:3: the updater is off in a build"):
+            esde.scan(edit(esde.CMAKE, "if(AUR_BUILD OR", condition))
+    with pytest.raises(ScanError, match="the updater's option no longer has"):
+        esde.scan(edit(esde.CMAKE, "updater\" ON)", "updater\" OFF)"))
     with pytest.raises(ScanError, match=r"CMakeLists\.txt:6: the updater is off in a build"):
         esde.scan(edit(esde.CMAKE, "    set(APPLICATION_UPDATER OFF)\nendif()\n", "    set(APPLICATION_UPDATER OFF)\nendif()\nif(ANDROID)\n    set(APPLICATION_UPDATER OFF)\nendif()\n"))
 
@@ -526,6 +531,8 @@ def test_only_the_android_build_s_keys_are_read():
         "ScraperFilter",
         "DebugMode",
         "Debug",
+        "ImporterGamesOnly",
+        "MediaViewerHelpPrompts",
         "ScreenWidth",
         "MediaDirectory",
         "UIMode_passkey",
