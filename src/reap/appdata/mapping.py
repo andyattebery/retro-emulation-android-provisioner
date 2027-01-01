@@ -472,6 +472,11 @@ class Mapping:
     shader: Shader | None = None
     theme: ThemeKeys | None = None
 
+    @property
+    def sets_nothing(self) -> bool:
+        """Whether nothing but the review is in it, as `accept` writes a new one: reap has the app's facts, and sets none of them."""
+        return self == Mapping(self.app, self.reviewed, {})
+
     def shows(self) -> set[tuple[str, tuple[str, ...]]]:
         """(file, key) for every key a by-hand route or a by-hand binds block sends you to."""
         shown = {(route.file, route.key) for route in self.settings.values() if route.route == "by_hand" and route.key is not None}

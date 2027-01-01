@@ -31,6 +31,7 @@ from reap.appdata import (
     NeededFile,
     PadName,
     Place,
+    Read,
     Refusal,
     Reviewed,
     Screen,
@@ -523,6 +524,39 @@ def test_a_settings_copy_says_what_it_carries_and_when_it_is_written(tmp_path):
     assert "written" not in place_json(unwritten) and not {"carries", "written"} & set(place_json(PLACES[CFG]))
     (tmp_path / "app.scan.json").write_text(text, encoding="utf-8")
     assert load_stored(tmp_path, "app") == stored
+
+
+def test_a_settings_copy_says_when_the_app_reads_it(tmp_path):
+    asked = Read("asked", ("Settings", "Import"), {"one": "Took {n} app", "other": "Took {n} apps"}, "Continue")
+    by_itself = settings_copy(written=None, read=Read("unset"), at=(Alternative("app_external", "once.json"),))
+    stored = StoredScan("app", SOURCE, with_copies(asked=settings_copy(written=None, read=asked), once=by_itself))
+    text = dump_stored(stored)
+    assert '"read": {"when": "asked", "steps": ["Settings", "Import"], "says": {"one": "Took {n} app", "other": "Took {n} apps"}, "confirm": "Continue"}}' in text
+    assert '"read": {"when": "unset"}}' in text and "read" not in place_json(settings_copy())
+    (tmp_path / "app.scan.json").write_text(text, encoding="utf-8")
+    assert load_stored(tmp_path, "app") == stored
+
+
+def test_when_a_settings_copy_is_read_is_checked():
+    with pytest.raises(ValueError, match="only a copy says when it is read"):
+        Place("file", at=(Alternative("none"),), read=Read("unset"))
+    with pytest.raises(ValueError, match="when must be one of unset, asked"):
+        Read("always")
+    for fields in ({"when": "asked"}, {"when": "unset", "steps": ("Import",)}, {"when": "unset", "confirm": "Continue"}):
+        with pytest.raises(ValueError, match="asked has the steps that ask, and unset has nothing more"):
+            Read(**fields)
+    for fields, problem in (({"steps": ("",)}, "steps are labels"), ({"says": {"other": "{n}"}}, "says is a text"),
+                            ({"says": {"one": "one", "other": "{n}"}}, "says is a text"), ({"confirm": ""}, "confirm is a button's label")):
+        with pytest.raises(ValueError, match=problem):
+            Read("asked", **{"steps": ("Import",), **fields})
+
+
+def test_a_mapping_with_only_its_review_sets_nothing(tmp_path):
+    save_reviewed(tmp_path, "app", Reviewed("v1", "c", "1"))
+    assert load_mapping(tmp_path, "app").sets_nothing
+    for line in ("first_run: {asks: nothing, checked_on: '1'}", "by_hand: {where: in its settings}", "unbound: '0'"):
+        (tmp_path / "other.yaml").write_text(line, encoding="utf-8")
+        assert not load_mapping(tmp_path, "other").sets_nothing, line
 
 
 def test_a_place_says_that_the_app_makes_its_file_only_as_it_saves(tmp_path):

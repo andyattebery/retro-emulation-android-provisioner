@@ -97,6 +97,7 @@ from reap.appdata.scan import (
     ListRule,
     Mover,
     Place,
+    Read,
     Scan,
     Source,
     StoredScan,

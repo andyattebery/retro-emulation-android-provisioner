@@ -36,6 +36,7 @@ SCOPES = ("core", "content_folder", "game", "system")
 LAYERINGS = ("stack", "first")
 KEYS_FROM = ("own", "cores", "shaders", "carried")  # or the name of a file place
 WRITTEN = ("always", "key")  # when an app writes a settings copy
+READ = ("unset", "asked")  # when an app reads a settings copy: by itself while it has none of the settings, or as you ask it to
 MADE = ("on_save",)  # when an app makes a file its first run doesn't: as it first saves what is in it
 TAKES = ("all", "per_game")  # of a source's keys: every one, or those marked per_game
 TYPES = ("bool", "int", "float", "hex", "string", "path", "picker_uri", "string_set", "enum", "keyboard_key", "button", "axis", "mouse_button", "binding")
@@ -164,6 +165,31 @@ class Written:
 
 
 @dataclass(frozen=True)
+class Read:
+    """When the app reads a settings copy (docs/topics/scanning.md#places): once by itself, while it has none of its settings
+    (unset), or as you ask it to (asked). Asked has `steps`, the labels to tap, in order, and, where the source gives them,
+    what the app `says` once it has read the copy, for one of what it counts ({n}) and for any other number, and `confirm`, the
+    button that goes on where it asks before it writes over what it has."""
+
+    when: str
+    steps: tuple[str, ...] = ()
+    says: dict[str, str] | None = None
+    confirm: str | None = None
+
+    def __post_init__(self) -> None:
+        _check("when", self.when, READ)
+        object.__setattr__(self, "steps", tuple(self.steps))
+        if not all(isinstance(step, str) and step for step in self.steps):
+            raise ValueError(f"steps are labels, not {self.steps!r}")
+        if (self.when == "asked") != bool(self.steps) or (self.when != "asked" and (self.says is not None or self.confirm is not None)):
+            raise ValueError("read when: asked has the steps that ask, and unset has nothing more")
+        if self.says is not None and (set(self.says) != {"one", "other"} or not all(isinstance(text, str) and "{n}" in text for text in self.says.values())):
+            raise ValueError(f"says is a text with {{n}} for one and for any other number, not {self.says!r}")
+        if self.confirm is not None and (not isinstance(self.confirm, str) or not self.confirm):
+            raise ValueError(f"confirm is a button's label, not {self.confirm!r}")
+
+
+@dataclass(frozen=True)
 class Place:
     """A folder or file the app uses and reap finds or changes (docs/topics/scanning.md#places). `made: on_save` is for an
     own config file the app's first run doesn't make, that the app does without, and that its saves replace whole: reap may
@@ -184,6 +210,7 @@ class Place:
     holds: tuple[BiosFile, ...] | None = None
     carries: tuple[Carried, ...] = ()
     written: Written | None = None
+    read: Read | None = None
 
     def __post_init__(self) -> None:
         _check("kind", self.kind, KINDS)
@@ -211,6 +238,8 @@ class Place:
             raise ValueError("a copy is a file with a format, and takes no scope or takes")
         if self.written is not None and not self.carries:
             raise ValueError("only a copy says when it is written")
+        if self.read is not None and not self.carries:
+            raise ValueError("only a copy says when it is read")
         object.__setattr__(self, "carries", tuple(self.carries))
         if (self.keys_from not in (None, "own", "carried")) != (self.takes is not None):
             raise ValueError("a place whose keys_from isn't own says which of its source's keys it takes, and only such a place does")
@@ -499,6 +528,11 @@ def _written_json(w: Written) -> dict[str, Any]:
     return _drop_none([("when", w.when), ("if", [_condition_json(c) for c in w.if_] if w.if_ else None)])
 
 
+def _read_json(r: Read) -> dict[str, Any]:
+    says = {number: r.says[number] for number in ("one", "other")} if r.says is not None else None
+    return _drop_none([("when", r.when), ("steps", list(r.steps) if r.steps else None), ("says", says), ("confirm", r.confirm)])
+
+
 def place_json(p: Place) -> dict[str, Any]:
     return _drop_none(
         [
@@ -517,6 +551,7 @@ def place_json(p: Place) -> dict[str, Any]:
             ("holds", [_bios_file_json(h) for h in p.holds] if p.holds is not None else None),
             ("carries", [_carried_json(c) for c in p.carries] if p.carries else None),
             ("written", _written_json(p.written) if p.written is not None else None),
+            ("read", _read_json(p.read) if p.read is not None else None),
         ]
     )
 
@@ -625,16 +660,20 @@ def _written_from(data: dict[str, Any]) -> Written:
     return Written(data["when"], tuple(_condition_from(c) for c in data.get("if", [])))
 
 
+def _read_from(data: dict[str, Any]) -> Read:
+    return Read(data["when"], tuple(data.get("steps", ())), data.get("says"), data.get("confirm"))
+
+
 def _place_from(data: dict[str, Any]) -> Place:
     data = dict(data)
     at = tuple(_alternative_from(a) for a in data.pop("at", []))
     moved_by = tuple(_mover_from(c) for c in data.pop("moved_by", []))
     holds = data.pop("holds", None)
     carries = tuple(_carried_from(c) for c in data.pop("carries", []))
-    written = data.pop("written", None)
+    written, read = data.pop("written", None), data.pop("read", None)
     return Place(
         **data, at=at, moved_by=moved_by, holds=tuple(_bios_file_from(h) for h in holds) if holds is not None else None,
-        carries=carries, written=_written_from(written) if written is not None else None,
+        carries=carries, written=_written_from(written) if written is not None else None, read=_read_from(read) if read is not None else None,
     )
 
 

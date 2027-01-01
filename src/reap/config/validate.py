@@ -408,6 +408,9 @@ def _check_raw(value, here, app, problems, apps) -> None:
         mapping = apps.mapping(app)
     except ConfigError:  # one that doesn't load is that app's problem in `plan`
         mapping = None
+    if mapping is not None and mapping.sets_nothing:
+        problems.add(f"{path}: reap sets none of `{app}`'s own keys, so it takes no raw keys")
+        return
     files = raw_files(stored.facts)
     for file, keys in value.items():
         if file not in files:

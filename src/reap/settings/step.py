@@ -406,7 +406,8 @@ class SettingsStep:
             except ConfigError as exc:
                 problems.append(f"{key}: {exc}")
                 continue
-            if mapping is None:  # an app that is no system's emulator (Obtainium) has no settings to miss
+            # an app that is no system's emulator has no settings to miss, nor any reap sets where its mapping has only the review (Obtainium)
+            if mapping is None or (mapping.sets_nothing and key not in emulators):
                 if key in emulators:
                     notes.append(f"{key}: reap has no facts about its settings")
                 continue

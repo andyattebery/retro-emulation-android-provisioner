@@ -1,7 +1,7 @@
 from dataclasses import replace
 
 from reap.appdata import (
-    Alternative, BiosFile, Build, Carried, Command, Facts, Input, Native, Place, Scan, Key, Source, StoredScan, System, Theme, ThemeChoice, Themes,
+    Alternative, BiosFile, Build, Carried, Command, Facts, Input, Native, Place, Read, Scan, Key, Source, StoredScan, System, Theme, ThemeChoice, Themes,
     ThemeWords, Written, place_item, key_item, system_item, theme_item,
 )
 from reap.scan.compare import compare, reproduce
@@ -209,6 +209,15 @@ def test_a_changed_holds_is_reported():
     assert compare("app", "v2", "c2c2c2c2", stored, after, set()).changed == [
         'place bios_ds: holds [{"name": "bios7.bin", "sizes": [16384]}] -> [{"name": "bios7.bin", "sizes": [16384]}, {"name": "bios9.bin", "sizes": [4096]}] (Verifier.kt:9)',
     ]
+
+
+def test_how_a_settings_copy_is_asked_for_is_compared():
+    def places(*steps):
+        return {"a.cfg": FILE, "copy": Place("file", format="json", keys_from="carried", at=(Alternative("none"),), carries=(Carried("a.cfg", ()),), read=Read("asked", steps))}
+
+    stored = StoredScan("app", STORED.source, make_scan({"speed": ("int", "1")}, places=places("Settings", "Import")).facts)
+    report = compare("app", "v2", "c2c2c2c2", stored, make_scan({"speed": ("int", "1")}, places=places("Settings", "Restore")), set())
+    assert report.changed == ['place copy: read {"when": "asked", "steps": ["Settings", "Import"]} -> {"when": "asked", "steps": ["Settings", "Restore"]} (Paths.java:3)']
 
 
 def test_what_a_settings_copy_carries_and_when_it_is_written_are_compared():
