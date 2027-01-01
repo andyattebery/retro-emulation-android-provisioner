@@ -15,7 +15,18 @@ of its files the rule holds, `kept_on_device`; which keys of such a file it leav
 **Spec:** `plans/2026-12-31-esde-settings-design.md`, "What you change on the device (piece 4, decision 4)". The docs are written on this branch
 (`5df0f2f`): `docs/topics/writing.md`, "A key you changed on the device", is what the code has to do.
 
-**Status:** written 2027-01-01; the pre-flight is next.
+**Status:** written and pre-flighted 2027-01-01.
+
+**Pre-flight, 2027-01-01,** by an Opus agent on a clone of its own: every diff applied, and the counts were as written. What it found, each checked, and what became of it:
+
+1. *high:* with ES-DE's data folder on a card that was out for two runs, or a theme there, or an old copy of the folder on internal storage, the record was lost and the next `apply` wrote over a
+   change. Fixed: the record of a file on a card that is out isn't touched;
+2. a key that wasn't being written could stop the whole file as ES-DE closed. Fixed;
+3. `apply` still wrote unlisted keys of the kinds outside the rule, which the docs denied. Fixed: every key of such a file is held to `plan`'s;
+4. after an unconfirmed write, a key put back to ES-DE's default, with no line in the file, was written over. Fixed;
+5. a theme whose copy waits came off the record with no line. Fixed;
+6. twenty broken lines no test noticed. Two weren't needed and went; the others have tests, but for the few nothing reaches today. 26 lines broken again: each is noticed;
+7. kept: a reinstall drops the record (the design), a theme taken out and put back with no `apply` between (as for core options), a new theme with the old one's variant (the table; in the backlog).
 
 ## Global constraints
 
@@ -472,7 +483,7 @@ index 8bb547c..6ea5fb1 100644
    controls.layout: {route: file, file: es_settings.xml, key: InputSwapButtons, encoder: text, values: {xbox: "false", nintendo: "true"}}
    controls.on_screen: {route: file, file: es_settings.xml, key: InputTouchOverlay, encoder: text, values: {shown: "true", hidden: "false"}}
 diff --git a/src/reap/settings/files.py b/src/reap/settings/files.py
-index 4398b5d..89d6f4e 100644
+index 4398b5d..d1cbc23 100644
 --- a/src/reap/settings/files.py
 +++ b/src/reap/settings/files.py
 @@ -63,6 +63,29 @@ class Recorded:
@@ -583,18 +594,18 @@ index 4398b5d..89d6f4e 100644
          # written whole only over the bytes it was decided on: a preset saved in the app since then is yours
          raise FormatError(f"{file.path} changed since it was read; run plan again")
      doc = parse(file.format, data)
-+    for key, was in file.kept.before.items() if file.kept is not None and file.present else ():
-+        if (now := doc.get(key)) not in (was, file.old[key]):  # the app saved it as it closed
++    for key in [change.key for change in file.changes if file.kept is not None and change.key in file.kept.before]:
++        if doc.get(key) not in (file.kept.before[key], file.old[key]):  # the app saved it as it closed
 +            raise FormatError(f"{'/'.join(key)} changed on the device since it was read; run plan again")
      if not created and not original.exists():
          original.parent.mkdir(parents=True, exist_ok=True)
          original.write_bytes(keep(data))
 diff --git a/src/reap/settings/on_record.py b/src/reap/settings/on_record.py
 new file mode 100644
-index 0000000..f19e6b9
+index 0000000..e9b37ce
 --- /dev/null
 +++ b/src/reap/settings/on_record.py
-@@ -0,0 +1,148 @@
+@@ -0,0 +1,158 @@
 +"""A value you changed on the device since reap wrote it (docs/topics/writing.md#a-key-you-changed-on-the-device), for the settings step: whether
 +one is to be written or left (`decide`, which a core's options go by too), and the keys of a file that the app's mapping lists in
 +`kept_on_device` (`FileKeys`). Which keys of such a file the rule leaves out comes from the stored scan: nothing here names an app."""
@@ -659,8 +670,9 @@ index 0000000..f19e6b9
 +        self.facts: Facts = reads.facts
 +        self.work, self.there = work, doc is not None
 +        self.off = {named(key) for key in missing}
-+        gone = record is not None and self._gone(reads, path, doc, record)
-+        self.record = record if record is not None and not gone else OptionsRecord()
++        self.away = record is not None and self._away(reads, path, doc, record)
++        gone = record is not None and not self.away and self._gone(reads, path, doc, record)
++        self.record = record if record is not None and not gone and not self.away else OptionsRecord()
 +        on_record = {*self.record.values, *self.record.untyped, *self.record.begun}
 +        self.file = KeptFile(place, path, gone=gone, off=tuple(sorted(self.off & on_record)))
 +        self.file.in_effect.update({named(key): True for key in held if named(key) not in self.off})
@@ -670,10 +682,17 @@ index 0000000..f19e6b9
 +    @staticmethod
 +    def _gone(reads: Reads, path: str, doc: Document | None, record: OptionsRecord) -> bool:
 +        """Whether the file on record is gone, or is another than the app's now: the app has made one elsewhere, and the old one is still
-+        there. One on a card that is out isn't gone, and one that moved is the same file."""
-+        if doc is None:
-+            return volume_of(record.path) == "primary" or reads.exists("/".join(record.path.split("/")[:3]))
-+        return alike(record.path) != alike(path) and reads.exists(record.path)
++        there. One that moved is the same file."""
++        return doc is None or (alike(record.path) != alike(path) and reads.exists(record.path))
++
++    @staticmethod
++    def _away(reads: Reads, path: str, doc: Document | None, record: OptionsRecord) -> bool:
++        """Whether the file on record is on a card that is out. One reap finds elsewhere meanwhile isn't the app's while the app still holds the
++        card's folder by a pick."""
++        if volume_of(record.path) == "primary" or reads.exists("/".join(record.path.split("/")[:3])):
++            return False
++        held = any(f"{alike(record.path)}/".startswith(f"{alike(grant)}/") for grant in reads.ctx.grants)
++        return doc is None or (alike(record.path) != alike(path) and held)
 +
 +    def covers(self, stored: Key | None) -> bool:
 +        """Whether a key goes by the rule: no secret, none that moves a folder, and none the app never saves."""
@@ -688,7 +707,7 @@ index 0000000..f19e6b9
 +        self.file.in_effect[name] = change.yours
 +        if self.there:
 +            record = self.record if name not in self.off else OptionsRecord()
-+            on_record = record.known(lambda each: held if each == name else None, change.yours, same).get(name)
++            on_record = record.known(lambda each: now if each == name else None, change.yours, same).get(name)
 +            verdict = decide(held, default, change.value, change.yours, on_record, same)
 +            if verdict == "right" and self._unrecorded(name, change, default, record, same):
 +                self.file.right[name] = change.value
@@ -710,16 +729,20 @@ index 0000000..f19e6b9
 +        return on_record is None or not same(on_record, change.value)
 +
 +    def add_to(self, work: AppWork, file: FileWork | None) -> None:
-+        """What came of the file, put with the app's work, and with the `file` to write where there is one."""
++        """What came of the file, put with the app's work, and with the `file` to write where there is one. The record of a file on a card that is out is
++        left as it is."""
++        if self.away:
++            return
 +        work.kept.append(self.file)
 +        if file is not None:
 +            file.kept = KeptKeys(self.before)
 +
 +
 +def held_to_plan(files: list[FileWork], planned: list[FileWork], kept: list[KeptFile]) -> tuple[list[FileWork], list[str], list[str]]:
-+    """`files` without the keys under the rule that `plan` didn't list, and without those that have another value on the device than `plan` showed;
-+    then what each of the two are, those `plan` listed and reap now leaves among the second. A file `plan` didn't list at all is the step's to refuse."""
-+    listed = {(file.place, change.key): file for file in planned if file.kept is not None for change in file.changes if change.key in file.kept.before}
++    """`files`, each whose keys are left once you changed them without the keys `plan` didn't list, and without those under the rule that have another
++    value on the device than `plan` showed; then what each of the two are, those `plan` listed and reap now leaves among the second. A file `plan` didn't
++    list at all is the step's to refuse."""
++    listed = {(file.place, change.key): file for file in planned if file.kept is not None for change in file.changes}
 +    places = {file.place for file in planned}
 +    late, changed = [], [
 +        f"{place} {named(key)}" for place, key in listed if any(each.place == place and named(key) in each.left for each in kept)
@@ -732,11 +755,9 @@ index 0000000..f19e6b9
 +        going = []
 +        for change in file.changes:
 +            was = listed.get((file.place, change.key))
-+            if change.key not in file.kept.before:
-+                going.append(change)
-+            elif was is None:
++            if was is None:
 +                late.append(f"{file.place} {named(change.key)}")
-+            elif was.present and was.kept.before[change.key] != file.kept.before[change.key]:
++            elif was.kept.before.get(change.key) != file.kept.before.get(change.key):
 +                changed.append(f"{file.place} {named(change.key)}")
 +            else:
 +                going.append(change)
@@ -786,7 +807,7 @@ index fcb176f..3a0065e 100644
                  now = now if now is not None else option.default
                  what = f"{self.work.key}: {shown} {name}"
 diff --git a/src/reap/settings/step.py b/src/reap/settings/step.py
-index e1b8c4b..9510db1 100644
+index e1b8c4b..f5b00fd 100644
 --- a/src/reap/settings/step.py
 +++ b/src/reap/settings/step.py
 @@ -8,7 +8,7 @@ from __future__ import annotations
@@ -822,7 +843,7 @@ index e1b8c4b..9510db1 100644
  from reap.settings.theme_copy import copy_theme, left_themes
  from reap.settings.wanted import Instruction, KeyChange, Note, Scoped, absolute, app_wanted, arrangement_for, your_folder
  
-@@ -261,6 +262,21 @@ def _options(values: dict[str, str]) -> str:
+@@ -261,6 +262,26 @@ def _options(values: dict[str, str]) -> str:
      return f"{len(values)} option{'' if len(values) == 1 else 's'}"
  
  
@@ -836,6 +857,11 @@ index e1b8c4b..9510db1 100644
 +    return [replace(file, right={name: value for name, value in file.right.items() if name not in names}) for file in kept]
 +
 +
++def _theme_waits(work: AppWork) -> bool:
++    """Whether the theme your config names won't be on the device by the end of an apply, as far as reap can see: one it copies has its keys listed."""
++    return work.theme is None or work.theme.waits is not None
++
++
 +def _records(work: AppWork) -> bool:
 +    """Whether apply changes the record of a file whose keys are left once you changed them on the device, for a key `plan` names."""
 +    return any(file.right or file.off for file in work.kept)
@@ -844,7 +870,7 @@ index e1b8c4b..9510db1 100644
  def _lines(work: AppWork, moving: bool) -> list[str]:
      lines = [work.theme.line(work.key)] if work.theme is not None else []
      for file in work.files:
-@@ -284,6 +300,12 @@ def _lines(work: AppWork, moving: bool) -> list[str]:
+@@ -284,6 +305,12 @@ def _lines(work: AppWork, moving: bool) -> list[str]:
          are, them = ("is", "it") if len(each.values) == 1 else ("are", "them")
          shown, so = (each.shown, "already") if each.there else (f"{each.shown} isn't needed", "without it")
          lines.append(f"  {'record':<16} {work.key:<14} {shown}: {_options(each.values)} {are} as wanted {so}; reap records {them}")
@@ -852,12 +878,12 @@ index e1b8c4b..9510db1 100644
 +        if file.right:
 +            tail = f"(as wanted already; reap records {'it' if len(file.right) == 1 else 'them'})"
 +            lines.append(f"  {'record':<16} {work.key:<14} {file.place:<24} {', '.join(file.right)}   {tail}")
-+        if file.off and work.theme is None:  # a theme to be copied has its keys listed
++        if file.off and _theme_waits(work):
 +            lines.append(f"  {'record':<16} {work.key:<14} {file.place:<24} {', '.join(file.off)}   (off the record until the theme is back)")
      for copies in work.copies:
          what = f"{_count_files(len(copies.files))} {copies.source} -> {copies.target}"
          if copies.arriving:
-@@ -437,7 +459,7 @@ class SettingsStep:
+@@ -437,7 +464,7 @@ class SettingsStep:
                  closing = f"  {'warning':<16} {work.key:<14} is closed for this change"
                  work.artwork = replace(work.artwork, lines=(*work.artwork.lines, closing))
          own = mode_plan.changes or bool(left) or any(
@@ -866,7 +892,7 @@ index e1b8c4b..9510db1 100644
          )
          own = own or any(not run.device.exists(folder) for work in works for folder in work.folders)  # apply makes them
          own = own or any(work.theme is not None and work.theme.waits is None for work in works)
-@@ -517,7 +539,7 @@ class SettingsStep:
+@@ -517,7 +544,7 @@ class SettingsStep:
              wanted = [
                  replace(item, label=labels.get(item.ref, item.label)) if isinstance(item, Instruction) else item for item in wanted
              ]
@@ -875,7 +901,7 @@ index e1b8c4b..9510db1 100644
              if mapping.theme is not None and given and not any(within(stored.facts, mapping.theme.file, place) for place in pending):
                  # in a pending place its file waits for a pick, which a note says, and so does a theme in there
                  picking = work.moving.get(data_place(stored.facts))
-@@ -539,7 +561,7 @@ class SettingsStep:
+@@ -539,7 +566,7 @@ class SettingsStep:
              )
              work.notes += [item.text for item in scoped if isinstance(item, Note)]
              wanted += scoped
@@ -884,7 +910,7 @@ index e1b8c4b..9510db1 100644
              options.add_to(work)
              work.later = f"{key}: {LATER}" in work.notes
              wanted = _read_back(reads, stored.facts, wanted)
-@@ -604,13 +626,14 @@ class SettingsStep:
+@@ -604,13 +631,14 @@ class SettingsStep:
  
      def _files(
          self, run: DeviceRun, reads: Reads, work: AppWork, wanted: list[KeyChange | Instruction | Note], fresh: bool,
@@ -901,7 +927,7 @@ index e1b8c4b..9510db1 100644
          key, facts, mapping = work.key, reads.facts, work.mapping
          data = data_place(facts)
          unknown = data is not None and reads.located(data).how == "unknown"
-@@ -661,10 +684,14 @@ class SettingsStep:
+@@ -661,10 +689,14 @@ class SettingsStep:
              keys_in = file if place.keys_from == "own" else place.keys_from  # a place that takes another file's keys
              made_in = posixpath.dirname(located.path) if place.made is not None else None
              compared = doc is not None or scoped is not None or made_in is not None  # one the first run makes gets every key
@@ -917,7 +943,7 @@ index e1b8c4b..9510db1 100644
                      continue
                  kept.append(change)
                  old[change.key] = current
-@@ -674,14 +701,30 @@ class SettingsStep:
+@@ -674,14 +706,30 @@ class SettingsStep:
                  if stored is not None and not stored.saved and place.keeps_foreign is not True:
                      work.notes.append(f"{key}: {'/'.join(change.key)} in {shown} lasts only until {key} next saves its"
                                        " settings; a later plan may list it again")
@@ -951,7 +977,7 @@ index e1b8c4b..9510db1 100644
      def apply(self, run: DeviceRun, plan: StepPlan, earlier: dict[str, StepPlan]) -> list[Outcome]:
          work: SettingsWork = plan.data
          moving = self._move_files
-@@ -689,7 +732,7 @@ class SettingsStep:
+@@ -689,7 +737,7 @@ class SettingsStep:
          todo = [
              app for app in work.apps
              if app.files or app.instructions or app.found or app.waits or app.copies or app.adopt or app.recorded
@@ -960,7 +986,7 @@ index e1b8c4b..9510db1 100644
          ]
          cleared = clear(run.device, work.left)
          if not all(outcome.ok for outcome in cleared) and _lost(run.device):
-@@ -729,10 +772,23 @@ class SettingsStep:
+@@ -729,10 +777,23 @@ class SettingsStep:
          if now.first_install_time != run.state.settings_first_install(key):
              run.state.forget_settings(key)  # reinstalled: what was listed for it is listed again
          run.state.keep_options(key, now.in_effect, now.first_install_time)  # one you took out of the config is new when it's put back
@@ -972,7 +998,7 @@ index e1b8c4b..9510db1 100644
          outcomes = [Outcome(False, problem) for problem in now.problems]
 +        outcomes += [
 +            Outcome(True, f"{key}: {join_and(list(file.off))} of {file.place} off the record until the theme is back")
-+            for file in now.kept if file.off and now.theme is None
++            for file in now.kept if file.off and _theme_waits(now)
 +        ]
          if now.waits:
              outcomes.append(Outcome(True, now.waits, pending=True))
@@ -984,7 +1010,7 @@ index e1b8c4b..9510db1 100644
          files = {(file.place, file.scoped) for file in planned.files}  # a scoped place's by each of its files
          labels = {instruction.label for instruction in planned.instructions}
          extra = [file for file in now.files if (file.place, file.scoped) not in files]
-@@ -741,7 +797,7 @@ class SettingsStep:
+@@ -741,7 +802,7 @@ class SettingsStep:
              extra = [file for file in extra if not (file.created or file.scoped is not None)]
              outcomes.append(Outcome(True, f"{key}: its per-core and per-system files follow on the next run; run reap again",
                                      pending=True))
@@ -993,7 +1019,7 @@ index e1b8c4b..9510db1 100644
          theme = now.theme
          if theme is not None and (planned.theme is None or planned.theme.target != theme.target):
              unplanned.append(f"copying the theme {theme.name} to {theme.folder}")
-@@ -819,7 +875,7 @@ class SettingsStep:
+@@ -819,7 +880,7 @@ class SettingsStep:
                  outcome, copied, lost = copy_theme(run, key, theme)
                  outcomes.append(outcome)
              if not copied:  # a frontend replaces the name of a theme it can't find
@@ -1002,7 +1028,7 @@ index e1b8c4b..9510db1 100644
          if lost:
              outcomes += [Outcome(False, f"{key}: moving {f.old} to {f.new}: {NOT_ATTEMPTED}") for f in first]
          else:
-@@ -860,6 +916,10 @@ class SettingsStep:
+@@ -860,6 +921,10 @@ class SettingsStep:
                  if path in planned.recorded or any(file.path == path for file in planned.files):
                      run.state.record_options(key, path, each.values, each.typed, work.first_install_time, there=each.there)
                      outcomes.append(Outcome(True, f"{key}: {_options(each.values)} of {each.shown} on record"))
@@ -1013,7 +1039,7 @@ index e1b8c4b..9510db1 100644
          return outcomes, lost
  
      def point_artwork(self, run: DeviceRun, plan: StepPlan) -> Outcome:
-@@ -938,6 +998,7 @@ class SettingsStep:
+@@ -938,6 +1003,7 @@ class SettingsStep:
          original = workspace.device_dir(run.facts.serial) / "originals" / work.package / file.path.lstrip("/")
          record = (work.key, file.path, file.whole.decode("utf-8"), work.first_install_time) if file.whole is not None else None
  
@@ -1021,7 +1047,7 @@ index e1b8c4b..9510db1 100644
          made = False  # whether reap makes the options file: one the app saved as it closed is the app's
  
          def writing() -> None:  # a write that stops part way leaves a preset that is still reap's, or options that may be
-@@ -950,6 +1011,10 @@ class SettingsStep:
+@@ -950,6 +1016,10 @@ class SettingsStep:
                      name: (file.options.before[name], change.value, name in file.options.typed) for change in file.changes for name in change.key
                  }
                  run.state.begin_options(work.key, file.path, changes, work.first_install_time, made=made)
@@ -1032,7 +1058,7 @@ index e1b8c4b..9510db1 100644
  
          try:
              facts = self.apps.stored(work.key).facts
-@@ -965,5 +1030,8 @@ class SettingsStep:
+@@ -965,5 +1035,8 @@ class SettingsStep:
              return Outcome(True, f"{work.key}: wrote {file.shown}")
          if file.options is not None:
              run.state.record_options(work.key, file.path, file.options.records, file.options.typed, work.first_install_time, made=made)
@@ -1044,33 +1070,37 @@ index e1b8c4b..9510db1 100644
 +            run.state.record_kept(work.key, file.place, file.path, values, typed, work.first_install_time)
 +        return Outcome(True, f"{work.key}: wrote {_keys(len(file.changes))} in {file.shown}")
 diff --git a/src/reap/settings/theme.py b/src/reap/settings/theme.py
-index c7e5319..81bc199 100644
+index c7e5319..3ad8734 100644
 --- a/src/reap/settings/theme.py
 +++ b/src/reap/settings/theme.py
-@@ -29,11 +29,17 @@ class _Found:
+@@ -29,13 +29,19 @@ class _Found:
  @dataclass
  class ThemeWanted:
      """What comes of `apps.<app>.theme` on this device: the keys to write, or what is yours to do and a note; what is wrong; and the theme to
 -    copy first, when it is on your computer and not on the device."""
-+    copy first, when it is on your computer and not on the device. `missing` is whether the device hasn't got it."""
++    copy first, when it is on your computer and not on the device. `missing` is whether the device hasn't got it, whatever comes of that."""
  
      items: list[KeyChange | Instruction | Note]
      problems: list[str]
++    missing: bool
      copy: ThemeCopy | None = None
-+    missing: bool = False
-+
-+
+ 
+ 
 +def named_keys(keys: ThemeKeys, given: dict[str, str]) -> list[tuple[str, ...]]:
 +    """The keys that the config's `apps.<app>.theme` has a line for."""
 +    return [key for line, key in (("name", keys.name), *keys.choices.items()) if line in given]
- 
- 
++
++
  def _in_folders(reads: Reads, keys: ThemeKeys, name: str) -> str | None:
-@@ -84,23 +90,24 @@ def theme_wanted(reads: Reads, keys: ThemeKeys, given: dict[str, str], themes: P
+     """The folder of the theme called `name`, in any case, in the first of the app's places that has one. A folder that lacks the file
+     that describes a theme isn't one: a download that was cut short, say."""
+@@ -83,24 +89,25 @@ def theme_wanted(reads: Reads, keys: ThemeKeys, given: dict[str, str], themes: P
+     folder that is still to be picked as the app's data folder, if any."""
      app, line = reads.app, f"apps.{reads.app}.theme"
      if "name" not in given:
-         return ThemeWanted([], [])
+-        return ThemeWanted([], [])
 -    name, yours, source = given["name"], [], None
++        return ThemeWanted([], [], missing=False)
 +    name, yours, source, missing = given["name"], [], None, False
      try:
          found = _find(reads, keys, name)
@@ -1163,13 +1193,14 @@ index 43e6a27..d896650 100644
      assert got.kept_on_device == ("es_settings.xml",) and not got.sets_nothing and got.uses() == set()
 diff --git a/tests/test_settings_on_record.py b/tests/test_settings_on_record.py
 new file mode 100644
-index 0000000..d4f7ab8
+index 0000000..872b04a
 --- /dev/null
 +++ b/tests/test_settings_on_record.py
-@@ -0,0 +1,455 @@
+@@ -0,0 +1,638 @@
 +"""A key of ES-DE's settings file you changed on the device (docs/topics/writing.md#a-key-you-changed-on-the-device), through the settings step, on a
 +simulated handheld with the shipped scan and mapping."""
 +
++import dataclasses
 +import json
 +import re
 +
@@ -1302,6 +1333,7 @@ index 0000000..d4f7ab8
 +    opened.commands.clear()
 +    plan, outcomes = apply(b)
 +    assert [line.split()[0] for line in plan.lines] == ["record"] and outcomes == [Outcome(True, "esde: 1 key of es_settings.xml on record")]
++    assert plan.changes and not plan.waiting  # or `reap apply` would pass the device over
 +    assert not any(command.startswith("am force-stop") for command in opened.commands) and quiet(handheld(tmp_path, opened, raw(ScraperRegion="jp")))
 +    choose(opened, ScraperRegion="eu")
 +    assert len(notes(plan_of(handheld(tmp_path, opened, raw(ScraperRegion="jp"))))) == 1
@@ -1333,6 +1365,35 @@ index 0000000..d4f7ab8
 +    assert quiet(b) and on_record(b)["values"] == {} and on_record(b)["untyped"] == {"InputSwapButtons": "false"}
 +    choose(opened, InputSwapButtons="true")
 +    assert plan_of(b := handheld(tmp_path, opened)).lines == [] and len(notes(plan_of(b))) == 1
++
++
++def test_a_built_in_value_that_goes_on_record_isnt_taken_for_typed(tmp_path, opened, monkeypatch):
++    def nobody_typed(esde=""):
++        b = handheld(tmp_path, opened, "settings: {controls: {layout: nintendo}}" + esde)
++        b.run.resolved = dataclasses.replace(b.run.resolved, yours=frozenset())
++        return b
++
++    opened.remote_files[ES_SETTINGS] = es(InputSwapButtons="true")
++    b = nobody_typed()
++    apply(b)
++    assert on_record(b)["untyped"] == {"InputSwapButtons": "true"} and on_record(b)["values"] == {}
++    choose(opened, InputSwapButtons="false")  # yours, over a value of reap's
++    b = nobody_typed(", " + raw(ScraperRegion="us"))
++    plan, _outcomes = apply(b)
++    assert len(notes(plan)) == 1 and on_record(b)["untyped"] == {"InputSwapButtons": "true"}
++
++
++def test_a_number_es_de_writes_its_own_way_is_the_same_value(tmp_path, opened):
++    config = raw(ScreensaverTimer="60000")
++    apply(handheld(tmp_path, opened, config))
++    choose(opened, ScreensaverTimer="060000")
++    assert quiet(handheld(tmp_path, opened, config))
++    b = handheld(tmp_path, opened, config)
++    on_record(b)["values"]["ScreensaverTimer"] = "0060000"
++    assert plan_of(b).lines == []
++    choose(opened, ScreensaverTimer="120000")
++    plan = plan_of(b)
++    assert plan.lines == [] and len(notes(plan)) == 1
 +
 +
 +def test_a_key_put_back_in_the_config_is_new(tmp_path, opened):
@@ -1454,6 +1515,43 @@ index 0000000..d4f7ab8
 +    assert [each.ok for each in outcomes] == [False] and on_record(b)["values"] == {} and has(with_theme, "Theme") == "linear-es-de"
 +
 +
++@pytest.mark.parametrize("described, why", [(b"<themeCapabilities>", "can't tell what the theme has"), (MADE_UP, "to be left free")])
++def test_a_theme_that_went_and_cannot_be_copied_comes_off_the_record(tmp_path, with_theme, described, why):
++    del with_theme.remote_files[f"{DOWNLOADED}/{THEME}/capabilities.xml"]
++    choose(with_theme, Theme="linear-es-de")
++    in_workspace(tmp_path)
++    (tmp_path / "themes" / THEME / "capabilities.xml").write_bytes(described)
++    with_theme.on("df -k ", lambda command: "Filesystem 1K-blocks Used Available Use% Mounted on\n/dev/fuse 100 90 10 90% /storage/emulated\n")
++    b = handheld(tmp_path, with_theme, themed())
++    plan, _outcomes = apply(b)
++    assert why in plan.problems[0] and "off the record" in lines(plan)[0] and plan.changes and on_record(b)["values"] == {}
++
++
++def test_a_theme_whose_copy_waits_comes_off_the_record_with_a_line(tmp_path, with_theme):
++    del with_theme.remote_files[f"{DOWNLOADED}/{THEME}/capabilities.xml"]
++    in_workspace(tmp_path)
++    b = handheld(tmp_path, with_theme, f"{themed()}, data_folder: Emulators/ES-DE")
++    plan, outcomes = apply(b)
++    assert any("off the record until the theme is back" in line for line in lines(plan)) and on_record(b)["values"] == {}
++    assert Outcome(True, "esde: Theme and ThemeVariant of es_settings.xml off the record until the theme is back") in outcomes
++
++
++def test_a_theme_that_went_takes_an_unfinished_write_of_its_keys_with_it(tmp_path, opened):
++    path = f"{DOWNLOADED}/{THEME}/capabilities.xml"
++    opened.remote_files[path] = MADE_UP
++
++    def refuse(command):
++        raise DeviceError("cp: denied")
++
++    opened.on(f"cp {ES_SETTINGS}", refuse)
++    b = handheld(tmp_path, opened, themed())
++    apply(b)
++    assert set(on_record(b)["begun"]) == {"Theme", "ThemeVariant"}
++    del opened.remote_files[path]
++    b = handheld(tmp_path, opened, themed())
++    assert "off the record" in lines(apply(b)[0])[0] and on_record(b)["begun"] == {}
++
++
 +def test_a_theme_reap_cannot_read_for_now_keeps_its_record(tmp_path, with_theme):
 +    path = f"{DOWNLOADED}/{THEME}/capabilities.xml"
 +    choose(with_theme, ThemeVariant="grid")
@@ -1501,8 +1599,8 @@ index 0000000..d4f7ab8
 +    assert has(opened, "ScraperRegion", new) == ("jp" if moved else "us")
 +
 +
-+@pytest.mark.parametrize("out", [True, False])
-+def test_a_file_on_a_card_that_is_out_keeps_its_record(tmp_path, opened, out):
++@pytest.mark.parametrize("out, granted", [(True, True), (True, False), (False, True)])
++def test_a_file_on_a_card_that_is_out_keeps_its_record(tmp_path, opened, out, granted):
 +    config, card = raw(ScraperRegion="us"), "/storage/ABCD-1234"
 +    path = f"{card}/ES-DE/settings/es_settings.xml"
 +    opened.grant_table = opened.grant_table.replace("primary%3AES-DE", "ABCD-1234%3AES-DE")
@@ -1514,9 +1612,60 @@ index 0000000..d4f7ab8
 +    opened.remote_dirs -= {each for each in opened.remote_dirs if each.startswith(card)}
 +    if not out:
 +        opened.remote_files[f"{card}/a.txt"] = b""
-+    b = handheld(tmp_path, opened, config, more)
++    if not granted:
++        opened.grant_table = ""
++    for _run in range(2):
++        b = handheld(tmp_path, opened, config, more)
++        apply(b)
++    assert on_record(b).get("path") == (path if out else None)
++
++
++def test_a_card_that_was_out_takes_nothing_off_the_record(tmp_path, opened):
++    """ES-DE's data folder on a card, its theme there too, and an old copy of the folder on internal storage."""
++    card, config = "/storage/ABCD-1234", f"{themed()}, {raw(ScraperRegion='us')}"
++    path, theme = f"{card}/ES-DE/settings/es_settings.xml", f"{card}/ES-DE/themes/{THEME}/capabilities.xml"
++    opened.grant_table = opened.grant_table.replace("primary%3AES-DE", "ABCD-1234%3AES-DE")
++    opened.remote_files.update({path: opened.remote_files.pop(ES_SETTINGS), theme: MADE_UP})
++    apply(handheld(tmp_path, opened, config))
++    choose(opened, path, ScraperRegion="jp", ThemeVariant="grid")
++    for old_copy in (False, True):
++        out = {name: opened.remote_files.pop(name) for name in (path, theme)}
++        opened.remote_dirs -= {each for each in opened.remote_dirs if each.startswith(card)}
++        if old_copy:
++            opened.remote_files[ES_SETTINGS] = es(ScraperRegion="eu", InputSwapButtons="false")
++        for _run in range(2):
++            b = handheld(tmp_path, opened, config)
++            plan, _outcomes = apply(b)
++            assert not any("left as set" in note for note in plan.notes) and on_record(b)["path"] == path
++            assert set(on_record(b)["values"]) == {"Theme", "ThemeVariant", "ScraperRegion"}
++        opened.remote_files.update(out)
++        opened.remote_files.pop(ES_SETTINGS, None)
++        plan, _outcomes = apply(handheld(tmp_path, opened, config))
++        assert plan.lines == [] and len(notes(plan)) == 2 and has(opened, "ScraperRegion", path) == "jp" and has(opened, "ThemeVariant", path) == "grid"
++
++
++def test_a_card_given_up_for_internal_storage_isnt_waited_for(tmp_path, opened):
++    card, config = "/storage/ABCD-1234", raw(ScraperRegion="us")
++    path, before = f"{card}/ES-DE/settings/es_settings.xml", opened.grant_table
++    opened.grant_table = before.replace("primary%3AES-DE", "ABCD-1234%3AES-DE")
++    opened.remote_files[path] = opened.remote_files.pop(ES_SETTINGS)
++    apply(handheld(tmp_path, opened, config))
++    opened.remote_files[ES_SETTINGS] = opened.remote_files.pop(path)  # the folder copied over, picked in ES-DE, and the card thrown away
++    opened.remote_dirs -= {each for each in opened.remote_dirs if each.startswith(card)}
++    opened.grant_table = before
++    choose(opened, ScraperRegion="jp")
++    assert len(notes(plan_of(handheld(tmp_path, opened, config)))) == 1
++
++
++def test_a_path_by_another_of_its_names_is_the_same_file(tmp_path, opened):
++    config = raw(ScraperRegion="us")
++    b = handheld(tmp_path, opened, config)
 +    apply(b)
-+    assert (on_record(b) != {}) is out
++    on_record(b)["path"] = "/sdcard/ES-DE/settings/es_settings.xml"
++    b.run.state.save()
++    opened.remote_files["/sdcard/ES-DE/settings/es_settings.xml"] = opened.remote_files[ES_SETTINGS]
++    choose(opened, ScraperRegion="jp")
++    assert len(notes(plan_of(handheld(tmp_path, opened, config)))) == 1
 +
 +
 +def test_a_reinstalled_es_de_has_no_record(tmp_path, opened):
@@ -1538,6 +1687,37 @@ index 0000000..d4f7ab8
 +    assert carry_out(b, plan) == [Outcome(False, "esde: es_settings.xml ScraperRegion: not in the plan; run plan again"),
 +                                  Outcome(True, "esde: wrote 1 key in es_settings.xml")]
 +    assert has(opened, "ScraperRegion") == "jp" and has(opened, "StartupSystem") == "snes"
++
++
++def test_no_kind_of_key_is_written_unlisted(tmp_path, opened):
++    config = raw(ScraperRegion="us", MediaDirectory=f"{STORAGE}/media", VSync="false")
++    opened.remote_files[ES_SETTINGS] = es(MediaDirectory=f"{STORAGE}/media", VSync="false")
++    b = handheld(tmp_path, opened, config)
++    plan = plan_of(b)
++    choose(opened, MediaDirectory=f"{STORAGE}/other", VSync="true")
++    assert [each.message for each in carry_out(b, plan) if not each.ok] == [
++        f"esde: es_settings.xml {key}: not in the plan; run plan again" for key in ("MediaDirectory", "VSync")]
++    assert has(opened, "VSync") == "true" and has(opened, "ScraperRegion") == "us"
++
++
++def test_a_file_plan_listed_nothing_for_is_refused_as_one(tmp_path, opened):
++    opened.remote_files[ES_SETTINGS] = es(ScraperRegion="us", InputSwapButtons="false")
++    b = handheld(tmp_path, opened, raw(ScraperRegion="us"))
++    plan = plan_of(b)
++    choose(opened, ScraperRegion="jp")
++    assert carry_out(b, plan) == [Outcome(False, "esde: es_settings.xml: not in the plan; run plan again")] and has(opened, "ScraperRegion") == "jp"
++
++
++def test_es_de_opened_between_plan_and_apply_has_its_keys_written(tmp_path, opened):
++    del opened.remote_files[ES_SETTINGS]
++    b = handheld(tmp_path, opened, raw(ScraperRegion="us"))
++    plan = plan_of(b)
++    opened.remote_files[ES_SETTINGS] = es(ScraperRegion="eu", InputSwapButtons="false")
++    assert all(each.ok for each in carry_out(b, plan)) and has(opened, "ScraperRegion") == "us"
++    del opened.remote_files[ES_SETTINGS]
++    plan = plan_of(b)
++    opened.remote_files[ES_SETTINGS] = es(ScraperRegion="jp", InputSwapButtons="false")  # and a region chosen there
++    assert not all(each.ok for each in carry_out(b, plan)) and has(opened, "ScraperRegion") == "jp"
 +
 +
 +@pytest.mark.parametrize("config, key, chosen", [
@@ -1572,6 +1752,21 @@ index 0000000..d4f7ab8
 +    assert held_to_plan([], [planned_], [KeptFile(CFG_NAME, ES_SETTINGS)]) == ([], [], [])  # as wanted by now
 +
 +
++def test_a_default_es_de_writes_out_as_it_closes_is_no_change(tmp_path, opened):
++    opened.on(f"am force-stop {ESDE}", lambda command: choose(opened, ScraperRegion="eu") or "")
++    assert all(each.ok for each in apply(handheld(tmp_path, opened, raw(ScraperRegion="us")))[1]) and has(opened, "ScraperRegion") == "us"
++
++
++def test_a_key_held_back_stops_no_other_as_es_de_closes(tmp_path, opened):
++    opened.remote_files[ES_SETTINGS] = es(ScraperRegion="us", InputSwapButtons="false")
++    b = handheld(tmp_path, opened, raw(ScraperRegion="us", StartupSystem="snes"))
++    plan = plan_of(b)
++    choose(opened, ScraperRegion="jp")
++    opened.on(f"am force-stop {ESDE}", lambda command: choose(opened, ScraperRegion="wor") or "")
++    assert [each.ok for each in carry_out(b, plan)] == [False, True]
++    assert has(opened, "ScraperRegion") == "wor" and has(opened, "StartupSystem") == "snes"
++
++
 +def test_a_key_es_de_saves_as_it_closes_isnt_written_over(tmp_path, opened):
 +    def closing(command):
 +        choose(opened, ScraperRegion="jp")
@@ -1599,6 +1794,7 @@ index 0000000..d4f7ab8
 +
 +
 +def test_a_write_that_landed_unconfirmed_isnt_repeated_over_a_change(tmp_path, opened):
++    opened.remote_files[ES_SETTINGS] = es(ScraperRegion="wor", InputSwapButtons="false")
 +    def lost(command):
 +        raise DeviceError("no device")
 +
@@ -1606,9 +1802,26 @@ index 0000000..d4f7ab8
 +    assert not apply(handheld(tmp_path, opened, raw(ScraperRegion="us")))[1][0].ok and has(opened, "ScraperRegion") == "us"
 +    opened._handlers = [each for each in opened._handlers if not each[0].startswith("rm -f ")]
 +    assert [line.split()[0] for line in lines(plan_of(handheld(tmp_path, opened, raw(ScraperRegion="us"))))] == ["remove", "record"]
-+    choose(opened, ScraperRegion="jp")
++    for chosen in ({"ScraperRegion": "jp"}, {}):  # another, or its default, with no line for it
++        opened.remote_files[ES_SETTINGS] = es(InputSwapButtons="false", **chosen)
++        plan = plan_of(handheld(tmp_path, opened, raw(ScraperRegion="us")))
++        assert [line.split()[0] for line in lines(plan)] == ["remove"] and len(notes(plan)) == 1
++
++
++def test_a_write_that_never_landed_is_forgotten_once_the_config_goes_back(tmp_path, opened):
++    apply(handheld(tmp_path, opened, raw(ScraperRegion="us")))
++
++    def refuse(command):
++        raise DeviceError("cp: denied")
++
++    opened.on(f"cp {ES_SETTINGS}", refuse)
++    apply(handheld(tmp_path, opened, raw(ScraperRegion="jp")))
++    opened._handlers = [each for each in opened._handlers if not each[0].startswith("cp ")]
++    b = handheld(tmp_path, opened, raw(ScraperRegion="us"))
++    assert [line.split()[0] for line in lines(apply(b)[0])] == ["record"] and on_record(b)["begun"] == {}
++    choose(opened, ScraperRegion="jp")  # the very value of that write, chosen on the device
 +    plan = plan_of(handheld(tmp_path, opened, raw(ScraperRegion="us")))
-+    assert [line.split()[0] for line in lines(plan)] == ["remove"] and len(notes(plan)) == 1
++    assert plan.lines == [] and len(notes(plan)) == 1
 +
 +
 +def test_a_file_reap_cannot_read_keeps_its_record(tmp_path, opened):
@@ -1736,4 +1949,4 @@ index 86cd86e..49b316b 100644
 
 ## Task 4: both suites
 
-- [ ] **Step 1:** both suites pass: 4269 passed, 1 skipped on each Python.
+- [ ] **Step 1:** both suites pass: 4285 passed, 1 skipped on each Python.

@@ -194,7 +194,7 @@ From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-w
 ## Waits on a named plan
 
 - 2026-12-31 esde theme selected → whoever next works on `apply`: a key of a planned file that `plan` didn't list is written all the same, since `apply` is held to the planned files, not their
-  keys. The keys of a file in `kept_on_device` are held to the listed ones and to the values `plan` showed (`settings/on_record.py`, `held_to_plan`); whether every app's should be.
+  keys. The keys of a file in `kept_on_device` are held to the listed ones, and those under its rule to the values `plan` showed (`settings/on_record.py`, `held_to_plan`); whether every app's should be.
   (tasks/2026-12-31-esde-theme-selected.md, 2027-01-01-esde-kept-on-device.md)
 - 2026-12-31 esde theme selected → piece 6's plan (the theme, fetched), which has the themes at hand: read the `capabilities.xml` of each theme in ES-DE's list with
   `read_capabilities`. Only the three in ES-DE's source were, and a file ES-DE's parser takes and Python's doesn't (a repeated attribute, a second
@@ -512,7 +512,7 @@ From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-w
 - 2026-12-25 core-options design → a later plan: any setting but resolution reaching a core's option, and the N64
   core's second size and other renderers' scales. (plans/2026-12-25-core-options-design.md, section 4)
 - 2026-12-25 core-options design → the adopt-from-device follow-up: options are left when changed on the device (the
-  user, decision 1), and every other key in a file is still put back; that follow-up is where the two meet.
+  user, decision 1), and so are the keys of ES-DE's settings file (`kept_on_device` in its mapping); every other key in a file is still put back; that follow-up is where the two meet.
   (plans/2026-12-25-core-options-design.md, section 3)
 - 2026-12-25 private apps, pieces 1 and 2 → the next change to ARMSX2's scanner: two things its settings copy rests on aren't
   held. `backupFile()` is checked by two tokens, so a new condition in it would pass; and what `forEdit` filters out of the

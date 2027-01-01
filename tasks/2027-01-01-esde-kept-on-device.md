@@ -1,8 +1,8 @@
 # ES-DE: what you change on the device stays (piece 4)
 
 ## Status: In progress
-Started: 2027-01-01 10:43 CST · Updated: 2027-01-01 11:05 CST
-The docs and the plan are written; the pre-flight is running.
+Started: 2027-01-01 10:43 CST · Updated: 2027-01-01 11:21 CST
+Docs and plan written and pre-flighted; the build is next.
 
 ## Goal
 
@@ -32,5 +32,17 @@ Branch `claude/quirky-lalande-19aa5e`.
 - 2027-01-01 11:05 CST: docs committed (`5df0f2f`). The code is worked out on a scratch clone: 4269 passed, 1 skipped on both Pythons. Random sequences of config edits, changes in
   ES-DE, applies, failed writes, a theme and a file that go and come back, against a model of their own: 1,523 sequences, 22,839 steps, none wrote over a change, and a rule broken on purpose is
   noticed. The plan carries the code as three diffs.
+
+- 2027-01-01 11:21 CST: the pre-flight is back (an Opus agent, its own clone). Its one serious finding: a card that is out for a run cost the record, and the next `apply` wrote over a change. All it
+  found and what became of each is in the plan. The corrected code: 4285 passed, 1 skipped on both; 26 lines broken one at a time, each noticed; random sequences again, none bad. Told "ES-DE 6" how
+  our two changes to `theme_wanted` join: `ThemeWanted.missing` has no default, so a return without it fails.
+
+### Backlog lines on these files (the pre-flight's list, by first line at `ca5f8dd`)
+
+- **Settled in part:** 196 (a key `plan` didn't list: settled for a file in `kept_on_device`).
+- **Bear on it, and stay:** 122 (ES-DE as the home app may save as reap closes it: now refused, or a note), 471 and 514 (adopting from the device), 542 (`ScraperRegion` put back to `eu`), 607, 971, 1091 and
+  1111 (the options' record, which a file's keys share), 1147 (a tab in a value).
+- **Merely in the same files:** 34, 124, 127, 129, 135, 146, 214, 382, 386, 394, 422, 496, 573, 576, 590, 592, 594, 598, 600, 602, 612, 613, 633, 812, 824, 826, 923, 973, 1016, 1019, 1042, 1094, 1096,
+  1099, 1103, 1107, 1122, 1129, 1141.
 
 ## Open / blocked

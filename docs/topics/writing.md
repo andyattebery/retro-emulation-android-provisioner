@@ -418,7 +418,7 @@ A value **nobody typed**: a built-in one, or one a rule worked out.
 - **The emulator for each system** is in ES-DE's gamelists and not in this file, so it is [written as it was](#a-frontends-emulator-for-each-system).
 - **A theme that is gone.** ES-DE puts `Theme` back to `linear-es-de` when it doesn't find the theme's folder, and that is no change of yours. So whenever reap
   finds the folder of the theme your config names missing from the device, it takes the theme's keys off its record, and writes them afresh once the theme is
-  back, or in the run that copies it. Where nothing is to be copied, a line says so once:
+  back, or in the run that copies it. Where nothing is copied in this run, a line says so once:
 
   ```
     record           esde           es_settings.xml          Theme, ThemeVariant   (off the record until the theme is back)
@@ -429,8 +429,12 @@ A value **nobody typed**: a built-in one, or one a rule worked out.
 - **A file that isn't there holds nothing of yours:** each key is listed, and written once the app has made the file again. So it is where the app has its file in
   another folder now while the one on record is still in the old one. A file that moved, with `--move-files` or by hand, keeps its record. One the app made afresh
   between two runs, in the same place, looks like settings you put back to their defaults, and they are left, with the notes.
-- **`apply` writes no key that `plan` didn't list,** in such a file: one that comes up in between fails with `not in the plan; run plan again`. One `plan` listed that
-  you changed since, and that reap now leaves, fails with `wasn't written: changed on the device since the plan; run plan again`. The file is read once more with
+- **A card that is out is no change.** Where the file on record is on one, the record waits for the card, the theme's keys included. An older file reap finds elsewhere meanwhile, while
+  ES-DE still holds the card's folder by your pick, has nothing on record.
+- **A reinstalled app starts anew:** its records are dropped, as for the other sections of `state.json`, though ES-DE's file outlives it in shared storage. So the next `apply` writes the
+  config's values, and `plan` lists them first.
+- **`apply` writes no key that `plan` didn't list,** in such a file, those outside the rule included: one that comes up in between fails with `not in the plan; run plan again`. One `plan` listed that
+  has another value by then fails with `wasn't written: changed on the device since the plan; run plan again`. The file is read once more with
   the app closed, and where a key to write has changed even then, nothing of the file is written.
 
 ### What is yours to do

@@ -514,7 +514,7 @@ Rules:
   `auto_overrides_enable`: a run that turns it on writes the files for cores and systems on the next. The two keys that decide which options
   files RetroArch reads, `global_core_options` and `game_specific_options`, count in the run that writes them.
 - **Taking a raw key out of the config** leaves the app as it is, unless a setting goes to that key.
-- **A key you change in the app afterwards** is put back by the next `apply`, but in ES-DE's `es_settings.xml`, where it is left, with a note
+- **A key you change in the app afterwards** is put back by the next `apply`, but in ES-DE's `es_settings.xml`, where most are left, with a note
   ([writing.md](writing.md#a-key-you-changed-on-the-device)).
 
 ### Finding a key
