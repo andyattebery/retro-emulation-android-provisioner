@@ -35,7 +35,7 @@ features 12 and 14, `docs/topics/configuration.md#secrets`, `docs/topics/writing
 | `src/reap/secrets.py` | new: `Secrets` (`look_up`, `missing`, `named`), `handed_over`, `is_handed_over` | 1 |
 | `src/reap/config/user.py` | `read_text`, `yaml_place`; no error quotes the file | 1 |
 | `src/reap/errors.py`, `src/reap/workspace.py` | `SecretError`; `secrets_path`, `staging` | 1 |
-| `docs/architecture.md`, `.gitignore` | the new units and modules; `secrets.yaml` ignored | 1 |
+| `docs/architecture.md`, `docs/topics/configuration.md`, `docs/topics/writing.md`, `.gitignore` | the new units and modules; what the pre-flight changed; `secrets.yaml` ignored | 1 |
 | `src/reap/device/staged.py` | new: `staged`, a copy that is gone however its step ends | 2 |
 | `src/reap/settings/kept.py` | new: what earlier runs left, listed and cleared | 2 |
 | `src/reap/device/adb.py`, `src/reap/settings/formats.py` | errors without the file's text; `without_values` | 2 |
@@ -43,6 +43,14 @@ features 12 and 14, `docs/topics/configuration.md#secrets`, `docs/topics/writing
 | `src/reap/config/validate.py`, `show.py`, `settings.py`, `commands/config.py` | the value refused, the name shown, `named_secrets` | 3 |
 | `src/reap/settings/raw.py`, `files.py`, `step.py` | `with_secrets`, `held_secret`, one `Secrets` for a run | 3 |
 | `src/reap/appdata/scan.py`, `src/reap/commands/doctor.py` | a check's message without a secret; the doctor's line | 3 |
+
+## Decisions
+
+- **`netplay_nickname` is not a secret,** so the old backlog question ends: it's the name RetroArch shows everyone in a netplay lobby.
+- **The pre-flight's findings are in the patches** (2026-12-31): a link to a file git tracks is refused; a copy left beside a core's or a
+  folder's file is found; a value cut short by YAML's `!` or `&` is refused; a private key reap can only note is looked up nowhere.
+- **Left for the backlog:** a refused `rm` after the copy landed still fails the file; originals kept under a package name an app no
+  longer has; a secret in a commented-out line of an original; a copy on the device of an app that is no longer wanted.
 
 ## Review focus
 
@@ -138,6 +146,59 @@ index a7f8714..42bf401 100644
  | `settings/step.py` | `SettingsStep`: the controller mode, then each wanted app with a mapping (`AppWork`): its build, its access (predicted in `plan`, read in `apply`), its places, its files, its changes by file, and each instruction that names a key judged by the app's settings copy of it (`_read_back`, with `_copy_shows`, the value the copy shows, and `_in_words`, that value as the app shows it); `apply` works each app out again, kept to the files, instructions, moves and copies the plan listed: it launches the app once for a first run and waits for the files and folders it makes (`_to_make`, `_open_once`, `_wait_for`), or else closes it, opens it once more where a shader preset waits for the app to unpack its bundle (`_await_unpack`), with `--move-files` moves a key's folder before the file and a pick's after it, holding back a key or a pick whose folder didn't all move, writes each file, copies the system files, and lists and records the instructions; `_option_notes`, the config's core options that do nothing | [writing.md](topics/writing.md#the-settings-step), [writing.md](topics/writing.md#reading-a-setting-back), [writing.md](topics/writing.md#es-de-and-retroarchs-cores) |
  | `pipeline.py` | `default_steps` (the only place the step order lives), `plan_device`, `apply_device`, printing a plan, its outcomes, and what is yours to do (`render_by_hand`) | [Steps](#steps) |
  | `commands/` | `common` (loading config, choosing devices), `devices`, `config`, `doctor`, `plan_apply`, `by_hand`, `pack` | [cli.md](topics/cli.md) |
+diff --git a/docs/topics/configuration.md b/docs/topics/configuration.md
+index cdf695a..2dd8914 100644
+--- a/docs/topics/configuration.md
++++ b/docs/topics/configuration.md
+@@ -281,10 +281,11 @@ retroachievements_name: example
+ 
+ - A name takes letters, digits, `_`, `-` and `.`.
+ - Every value is the text as you typed it: `0123` and `yes` need no quotes. A value does need them where YAML itself does: one
+-  that holds ` #` or `: `, or that starts with a mark such as `*`, `&`, `!`, `@` or `%`.
++  that holds ` #` or `: `, or that starts with a mark such as `*`, `&`, `!`, `@` or `%`. reap refuses what it can see is cut short,
++  but ` #` starts a comment, so `a #b` without quotes is `a`.
+ - A list, a map, a name twice, or a name with nothing after it is refused, by its line.
+ - **Where the workspace is in git, git has to ignore the file.** Otherwise reap refuses to read it, and names the line to add to
+-  `.gitignore`. A file git already tracks is refused too, whatever `.gitignore` says. Where `git` isn't installed, reap can't ask
++  `.gitignore`. A file git already tracks is refused too, whatever `.gitignore` says, and a link goes by the file it leads to. Where `git` isn't installed, reap can't ask
+   and reads the file.
+ 
+ **A command** is split into words as a shell splits a line, with `~` for your home folder, and started with no shell: `|`, `$VAR`
+@@ -297,8 +298,9 @@ needs it. `config show` looks up nothing, and nor does any other command, but `r
+ command ([cli.md](cli.md#commands)).
+ 
+ **A secret that can't be looked up,** or that comes out empty, is a problem that names the key and where reap looked. That key isn't
+-written, and the rest are. An empty value is never written: it would clear the one in the app. So is a value the app's file can't hold
+-a problem, which names the key and the rule it breaks, and one that holds a control character.
++written, and the rest are. An empty value is never written: it would clear the one in the app. A value the app's file can't hold, or one with a control
++character in it, is a problem too, which names the key and the rule it breaks. A key reap can only say it can't write, such as
++melonDS's `ra_token`, is looked up nowhere.
+ 
+ Where a secret goes from there, and what `plan` says of it, is in [writing.md](writing.md#secrets).
+ 
+diff --git a/docs/topics/writing.md b/docs/topics/writing.md
+index 554373e..8108e77 100644
+--- a/docs/topics/writing.md
++++ b/docs/topics/writing.md
+@@ -318,7 +318,7 @@ with what the app has, and says only this:
+   show it. There are two such files: one on the computer, in `var/tmp/<serial>/`, which only you can read, and `<file>.reap-tmp` beside
+   the app's own. Each is removed when its step is over, however it ended.
+ - **What a stopped run leaves:** a device unplugged at the wrong moment keeps `<file>.reap-tmp`, and a reap that was killed can
+-  leave either. `plan` looks for both, beside each file of an app that has a secret key, and lists them; `apply` removes them first:
++  leave either. `plan` looks for both, beside each file that can hold a secret, and lists them; `apply` removes them first:
+ 
+   ```
+     remove           esde           es_settings.xml.reap-tmp, a copy that a stopped run left
+@@ -1472,7 +1472,8 @@ These add to the rules in [install.md](install.md#safety-rules):
+   device since the plan; run plan again`. It is read once more with the app closed, and written only over the bytes it
+   was decided on ([RetroArch's shader presets](#retroarchs-shader-presets));
+ - it deletes no file on the device except its own temporary copies (`<file>.reap-tmp`: a settings file's is removed
+-  whether or not it could be copied into the file, and one a lost device kept is removed by the next `apply`; a system file's takes the file's name,
++  whether or not it could be copied into the file, and one a lost device kept is removed by the next `apply`, or, beside a file that
++  can't hold a [secret](#secrets), written over when reap next writes that file; a system file's takes the file's name,
+   or is removed when the copy fails, and stays for the next copy to write over when the device is lost), and the files it
+   moves with `--move-files`, never over a file already there and never out of a folder something else uses ([Moving files when
+   a folder changes](#moving-files-when-a-folder-changes)). It writes into an app's file rather than replacing it, so the file
 diff --git a/src/reap/config/secrets.py b/src/reap/config/secrets.py
 new file mode 100644
 index 0000000..0a8bf17
@@ -193,7 +254,7 @@ index 0000000..0a8bf17
 +        return "`command:` has a quote that is never closed"
 +    return None if words else "`command:` takes a command line"
 diff --git a/src/reap/config/user.py b/src/reap/config/user.py
-index fc7681d..7576d4a 100644
+index fc7681d..68e70ca 100644
 --- a/src/reap/config/user.py
 +++ b/src/reap/config/user.py
 @@ -3,7 +3,7 @@
@@ -265,7 +326,7 @@ index fc7681d..7576d4a 100644
  def load_user(
      path: Path,
      system_ids: set[str],
-@@ -58,16 +87,12 @@ def load_user(
+@@ -58,16 +87,14 @@ def load_user(
      (None means the shipped ones); {} when there is none."""
      if not path.exists():
          return {}
@@ -282,6 +343,8 @@ index fc7681d..7576d4a 100644
 -        raise ConfigError(f"{path}: not valid YAML: {exc}") from exc
 +        what = f"{_TWICE}: " if getattr(exc, "problem", None) == _TWICE else ""
 +        raise ConfigError(f"{path}: not valid YAML: {what}{yaml_place(exc, text)}") from None
++    except RecursionError:
++        raise ConfigError(f"{path}: not valid YAML: nested too deeply") from None
      if data is None:
          return {}
      if not isinstance(data, dict):
@@ -302,10 +365,10 @@ index c017f9d..e986c8d 100644
  
 diff --git a/src/reap/secrets.py b/src/reap/secrets.py
 new file mode 100644
-index 0000000..54cfd08
+index 0000000..74a7aad
 --- /dev/null
 +++ b/src/reap/secrets.py
-@@ -0,0 +1,181 @@
+@@ -0,0 +1,185 @@
 +"""Looking up the secrets your config names (docs/topics/configuration.md#secrets), and the one way to tell whether a secret is the one
 +reap handed over to an app whose file it can't read (docs/topics/writing.md#secrets).
 +
@@ -420,7 +483,7 @@ index 0000000..54cfd08
 +    """`secrets.yaml`: a flat map of names to text, each value the text as it was typed."""
 +    if not path.exists():
 +        raise SecretError("there is no secrets.yaml beside config.yaml")
-+    if (why := _could_be_committed(path)) is not None:
++    if (why := _could_be_committed(path.resolve())) is not None:
 +        raise SecretError(f"reap won't read {path}: {why}")
 +    try:
 +        text = read_text(path)
@@ -430,6 +493,8 @@ index 0000000..54cfd08
 +        root = yaml.compose(text, Loader=yaml.SafeLoader)
 +    except yaml.YAMLError as exc:
 +        raise SecretError(f"{path}: not valid YAML: {yaml_place(exc, text)}") from None
++    except RecursionError:
++        raise SecretError(f"{path}: expected a map of names to text") from None
 +    if root is None:
 +        return {}
 +    if not isinstance(root, yaml.MappingNode):
@@ -445,12 +510,14 @@ index 0000000..54cfd08
 +            raise SecretError(f"{line}: expected text after the name, not a map or a list")
 +        if value.tag == "tag:yaml.org,2002:null":
 +            raise SecretError(f"{line}: nothing after the name; where the value starts with # or is null, quote it")
++        if text[value.start_mark.index] in "!&":  # the rest of the value, up to a space, would be lost without a word
++            raise SecretError(f"{line}: the value starts with a mark that YAML takes for its own; quote the value")
 +        named[key.value] = value.value
 +    return named
 +
 +
 +def _could_be_committed(path: Path) -> str | None:
-+    """Why git could commit a file, or None where it can't: it ignores the file, the folder is in no repository, or there's no git here to ask."""
++    """Why git could commit a file, the one a link leads to, or None where it can't: it ignores the file, the folder is in no repository, or there's no git here to ask."""
 +    if not any((folder / ".git").exists() for folder in path.parents):
 +        return None
 +    env = {name: value for name, value in os.environ.items() if name not in _ELSEWHERE}
@@ -512,10 +579,10 @@ index 2310669..8a49846 100644
          return self.var / "cache"
 diff --git a/tests/test_secrets.py b/tests/test_secrets.py
 new file mode 100644
-index 0000000..757d78a
+index 0000000..343f005
 --- /dev/null
 +++ b/tests/test_secrets.py
-@@ -0,0 +1,161 @@
+@@ -0,0 +1,175 @@
 +"""Looking a secret up (docs/topics/configuration.md#secrets). Every value here is made up. MARK stands for a secret's text: no message may
 +hold it."""
 +
@@ -622,6 +689,8 @@ index 0000000..757d78a
 +    (f"a: x\nmine: [{MARK}]\n", "line 2: expected text after the name, not a map or a list"),
 +    (f"mine:\n  {MARK}: x\n", "line 1: expected text after the name, not a map or a list"),
 +    (f"mine: {MARK}\nmine: x\n", "line 2: a name that is in the file already"), (f"{MARK} x: y\n", "line 1: a name takes letters"),
++    (f"a: x\nmine: !{MARK} rest\n", "line 2: the value starts with a mark that YAML takes for its own; quote"),
++    (f"mine: &{MARK} rest\n", "line 1: the value starts with a mark"), ("mine: " + "[" * 5000, "expected a map of names to text"),
 +    ("a: x\nmine:\n", "line 2: nothing after the name"), ("mine: #x\n", "line 1: nothing after the name"),
 +])
 +def test_a_secrets_file_that_isnt_a_map_of_names_to_text_is_refused_by_its_line(tmp_path, text, says):
@@ -652,6 +721,18 @@ index 0000000..757d78a
 +    monkeypatch.delenv("GIT_DIR")
 +    subprocess.run(["git", "-C", str(workspace), "add", "-f", "secrets.yaml"], check=True)
 +    assert "git tracks it, so its secrets are in your history" in refused(Secrets(path), "secret:mine")  # whatever .gitignore says
++
++
++def test_a_link_to_a_file_git_tracks_is_refused(tmp_path):
++    dotfiles, workspace = tmp_path / "dotfiles", tmp_path / "workspace"
++    for folder in (dotfiles, workspace):
++        folder.mkdir()
++    in_git(dotfiles)
++    (dotfiles / "secrets.yaml").write_text(f"mine: {MARK}\n", encoding="utf-8")
++    subprocess.run(["git", "-C", str(dotfiles), "add", "secrets.yaml"], check=True)
++    (workspace / "secrets.yaml").symlink_to(dotfiles / "secrets.yaml")
++    said = refused(Secrets(workspace / "secrets.yaml"), "secret:mine")
++    assert "git tracks it" in said and str(dotfiles / ".gitignore") in said
 +
 +
 +def test_without_git_here_or_where_git_cant_tell(tmp_path, monkeypatch):
@@ -797,7 +878,7 @@ index 0000000..56487cb
 +        raise
 +    dev.shell(f"rm -f {shlex.quote(copy)}")
 diff --git a/src/reap/settings/files.py b/src/reap/settings/files.py
-index b3bab69..3121ebc 100644
+index b3bab69..33aa570 100644
 --- a/src/reap/settings/files.py
 +++ b/src/reap/settings/files.py
 @@ -7,13 +7,13 @@ one app's files and the rest of its work, is what the step, `scoped` and `moving
@@ -832,7 +913,24 @@ index b3bab69..3121ebc 100644
  
  
  def _lost(dev: DeviceLike) -> bool:
-@@ -287,11 +288,12 @@ def _first_lines(dev: DeviceLike, file: FileWork) -> bytes:
+@@ -210,6 +211,7 @@ class Reads:
+         self._exists: dict[str, bool] = {}
+         self._located: dict[tuple, Located] = {}
+         self._docs: dict[tuple[str, Scoped | None], Document | None] = {}
++        self.scoped_files: dict[str, str] = {}  # each scoped place's file read so far: its path, and its place
+ 
+     def exists(self, path: str) -> bool:
+         if path not in self._exists:
+@@ -244,6 +246,8 @@ class Reads:
+         shown = shown_name(file, path, scoped)
+         try:
+             self._docs[(file, scoped)] = parse(self.facts.places[file].format, self.dev.read(path))
++            if scoped is not None:
++                self.scoped_files[path] = file
+         except MissingFile:  # not there, or there and unreadable: only the first is absent
+             if self.exists(path):
+                 self.problems[shown] = f"{self.app}: {shown} is at {path}, but reap can't read it"
+@@ -287,11 +291,12 @@ def _first_lines(dev: DeviceLike, file: FileWork) -> bytes:
  
  
  def rewrite(
@@ -849,7 +947,7 @@ index b3bab69..3121ebc 100644
      it was decided on (`was`); another is a FormatError, and the file is left. A scoped file that wasn't there when the
      work was planned, and still isn't, starts empty, or a core options file as another (`_first_lines`), and is created,
      with no original to keep; one that appeared since (closing the app can write it) is read like any other. `writing` is
-@@ -307,32 +309,22 @@ def rewrite(
+@@ -307,32 +312,22 @@ def rewrite(
      doc = parse(file.format, data)
      if not created and not original.exists():
          original.parent.mkdir(parents=True, exist_ok=True)
@@ -957,7 +1055,7 @@ index 0ce9800..0c6f152 100644
          self._loaded, self._data = loaded, data
 diff --git a/src/reap/settings/kept.py b/src/reap/settings/kept.py
 new file mode 100644
-index 0000000..212e1c2
+index 0000000..58e902f
 --- /dev/null
 +++ b/src/reap/settings/kept.py
 @@ -0,0 +1,144 @@
@@ -1068,17 +1166,17 @@ index 0000000..212e1c2
 +
 +
 +def left_on_device(dev: DeviceLike, reads: Reads) -> list[str]:
-+    """The copies a stopped run left beside the app's files that can hold a secret."""
-+    got = []
++    """The copies a stopped run left beside the app's files that can hold a secret: its own, and each file of a core or a folder that is there. One
++    that isn't there yet is still to be written, and its copy goes with that."""
++    paths = [path for path, name in reads.scoped_files.items() if secrets_of(reads.facts, name)]
 +    for name, place in reads.facts.places.items():
 +        if place.kind != "file" or place.scope is not None or not secrets_of(reads.facts, name):
 +            continue
 +        if all(alternative.base == "private" for alternative in place.at):
 +            continue
-+        path = reads.located(name).path
-+        if path is not None and dev.exists(f"{path}{STAGED}"):
-+            got.append(f"{path}{STAGED}")
-+    return got
++        if (path := reads.located(name).path) is not None:
++            paths.append(path)
++    return [f"{path}{STAGED}" for path in paths if dev.exists(f"{path}{STAGED}")]
 +
 +
 +def clear(dev: DeviceLike, left: Leftovers) -> list[Outcome]:
@@ -1212,7 +1310,7 @@ index 262a970..2ac6a71 100644
              return Outcome(False, f"{work.key}: {file.shown}: {exc}")
          if differs is not None:
 diff --git a/tests/test_secrets.py b/tests/test_secrets.py
-index 757d78a..f443b3f 100644
+index 343f005..76be68a 100644
 --- a/tests/test_secrets.py
 +++ b/tests/test_secrets.py
 @@ -9,8 +9,11 @@ import sys
@@ -1228,7 +1326,7 @@ index 757d78a..f443b3f 100644
  
  MARK = "zqMARKEDzq"
  
-@@ -159,3 +162,58 @@ def test_a_record_of_what_was_handed_over_tells_it_from_another_and_doesnt_hold_
+@@ -173,3 +176,58 @@ def test_a_record_of_what_was_handed_over_tells_it_from_another_and_doesnt_hold_
      assert is_handed_over(MARK, one) and is_handed_over(MARK, two) and not is_handed_over(MARK + "x", one)
      assert one["salt"] != two["salt"] and one["scrypt"] != two["scrypt"]  # so two records of one secret don't show they are
      assert MARK not in json.dumps(one) and MARK.encode().hex() not in json.dumps(one)
@@ -1337,10 +1435,10 @@ index e1a95b9..9eadc20 100644
      assert set(FORMATS_HANDLED) <= set(FORMATS)
 diff --git a/tests/test_settings_secrets.py b/tests/test_settings_secrets.py
 new file mode 100644
-index 0000000..0206fd7
+index 0000000..cfefe7b
 --- /dev/null
 +++ b/tests/test_settings_secrets.py
-@@ -0,0 +1,116 @@
+@@ -0,0 +1,128 @@
 +"""A secret on its way to an app's file, and what earlier runs left (docs/topics/writing.md#secrets), through the settings step. Every value
 +is made up."""
 +
@@ -1422,6 +1520,18 @@ index 0000000..0206fd7
 +    assert not mine.exists() and not older.exists() and f"{CFG_PATH}.reap-tmp" not in b.dev.remote_files
 +    assert another.exists()  # another device's run may be using it now
 +    assert b.step.plan(b.run, b.earlier).lines == [] and left_on_computer(b.ws.var / "tmp", "NOVA0001") == []
++
++
++def test_a_copy_left_beside_a_cores_file_is_found_too(tmp_path):
++    b = nova_bench(tmp_path)
++    core = f"{RA_CONFIG}/Snes9x/Snes9x.cfg"
++    b.dev.remote_files[core] = f'netplay_password = "{THEIRS}"\n'.encode()
++    b.step.apply(b.run, b.step.plan(b.run, b.earlier), b.earlier)
++    b.dev.remote_files[f"{core}.reap-tmp"] = b.dev.remote_files[core]
++    plan = b.step.plan(b.run, b.earlier)
++    assert plan.changes and plan.lines == ["  remove           retroarch      Snes9x.cfg.reap-tmp, a copy that a stopped run left"]
++    b.step.apply(b.run, plan, b.earlier)
++    assert f"{core}.reap-tmp" not in b.dev.remote_files and not b.step.plan(b.run, b.earlier).changes
 +
 +
 +def test_a_leftover_the_device_wont_remove_fails_and_the_rest_goes_on_unless_the_device_is_lost(tmp_path):
@@ -1756,7 +1866,7 @@ index d5f083f..e69d634 100644
              elif (message := refusal(key) or check_raw_value(key, value, format)) is not None:
                  problems.add(f"{path}.{part}: {message}")
 diff --git a/src/reap/settings/files.py b/src/reap/settings/files.py
-index 3121ebc..d0cf60f 100644
+index 33aa570..5be721a 100644
 --- a/src/reap/settings/files.py
 +++ b/src/reap/settings/files.py
 @@ -32,6 +32,11 @@ def shown_name(place: str, path: str, scoped: Scoped | None, whole: bool = False
@@ -1790,7 +1900,7 @@ index 3121ebc..d0cf60f 100644
              shown = f"{self.shown} (new)" if self.options is not None and self.created else self.shown
              got.append(f"  {'set':<16} {app:<14} {shown:<24} {'/'.join(change.key):<30} {was} -> {now}{why}")
 diff --git a/src/reap/settings/raw.py b/src/reap/settings/raw.py
-index 5bc8d43..d2742fa 100644
+index 5bc8d43..fc78946 100644
 --- a/src/reap/settings/raw.py
 +++ b/src/reap/settings/raw.py
 @@ -4,10 +4,12 @@ them over the settings that write the same keys. Nothing here names an app."""
@@ -1826,8 +1936,8 @@ index 5bc8d43..d2742fa 100644
 +            key = find_key(stored.facts, file, path)
 +            if key is None and isinstance(value, dict):
 +                got[name] = filled(value, file, path)
-+            elif key is None or not key.secret:
-+                got[name] = value
++            elif key is None or not key.secret or (_is_private(stored.facts, file) and key.label is None):
++                got[name] = value  # the last: a key reap can only say it can't write, so its value is asked of nobody
 +            elif value != NONE:
 +                try:
 +                    found = look_up(value)
@@ -2046,7 +2156,7 @@ index e9d8680..e6c7c11 100644
  
  def test_a_raw_key_with_no_name_keeps_its_note_whatever_the_settings_copy_shows(tmp_path):
 diff --git a/tests/test_settings_secrets.py b/tests/test_settings_secrets.py
-index 0206fd7..87c98c5 100644
+index cfefe7b..14062fe 100644
 --- a/tests/test_settings_secrets.py
 +++ b/tests/test_settings_secrets.py
 @@ -1,13 +1,72 @@
@@ -2077,7 +2187,7 @@ index 0206fd7..87c98c5 100644
 +from tests.test_doctor import NET
 +from tests.test_settings_raw import line_for, raw, secrets
 +from tests.test_settings_step import (
-+    CFG, CFG_PATH, ES_SETTINGS, ESDE, MANAGE, PPSSPP, RA_CONFIG, RETROARCH, SNES, STORAGE, TREE, nova_bench, original_of,
++    CFG, CFG_PATH, ES_SETTINGS, ESDE, MANAGE, PPSSPP, RA_CONFIG, RETROARCH, SNES, STORAGE, TREE, melonds_bench, nova_bench, original_of,
 +)
  
 -THEIRS = "zqTHEIRSzq"
@@ -2126,7 +2236,7 @@ index 0206fd7..87c98c5 100644
  
  
  def test_the_original_is_kept_without_its_secrets_and_the_file_itself_keeps_them(tmp_path):
-@@ -114,3 +173,134 @@ def test_a_leftover_the_device_wont_remove_fails_and_the_rest_goes_on_unless_the
+@@ -126,3 +185,142 @@ def test_a_leftover_the_device_wont_remove_fails_and_the_rest_goes_on_unless_the
          c.dev.on(command, gone)
      lost = c.step.apply(c.run, plan, c.earlier)
      assert [each.ok for each in lost] == [False, False] and lost[1].message == f"retroarch: {NOT_ATTEMPTED}"
@@ -2142,6 +2252,14 @@ index 0206fd7..87c98c5 100644
 +        step.apply(b.run, step.plan(b.run, b.earlier), b.earlier)
 +        assert b'cheevos_password = "v"\n' in b.dev.remote_files[CFG_PATH]
 +    assert count.read_text() == "x"
++
++
++def test_a_private_key_reap_can_only_note_asks_for_no_secret(tmp_path):
++    keys = {"ra_token": "secret:gone", "firmware_settings_nickname": "secret:gone"}
++    config = "apps: {melonds: {install: true, raw: {me.magnum.melonds_preferences.xml: %s}}}\n" % json.dumps(keys)
++    b = melonds_bench(tmp_path, config)
++    [problem] = b.step.plan(b.run, b.earlier).problems
++    assert "firmware_settings_nickname: there is no secrets.yaml" in problem
 +
 +
 +def test_an_app_that_isnt_on_the_device_looks_nothing_up(tmp_path):
@@ -2312,4 +2430,5 @@ index b57f973..816aaa7 100644
 
 - A fresh review that tries to make a secret show in output, a log, a process list, a record or a file left behind.
 - `reap plan`, `apply`, `config show` and `doctor` on the simulated handheld with each form.
-- `tasks/backlog.md`: the lines this settles go, the leftovers come.
+- `tasks/backlog.md`: lines 196 (this piece), 280 (the mask) and 1012 (the YAML error) go, 78 loses `netplay_nickname`, 618 keeps only the
+  refused `rm`; the leftovers come.
