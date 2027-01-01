@@ -267,6 +267,7 @@ This is what reap reads to decide where an app's places are and how they can mov
 | device offline, unauthorized, or none connected | the run stops before changing anything |
 | resolver or download error | that app fails and the others carry on |
 | a folder in reap's APK, core or signer cache (`var/cache/apks/`, `var/cache/cores/`, `var/cache/signers/`) can't be read or written | that app or core fails, and the others carry on. The exception is the device's own signer folder (`var/cache/signers/<serial>/`) when it exists but can't be written: the `adb pull` into it fails, and a failed pull stops the device, as a lost device does |
+| a folder in reap's theme cache (`var/cache/themes/`) can't be read or written | the theme is a problem, and the app's other settings carry on |
 | a folder in reap's pack cache (`var/cache/packs/`) can't be read or written | that device stops, because every app needs the pack |
 
 ## Safety rules
@@ -295,6 +296,8 @@ var/
     apks/index.json                URL → sha256, ETag, Last-Modified
     cores/<abi>/<build>-<crc>.so   extracted, CRC-checked cores; only the latest version of each build is kept
     signers/<serial>/<package>-<versionCode>.json   signers of installed copies (signer check)
+    themes/<app>/<theme>/          a theme downloaded from a frontend's own list, whole; kept until you remove it (writing.md)
+    themes/<app>.part/             one on its way there, removed however the download ends
   devices/<serial>/state.json      what reap did to this device
   devices/<serial>/library.json    what your copy tool last had left to copy, and its speed (library.md)
   devices/<serial>/library.lock    held while a copy runs (library.md)

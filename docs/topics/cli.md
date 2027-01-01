@@ -70,7 +70,7 @@ The workspace is the folder reap works in. It is the current directory unless yo
 | `config.yaml` | your config ([configuration.md](configuration.md)). Optional: without it a device gets the systems its chipset's profile picks ([defaults.md](defaults.md#chipset-profiles)), and one with no such profile gets only Obtainium and any extra APKs | your choice |
 | `secrets.yaml` | the secrets your config names ([configuration.md](configuration.md#secrets)). Optional | never: reap refuses to read it where git doesn't ignore it |
 | `extra-apks/` | APKs you supply ([install.md](install.md#extra-apks)) | never |
-| `themes/` | ES-DE themes for reap to copy to your handhelds, one folder each, by the theme's name ([settings.md](settings.md#es-des-theme)). Optional | your choice: each is its author's work, and can be hundreds of MB |
+| `themes/` | ES-DE themes for reap to copy to your handhelds, one folder each, by the theme's name ([settings.md](settings.md#es-des-theme)). Optional: reap downloads one that isn't here, where ES-DE's own list has it | your choice: each is its author's work, and can be hundreds of MB |
 | `var/` | cache and per-device state ([install.md](install.md#state-and-cache)) | never |
 
 If you keep your workspace in git, add `secrets.yaml`, `extra-apks/` and `var/` to `.gitignore`.

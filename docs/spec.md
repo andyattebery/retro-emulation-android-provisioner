@@ -6,7 +6,7 @@ change it here first and then in its topic doc. Every fact lives in exactly one 
 only summarises. How the code is organised is in [architecture.md](architecture.md).
 
 **Status:** revision 1 covers installation (features 1–11). Revision 2, app settings (features 12–14), is specified and
-partly built, and so is copying your library (feature 15). Updated 2026-12-31.
+partly built, and so is copying your library (feature 15). Updated 2027-01-01.
 
 - **Declaring settings (12) is built:** `settings.json`, the default scheme, validation of settings, overrides, an app's own
   keys, secrets by name, an account, ES-DE's theme, a core's options and `data_folder`, `reap config show`,
@@ -25,7 +25,8 @@ partly built, and so is copying your library (feature 15). Updated 2026-12-31.
   - the controller mode, and the controller binds and hotkeys, with the key or the file that ties an app's buttons to the pad;
   - the folders: one to pick, such as a ROM folder for each enabled system, stays listed until the app holds it;
   - RetroArch's per-core and per-system files, and ES-DE's emulator for each enabled system;
-  - ES-DE's theme and its choices, for a theme that is on the device or in your workspace's `themes/`, from where it is copied, and its ScreenScraper account;
+  - ES-DE's theme and its choices, for a theme that is on the device, or that reap copies there from your workspace's `themes/` or downloads from the
+    list ES-DE's own downloader uses; and its ScreenScraper account;
   - a core's own options, for the core or for one system on it, in RetroArch's options files; one you changed on the device since
     is left;
   - the resolution of the Nintendo 64, Jaguar and Saturn cores, which reaches each as one of its own options;
@@ -290,7 +291,8 @@ checked, and on which device.
     without one and none is there.
   - An app that lets you move its own data folder takes `data_folder`, for example `Emulators/PPSSPP`.
   - ES-DE's theme is `apps.esde.theme`: the theme's name, and its variant, colour scheme, font size, aspect ratio and
-    transitions, each by the name the theme itself gives it. A theme you keep in `themes/` in your workspace, reap puts on the device.
+    transitions, each by the name the theme itself gives it. A theme you keep in `themes/` in your workspace, reap puts on the device. Any other it
+    downloads from the list ES-DE's own downloader uses, once, and then puts there too.
   - When a folder changes, `plan` warns about files left in the old folder, and
     `reap apply --move-files` moves them, but nothing out of a ROM folder it knows, nor, with `folders.roms: none`, out of
     one that may hold your games.
@@ -314,7 +316,7 @@ checked, and on which device.
   - an account is yours and not an app's, so it is written once, and a password without its user name is caught before anything
     reaches a device;
   - a theme's choices are in no list but the theme's own, so they are checked in `plan`, against the theme itself: the one on the
-    device, or the one reap is to copy there;
+    device, or the one reap is to copy there, which `plan` therefore downloads;
   - a system's option for a core it no longer runs on is unused and not an error, because the waterfall has no unset: a line a
     lower tier set would otherwise fail every switch of the system's core.
 - **Details:** [settings.md](topics/settings.md), [configuration.md](topics/configuration.md)
@@ -388,8 +390,9 @@ checked, and on which device.
     system. Such a file that isn't there is created, holding only the keys whose wanted value differs from
     what applies without the file. `plan` says why beside a value reap worked out.
   - ES-DE's theme is written once its folder is on the device, each choice checked against what that theme declares. One that isn't
-    there and is in your workspace's `themes/` is copied first, never over a theme that is there, and only where it fits. Any other is
-    yours to download in ES-DE: one instruction, listed until it is there.
+    there is copied first, never over a theme that is there, and only where it fits: from your workspace's `themes/`, or else from
+    the computer's cache, into which `plan` downloads a theme that ES-DE's own theme list names. reap takes the newest version once and keeps it. One the list
+    doesn't have is yours to get: one instruction, listed until it is there.
   - A folder that only the app's own picker can grant is an instruction. It stays listed until the app holds the folder,
     where reap can read the pick back. reap creates each folder it moves a place to first, before the pick or the key that
     moves it. An app that takes its ROM folder by a pick, or by hand, is asked for each enabled system's own, such as
@@ -424,6 +427,8 @@ checked, and on which device.
   - ES-DE replaces the name of a theme it can't find with its own default, so a name written too early would be undone and
     listed again on every run;
   - a theme is copied under another name and named once it is whole, so ES-DE never loads half of one;
+  - a theme's author publishes it for download, and reap gets it where ES-DE's own downloader does: the list's address is read from ES-DE's source
+    (feature 13), and reap redistributes nothing;
   - a core's options are what you try out in RetroArch's menu while a game runs, so what you settled on there stays;
   - a changed file can be put back.
 - **Details:** [writing.md](topics/writing.md), [configuration.md](topics/configuration.md#secrets)
