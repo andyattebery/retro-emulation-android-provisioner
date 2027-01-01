@@ -1,5 +1,5 @@
-"""What earlier runs left that holds a secret (docs/topics/writing.md#secrets): the originals reap kept before it emptied the secrets in
-them, and the copies of a run that was stopped. `plan` lists them, and `apply` sees to them before the settings step's other work."""
+"""What earlier runs left (docs/topics/writing.md#secrets): the originals reap kept before it emptied the secrets in them, and the copies of a
+run that was stopped, a theme's among them (reap.settings.theme_copy). `plan` lists them, and `apply` sees to them before the settings step's other work."""
 
 from __future__ import annotations
 
@@ -137,7 +137,7 @@ def clear(dev: DeviceLike, left: Leftovers) -> list[Outcome]:
             outcomes.append(Outcome(False, f"{original.app}: can't empty {original}: {exc.strerror}"))
     for app, path in left.device:
         try:
-            dev.shell(f"rm -f {shlex.quote(path)}")
+            dev.shell(f"rm -rf {shlex.quote(path)}")  # a theme's is a folder
             outcomes.append(Outcome(True, f"{app}: removed {posixpath.basename(path)}, {_LEFT}"))
         except DeviceError as exc:
             outcomes.append(Outcome(False, f"{app}: {posixpath.basename(path)}, {_LEFT}: {exc}"))

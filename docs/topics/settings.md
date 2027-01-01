@@ -407,10 +407,16 @@ apps:
       transitions: automatic
 ```
 
-- **The theme has to be on the device.** `linear-es-de` ships in ES-DE. Any other you download in ES-DE first: until its folder is
-  there, `plan` lists that as yours to do, and nothing of the theme is written
-  ([writing.md](writing.md#a-frontends-theme)).
-- **`name`** is the folder's name, as ES-DE's downloader makes it, in any case. A name ES-DE passes over, `themes-list` or one that ends
+- **The theme has to be on the device.** `linear-es-de` ships in ES-DE. Any other gets there one of two ways:
+  - **From your computer:** put the theme's folder in `themes/` in your workspace, as `themes/slate-es-de/`, with its
+    `capabilities.xml` at the top of it. `reap apply` copies it to each handheld that names it and hasn't got it
+    ([writing.md](writing.md#a-theme-copied-from-your-computer)).
+  - **In ES-DE:** you download it there. Until its folder is on the device, `plan` lists that as yours to do, and nothing of the
+    theme is written ([writing.md](writing.md#a-frontends-theme)).
+- **reap never updates or replaces a theme that is on the device.** To have it copy a newer one, remove the folder on the device and run
+  `reap apply`. ES-DE's downloader doesn't know a theme reap copied, and lists it as not downloaded. Download it there too, and ES-DE takes
+  its downloader's copy, and so does reap.
+- **`name`** is the folder's name, as ES-DE's downloader makes it or as it is in your `themes/`, in any case. A name ES-DE passes over, `themes-list` or one that ends
   in `disabled`, is refused.
 - **The choices take the names the theme itself declares** in its `capabilities.xml`, which aren't always the ones ES-DE shows on screen:
 
@@ -420,7 +426,7 @@ apps:
   | `aspect_ratio` | a name the theme declares, or `automatic` where it declares any |
   | `transitions` | a profile the theme declares; `automatic`; or one of ES-DE's own, `builtin-instant`, `builtin-slide` and `builtin-fade`, unless the theme switches that one off |
 
-  They are checked against the theme on the device, so a wrong one shows in `plan`, with the names there are. One the theme keeps from
+  They are checked against the theme on the device, or the one in your `themes/` that is to be copied, so a wrong one shows in `plan`, with the names there are. One the theme keeps from
   being chosen is refused too: ES-DE goes to it by itself, as for a game with no media.
 - **A choice you leave out** stays as ES-DE has it. One the theme hasn't got, left from another theme, does nothing: ES-DE picks for itself.
 - **No built-in value:** reap leaves ES-DE's theme alone until you name one.

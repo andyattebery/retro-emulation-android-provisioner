@@ -39,8 +39,9 @@ class FakeDevice:
     """A scripted device, its files in `remote_files` and `remote_dirs`. It answers a command a test gave a handler (`on`), and:
 
     - `getprop`, `pm list packages` and `dumpsys package`, from `props`, `packages` and `dumpsys`;
-    - `mkdir -p`; `cp` with no flags; `mv`, onto a path that isn't there; `mv -n`; and `rm -f`, of a `.reap-tmp` copy only,
-      each listed in `deleted`;
+    - `mkdir -p`; `cp` with no flags; `mv`, onto a path that isn't there; `mv -n`; and `rm -f` and `rm -rf`, of a `.reap-tmp` copy only,
+      each file listed in `deleted`;
+    - `df -k`, with `free` bytes free on whatever storage;
     - `ls -A1`; `find <folder> -type f`, with each file's size; `stat -c %s`; and `cmp -s`, for some pairs;
     - `if [ -e … ]` with an `echo`, and `if [ ! -e … ]` with one of the commands above;
     - `if cd <folder> …`, Obtainium's app list: the `.json` files in it, or that there is no such folder;
@@ -74,6 +75,7 @@ class FakeDevice:
         self.deleted: list[str] = []
         self.reads: list[str] = []
         self.streams: list[list] = []
+        self.free = 64 * 10**9
         self._handlers: list[tuple[str, Callable[[str], str]]] = []
 
     def on(self, prefix: str, handler: Callable[[str], str]) -> None:
@@ -94,7 +96,7 @@ class FakeDevice:
         if command.startswith("dumpsys package "):
             package = command.split()[-1]
             return self.dumpsys.get(package, f"Unable to find package: {package}\n")
-        if command.startswith(("mkdir -p ", "cp ", "rm -f ", "ls -A1 ", "mv ", "if [ ! -e ")):
+        if command.startswith(("mkdir -p ", "cp ", "rm -f ", "rm -rf ", "ls -A1 ", "mv ", "if [ ! -e ")):
             words, _, then = command.partition(" && ")
             said = [self._on_files(shlex.split(each)) for each in (words, then) if each]
             if None not in said:
@@ -116,6 +118,9 @@ class FakeDevice:
                 asked, inside = words[1], f"{self._real(words[1])}/"  # it prints the folder by the name it was given
                 files = [(path, data) for path, data in self.remote_files.items() if path.startswith(inside)]
                 return "".join(f"{len(data)} {asked}/{path.removeprefix(inside)}\n" for path, data in files)
+        if command.startswith("df -k ") and len(command.split()) == 3:
+            return ("Filesystem     1K-blocks     Used Available Use% Mounted on\n"
+                    f"/dev/fuse      112345678 {112345678 - self.free // 1024} {self.free // 1024}  42% /storage/emulated\n")
         raise AssertionError(f"FakeDevice: unexpected shell command {command!r}")
 
     def _real(self, path: str) -> str:
@@ -139,9 +144,16 @@ class FakeDevice:
             return ""
         if words[:3] == ["stat", "-c", "%s"] and len(words) == 4:
             return f"{len(self.remote_files[words[3]])}\n"
-        if words[0] == "rm" and len(words) == 3 and words[2].endswith(".reap-tmp"):
+        if words[:2] == ["rm", "-f"] and len(words) == 3 and words[2].endswith(".reap-tmp"):
             if self.remote_files.pop(words[2], None) is not None:
                 self.deleted.append(words[2])
+            return ""
+        if words[:2] == ["rm", "-rf"] and len(words) == 3 and words[2].endswith(".reap-tmp"):
+            gone = [path for path in self.remote_files if path == words[2] or path.startswith(words[2] + "/")]
+            self.deleted += gone
+            for path in gone:
+                del self.remote_files[path]
+            self.remote_dirs -= {path for path in self.remote_dirs if path == words[2] or path.startswith(words[2] + "/")}
             return ""
         if words[0] == "ls" and len(words) == 3:
             inside = words[2].rstrip("/") + "/"
@@ -187,6 +199,12 @@ class FakeDevice:
         return gen()
 
     def push(self, local: Path, remote: str) -> None:
+        """As adb does, a folder goes into one that is there, under its own name, and else is the one named."""
+        if Path(local).is_dir():
+            into = f"{remote}/{Path(local).name}" if self.exists(remote) else remote
+            for each in sorted(path for path in Path(local).rglob("*") if path.is_file()):
+                self.push(each, f"{into}/{each.relative_to(local).as_posix()}")
+            return
         self.pushed[remote] = self.remote_files[self._real(remote)] = Path(local).read_bytes()
 
     def pull(self, remote: str, local: Path) -> None:

@@ -297,12 +297,13 @@ class Shader:
 class ThemeKeys:
     """How a frontend is told which theme to use (docs/topics/scanning.md#appyaml-the-mapping): in `file`, the key that holds the
     theme's `name` and the one of each of its `choices`; `folders`, the places it keeps themes in, the one it prefers first;
-    `describes`, the file in a theme's folder that declares its choices; and `by_hand`, where in the app you get a theme."""
+    `copy_to`, the one of them reap copies a theme to; `describes`, the file in a theme's folder that declares its choices; and `by_hand`, where in the app you get a theme."""
 
     file: str
     name: tuple[str, ...]
     choices: dict[str, tuple[str, ...]]
     folders: tuple[str, ...]
+    copy_to: str
     describes: str
     by_hand: str
 
@@ -320,6 +321,8 @@ class ThemeKeys:
         if not isinstance(self.folders, (list, tuple)) or not self.folders or not all(isinstance(place, str) for place in self.folders):
             raise ValueError(f"folders is a list of places, not {self.folders!r}")
         object.__setattr__(self, "folders", tuple(self.folders))
+        if self.copy_to not in self.folders:
+            raise ValueError(f"copy_to is one of folders, not {self.copy_to!r}")
 
     def keys(self) -> tuple[tuple[str, ...], ...]:
         return self.name, *self.choices.values()

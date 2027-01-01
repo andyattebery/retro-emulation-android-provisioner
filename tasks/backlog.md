@@ -199,9 +199,10 @@ From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-w
 - 2026-12-31 esde theme selected → piece 6's plan (the theme, fetched), which has the themes at hand: read the `capabilities.xml` of each theme in ES-DE's list with
   `read_capabilities`. Only the three in ES-DE's source were, and a file ES-DE's parser takes and Python's doesn't (a repeated attribute, a second
   root) is a problem line today. (src/reap/appdata/themes.py)
-- 2026-12-31 esde-settings design → the pieces that build them (5, 5 and 2): three device checks, not in `docs/topics/devices.md` yet since those pieces
-  aren't built: ES-DE loads a theme adb copied into its data folder; a theme on an exFAT card doesn't slow ES-DE; ES-DE scrapes with an account reap
+- 2026-12-31 esde-settings design → piece 2, which builds it: one device check, not in `docs/topics/devices.md` yet: ES-DE scrapes with an account reap
   wrote. (plans/2026-12-31-esde-settings-design.md, "Device checks")
+- 2026-12-31 esde theme copied → the first theme copied to a handheld: checks 80 and 81, that ES-DE loads it and `df` prints what reap reads, and that one on a card doesn't
+  slow ES-DE; and how long a real theme of some thousand files takes over adb, which nobody has timed. (docs/topics/devices.md, "Open checks")
 - 2026-12-31 esde-settings design → piece 6's plan (the theme, fetched): how reap fetches from `git.es-de.org`, where ES-DE's list keeps Modern and
   Slate for Android. (plans/2026-12-31-esde-settings-design.md, "The three ways")
 - 2026-12-26 library copy 2 → the first `plan` with a library and a handheld: how long the report takes with a real device's side in it
@@ -526,6 +527,12 @@ From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-w
   (tasks/2026-12-31-esde-settings-research.md, section 4)
 - 2026-12-31 esde-settings design → anyone, if people ask for it: updating or removing a theme reap copied. reap copies one only where none is
   there. (plans/2026-12-31-esde-settings-design.md, "Not in these pieces")
+- 2026-12-31 esde theme copied → whoever meets it: a theme's copy that was stopped isn't looked for in a data folder ES-DE has left since, and can be hundreds of MB.
+  (src/reap/settings/theme_copy.py, `left_themes`)
+- 2026-12-31 esde theme copied → whoever next works on `--move-files`: where the old data folder can't be listed, its pick is held back, and the theme's line still says to pick it. The
+  problem beside it says why. (src/reap/settings/moving.py, `_left`; src/reap/settings/theme_copy.py, `theme_copy`)
+- 2026-12-31 esde theme copied → whoever adds a lock for each device (the line on a second `apply`, under "From secrets by name"): a theme's copy takes minutes, so it gains the most; until then the docs say to
+  run nothing else meanwhile. (src/reap/settings/theme_copy.py, `copy_theme`)
 - 2026-12-31 esde theme selected → anyone, if someone needs it: one handheld can't opt out of a theme the config's top level names, since the tiers have no
   "unset"; its profile can only name another. (docs/topics/configuration.md, "Merging")
 - 2026-12-31 esde-settings design → whoever next extends a scanner's secrets rule: one flag means both "never printed" and "must be named in the

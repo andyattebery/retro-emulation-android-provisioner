@@ -172,7 +172,7 @@ def test_a_leftover_the_device_wont_remove_fails_and_the_rest_goes_on_unless_the
         refusals.clear()
         return ""
 
-    b.dev.on("rm -f ", remove)
+    b.dev.on("rm -rf ", remove)
     b.dev.on("true", alive)
     outcomes = b.step.apply(b.run, plan, b.earlier)
     assert not outcomes[0].ok and outcomes[0].message.endswith("a copy that a stopped run left: refused")
@@ -184,7 +184,7 @@ def test_a_leftover_the_device_wont_remove_fails_and_the_rest_goes_on_unless_the
     c = nova_bench(tmp_path / "lost")
     c.dev.remote_files[f"{CFG_PATH}.reap-tmp"] = b"x"
     plan = c.step.plan(c.run, c.earlier)
-    for command in ("rm -f ", "true"):
+    for command in ("rm -rf ", "true"):
         c.dev.on(command, gone)
     lost = c.step.apply(c.run, plan, c.earlier)
     assert [each.ok for each in lost] == [False, False] and lost[1].message == f"retroarch: {NOT_ATTEMPTED}"

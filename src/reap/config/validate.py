@@ -564,7 +564,7 @@ def _check_data_folder(value, here, app, problems, apps) -> None:
 
 def _check_theme(value, path, app, problems, apps) -> None:
     """A tier's `apps.<app>.theme`, for an app whose mapping has a theme block (docs/topics/settings.md#es-des-theme): its name and its
-    choices by their form. Whether the theme is there and has them is for the settings step to see on the device."""
+    choices by their form. Whether there is such a theme and it has them is for the settings step to see."""
     try:
         mapping = apps.mapping(app)
     except ConfigError:  # one that doesn't load is that app's problem in `plan`

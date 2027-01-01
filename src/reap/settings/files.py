@@ -15,6 +15,7 @@ from reap.appdata import Facts, Key, Mapping, find_key, same_value
 from reap.device.adb import DeviceLike, MissingFile
 from reap.device.staged import staged
 from reap.errors import DeviceError
+from reap.library.check import size
 from reap.library.step import ArtworkFolder
 from reap.run import Asked
 from reap.settings.arriving import Arriving
@@ -126,6 +127,33 @@ class Copies:
     arriving: int = 0
 
 
+@dataclass(frozen=True)
+class ThemeCopy:
+    """A theme of yours to copy to the device (writing.md#a-theme-copied-from-your-computer): `name`, its folder's, which is `source` on the
+    computer and goes into `folder`, the app's for themes. `files` holds each file's path under `source` with its size, the one that says
+    it is a theme last. `waits` is what has to come before the copy, in words; None when nothing has to."""
+
+    name: str
+    source: Path
+    folder: str
+    files: dict[str, int]
+    waits: str | None = None
+
+    @property
+    def target(self) -> str:
+        return f"{self.folder}/{self.name}"
+
+    @property
+    def size(self) -> str:
+        return size(sum(self.files.values()))
+
+    def line(self, app: str) -> str:
+        """What `plan` prints of it."""
+        count = f"{len(self.files):,} file{'' if len(self.files) == 1 else 's'}"
+        waits = f"; {self.waits}" if self.waits is not None else ""
+        return f"  {'copy theme':<16} {app:<14} {self.name} -> {self.folder}   ({self.size}, {count}{waits})"
+
+
 @dataclass
 class AppWork:
     """What the step does for one app. `found` maps a place to the folder where its marker, grant or key put it
@@ -149,7 +177,8 @@ class AppWork:
     maps a core options file to its options that are as wanted already and aren't on record so: `plan` lists it and `apply` records
     them. `in_effect` maps each options file's path to the options in effect for it, each with whether you typed it for that file, and `right`
     holds the paths of those that need nothing written: all is as the config wants. `arriving` holds the system files your library is
-    about to bring, which count as there, and those that are late, which don't. `left` are the copies a stopped run left beside the app's files."""
+    about to bring, which count as there, and those that are late, which don't. `left` are the copies a stopped run left beside the app's files.
+    `theme` is a theme of yours to copy to the device before its keys are written."""
 
     key: str
     package: str
@@ -184,6 +213,7 @@ class AppWork:
     right: set[str] = field(default_factory=set)
     arriving: Arriving = field(default_factory=Arriving)
     left: list[str] = field(default_factory=list)
+    theme: ThemeCopy | None = None
 
 
 def _lost(dev: DeviceLike) -> bool:
@@ -199,6 +229,17 @@ def _lost(dev: DeviceLike) -> bool:
 def _listing(dev: DeviceLike, folder: str) -> list[str]:
     """What a folder holds, by name: each file and folder `ls -A1` lists, hidden ones too."""
     return [name for name in dev.shell(f"ls -A1 {shlex.quote(folder)}").splitlines() if name]
+
+
+def _files_in(dev: DeviceLike, folder: str) -> dict[str, int]:
+    """Each file in a folder that is there and in its subfolders, by its path under it, with its size."""
+    got = {}
+    for line in dev.shell(f"find {shlex.quote(folder)} -type f -exec stat -c '%s %n' {{}} +").split("\n"):
+        size_, _, path = line.partition(" ")
+        name = path.removeprefix(f"{folder}/")
+        if size_.isdecimal() and name != path:
+            got[name] = int(size_)
+    return got
 
 
 class Reads:

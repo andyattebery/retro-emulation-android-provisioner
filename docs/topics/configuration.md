@@ -230,7 +230,7 @@ reap validates each tier and each device's merged result before doing anything:
 - **A theme:** `apps.<app>.theme` is for an app whose mapping has a `theme` block, which is ES-DE alone
   ([settings.md](settings.md#es-des-theme)). In each tier it holds only `name`, `variant`, `color_scheme`, `font_size`, `aspect_ratio` and
   `transitions`, each text, so quote an aspect ratio; `name` is a folder's name, not a path, and not one the app passes over. Once the
-  tiers merge, a choice needs a `name`. Whether the theme has the choice is checked on the device, in `plan`.
+  tiers merge, a choice needs a `name`. Whether the theme has the choice is checked against the theme, in `plan`.
 - **A core's options:** `cores.<core>.options` is checked in each tier against the core's stored options, and
   `systems.<system>.options`, once the tiers merge, against those of the core the system then runs on
   ([settings.md](settings.md#a-cores-options)). So a mistake in a system's options, in a profile that matches no connected device, shows only

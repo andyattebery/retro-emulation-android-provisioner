@@ -226,7 +226,7 @@ def read_capabilities(text: str, words: ThemeWords) -> Theme:
 
 def theme_line(themes: Themes, key: str, value: Any) -> str | None:
     """What is wrong with one line of a config's `apps.<app>.theme` by its form, or None: each is text, and the theme's name is a
-    folder's that the frontend takes for a theme. Whether the theme has a choice is for the theme on the device to say."""
+    folder's that the frontend takes for a theme. Whether the theme has a choice is for the theme itself to say."""
     if not isinstance(value, str) or not value:
         return f"expected text, not {value!r}{_QUOTE_IT if isinstance(value, (bool, int, float)) else ''}"
     if key != "name":
