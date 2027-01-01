@@ -85,6 +85,5 @@ class GitTree(Tree):
         self._cache.fetch_files(self._url, self._commit, paths)
 
     def lines_holding(self, texts: Iterable[str], endings: tuple[str, ...], prefix: str = "") -> list[tuple[str, str]]:
-        paths = [path for path in self.paths(prefix) if path.lower().endswith(endings)]
-        self.fetch(paths)
-        return self._cache.lines_holding(self._url, self._commit, texts, paths)
+        self.fetch([path for path in self.paths(prefix) if path.lower().endswith(endings)])
+        return self._cache.lines_holding(self._url, self._commit, texts, endings, prefix)

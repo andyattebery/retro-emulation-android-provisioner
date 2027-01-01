@@ -8,6 +8,7 @@ are fetched in one go.
 from __future__ import annotations
 
 import datetime
+import re
 import subprocess
 from pathlib import Path
 from typing import Callable, Iterable
@@ -140,28 +141,37 @@ class GitCache:
         if missing & self._missing(repo, commit):
             raise ScanError(f"{url}: the files of {commit[:7]} didn't arrive")
 
-    def lines_holding(self, url: str, commit: str, texts: Iterable[str], paths: Iterable[str]) -> list[tuple[str, str]]:
-        """(path, line) for each line that holds one of `texts`, in `paths`, files of `commit` already
-        fetched. One git call reads them all, where reading each would take two calls a file. A file that isn't in the
-        cache is a ScanError, not a download."""
-        wanted = set(paths)
+    def lines_holding(self, url: str, commit: str, texts: Iterable[str], endings: Iterable[str], prefix: str = "") -> list[tuple[str, str]]:
+        """(path, line) for each line that holds one of `texts`, in the files of `commit` under `prefix` whose name ends
+        in one of `endings`, in any case: all of them already fetched. One git call reads them all, where reading each
+        would take two calls a file. It is told the prefix and the endings, since hundreds of paths are too long for a
+        command line, and opens no other file. One of them that isn't in the cache is a ScanError, not a download."""
+        wanted = [f"{_as_text(prefix)}*{_in_any_case(ending)}" for ending in endings]
         if not wanted:
-            return []
+            return []  # without a path, git would search every file
         patterns = [part for text in texts for part in ("-e", text)]
-        endings = [f"*{ending}" for ending in sorted({Path(path).suffix for path in wanted})]
         found = self._git(
-            "--no-lazy-fetch", "grep", "--no-color", "--full-name", "--text", "--fixed-strings", "-z", *patterns, commit, "--", *endings,
+            "--no-lazy-fetch", "grep", "--no-color", "--full-name", "--text", "--fixed-strings", "-z", *patterns, commit, "--", *wanted,
             cwd=self.repo_dir(url), nothing_found=1,
         )
         lines = []
         for entry in found.split("\n")[:-1]:
-            path, named, line = entry.partition("\0")  # the rest of a line with a carriage return in it names no path
-            path = path.removeprefix(f"{commit}:")
-            if named and path in wanted:
-                lines.append((path, line))
+            path, named, line = entry.partition("\0")
+            if named and path.startswith(f"{commit}:"):  # the rest of a line with a carriage return in it names no path
+                lines.append((path.removeprefix(f"{commit}:"), line))
         return lines
 
     def _missing(self, repo: Path, commit: str) -> set[str]:
         """The ids of the objects of `commit` that aren't in the cache, as a blob-less fetch leaves its files."""
         listed = self._git("rev-list", "--objects", "--missing=print", commit, cwd=repo)
         return {line[1:] for line in listed.splitlines() if line.startswith("?")}
+
+
+def _as_text(text: str) -> str:
+    """`text` in a git pathspec, where it stands for itself and is no pattern."""
+    return re.sub(r"([\\*?\[:])", r"\\\1", text)
+
+
+def _in_any_case(ending: str) -> str:
+    """`ending` in a git pathspec, in capitals or not."""
+    return "".join(f"[{char.lower()}{char.upper()}]" if char.isalpha() else _as_text(char) for char in ending)

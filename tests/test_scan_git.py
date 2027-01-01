@@ -8,6 +8,7 @@ import pytest
 from reap.errors import ScanError
 from reap.scan.gitcache import GitCache
 from reap.scan.release import highest_tag, tag_release
+from reap.scan.tree import GitTree
 
 pytestmark = pytest.mark.skipif(shutil.which("git") is None, reason="git isn't installed")
 
@@ -224,10 +225,31 @@ def test_lines_holding_gives_the_lines_that_hold_a_text_and_downloads_nothing(tm
     cache = GitCache(tmp_path / "cache")
     cache.fetch(url, "refs/heads/main", commit)
     with pytest.raises(ScanError, match="grep"):  # nothing is fetched yet, and it fetches nothing itself
-        cache.lines_holding(url, commit, ["bee"], ["a.txt", "dir/b.txt"])
+        cache.lines_holding(url, commit, ["bee"], [".txt"])
     cache.fetch_files(url, commit, ["a.txt", "dir/b.txt", "c.TXT"])
     _git(cache.repo_dir(url), "config", "color.ui", "always")  # as a maintainer's own git may have it
     # not d.md, which holds one and wasn't asked for
-    assert cache.lines_holding(url, commit, ["bee", "tw"], ["a.txt", "dir/b.txt", "c.TXT"]) == [("a.txt", "two"), ("c.TXT", "bee: \0 and"), ("dir/b.txt", "bee")]
-    assert cache.lines_holding(url, commit, ["b.e"], ["a.txt", "dir/b.txt"]) == []  # a text, not a pattern
-    assert cache.lines_holding(url, commit, ["bee", "tw"], ["a.txt"]) == [("a.txt", "two")] and cache.lines_holding(url, commit, ["bee"], []) == []
+    assert cache.lines_holding(url, commit, ["bee", "tw"], [".txt"]) == [("a.txt", "two"), ("c.TXT", "bee: \0 and"), ("dir/b.txt", "bee")]
+    assert cache.lines_holding(url, commit, ["b.e"], [".txt"]) == []  # a text, not a pattern
+    assert cache.lines_holding(url, commit, ["bee", "tw"], [".txt"], "dir/") == [("dir/b.txt", "bee")] and cache.lines_holding(url, commit, ["bee"], []) == []
+
+
+def test_a_tree_searches_only_the_files_it_fetched_in_an_empty_cache(tmp_path, upstream):
+    names = ("src/x.cpp", "src/y.CPP", "src/deep/z.h", "src/n.md", "src2/x.cpp", "external/x.cpp", "s[r]c/x.cpp", ".cpp")
+    for number, name in enumerate(names):
+        (upstream / name).parent.mkdir(parents=True, exist_ok=True)
+        (upstream / name).write_text(f"call {number}\n")
+    _git(upstream, "add", ".")
+    _git(upstream, "commit", "--quiet", "-m", "three")
+    url, commit = upstream.as_uri(), _git(upstream, "rev-parse", "main")
+
+    def found(endings, prefix=""):
+        cache = GitCache(tmp_path / f"cache of {prefix} {' '.join(endings)}".replace("/", ""))
+        cache.fetch(url, "refs/heads/main", commit)
+        return [path for path, _line in GitTree(cache, url, commit).lines_holding(["call"], endings, prefix)]
+
+    assert found((".cpp", ".h"), "src/") == ["src/deep/z.h", "src/x.cpp", "src/y.CPP"]  # not external/x.cpp, which isn't in the cache
+    assert found((".cpp",), "src") == ["src/x.cpp", "src/y.CPP", "src2/x.cpp"]  # a text, not a folder
+    assert found((".cpp",), "s[r]c/") == ["s[r]c/x.cpp"]  # nor a pattern
+    assert found((".cpp",)) == [".cpp", "external/x.cpp", "s[r]c/x.cpp", "src/x.cpp", "src/y.CPP", "src2/x.cpp"]  # not src/n.md
+    assert found((".cpp",), "nothing/") == found(()) == []
