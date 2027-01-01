@@ -1107,3 +1107,11 @@ From core options piece 6, a mapping per core, 2026-12-26 (`tasks/2026-12-26-cor
   core can't take, from before this piece. (src/reap/settings/scoped.py, `_layered`)
 - 2026-12-26 core-options mapping → anyone, if people ask for it: `reap config show` doesn't say what `auto` comes to for a core; `plan` does, on the line that writes it. (src/reap/settings/rules.py, `answers`)
 - 2026-12-26 core-options mapping → whoever maps a core that runs several systems: `auto` gives it something only where all its stored systems share one frame. (src/reap/settings/rules.py, `core_fit`)
+
+From whether Obtainium can be configured, 2026-12-31 (`tasks/2026-12-31-obtainium-settings-research.md`):
+- 2026-12-31 obtainium-settings → the next change to the Obtainium import: clearing Obtainium's data goes unseen, though the docs say it is noticed. Obtainium adds itself to its list at its
+  first start, so the list isn't empty as `EMPTIED` wants, and the entries on record still count as arrived. Read in the code, not run. (src/reap/obtainium/step.py, `_reason` and `arrived`;
+  docs/topics/obtainium.md, "When it is sent")
+- 2026-12-31 obtainium-settings → once Obtainium has a scanner: the facts about its app list, typed in `applist.py` from a reading by hand, can come from its scan. (src/reap/obtainium/applist.py)
+- 2026-12-31 obtainium-settings → before piece 3 of `plans/2026-12-31-obtainium-settings-design.md` is built, whoever has a handheld out: its check A, that Android's picker shows a file adb
+  put in `Download` and Obtainium takes its settings, with the taps counted. No token in it. (the design, "What has to be seen on a device")
