@@ -221,5 +221,5 @@ These settings are **ignored**, because they don't change which APK is chosen:
   not the entry's.
 - **GitHub API:** requests get `Accept: application/vnd.github+json` in place of the browser's `Accept`.
   The anonymous limit is 60 requests an hour, and `GITHUB_TOKEN` in the environment raises it. Only `reap doctor` asks with another token, each
-  one your config has for [Obtainium](obtainium.md#your-github-token), and then not with that one. A token with a line break or a character outside ASCII in it is never sent, and the error doesn't quote it. Each
+  one your config has for [Obtainium](obtainium.md#your-github-token), and then not with that one. A token no header can hold, such as one with a line break, is never sent, and the error doesn't quote it. Each
   entry is resolved once per run and the result is shared by every device.

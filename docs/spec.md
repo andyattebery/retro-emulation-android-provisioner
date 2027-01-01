@@ -207,7 +207,7 @@ checked, and on which device.
   reap can't read the list, it says so and goes by its record of what it sent.
 
   `obtainium.github_token` names a GitHub token for Obtainium's own update checks, as a secret (feature 12). It is never filled in from the
-  `GITHUB_TOKEN` reap itself uses. `reap doctor` asks GitHub with each different one in your config and says how much is left, or that GitHub refuses it. reap can't
+  `GITHUB_TOKEN` reap itself uses. `reap doctor` asks GitHub with each different one in your config, but for one a command gives, and says how much is left, or that GitHub refuses it. reap can't
   hand it to Obtainium yet, and `plan` says so.
 - **Why:** the device can then keep itself updated without a computer, as the pack intends. A new pack
   release can only be taken up by importing its entries again, so reap sends them as published rather

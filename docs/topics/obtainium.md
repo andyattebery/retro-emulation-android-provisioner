@@ -168,7 +168,7 @@ obtainium:
   would hand Obtainium yours, with all it may do.
 - **reap can't hand it to Obtainium yet.** `plan` says so in a note, where Obtainium is on the device or about to be, and `apply`, which prints the plan first, with it. Neither looks the token up.
 - **`reap doctor`** asks GitHub with each different token in your config, profiles included, by a request of its own that costs nothing of the allowance. It says how much is left, or that
-  GitHub refuses the token. Two names for one token are asked about once. A token that comes from a `command:` isn't asked about, since `reap doctor` runs no command, and one that can't be looked
+  GitHub refuses the token. One that holds a space or a line break is a mistake it names without asking. Two names for one token are asked about once. A token that comes from a `command:` isn't asked about, since `reap doctor` runs no command, and one that can't be looked
   up is in its `secrets` lines.
 
 **To make one:** on GitHub, Settings > Developer settings > Personal access tokens > Fine-grained tokens > Generate new token. Give it no permissions: any token reads public
