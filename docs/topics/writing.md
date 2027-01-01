@@ -804,10 +804,12 @@ ES-DE's data folder, the place the mapping's `theme.copy_to` names, and its keys
 - **Only once ES-DE has made `es_settings.xml`,** which is how reap knows where the data folder is, and only once you have picked the data folder your
   config names. Until then the line says what the copy waits for, `; once you have opened esde and it has made es_settings.xml` or
   `; once you have picked its data folder`, and so does the outcome of an `apply`, which copies nothing and is pending.
-- **Staged, then named:** the theme's files are pushed into `<name>.reap-tmp` beside its place, `capabilities.xml` last, since ES-DE takes
-  any folder that holds one for a theme. Each file's size is compared with the one on your computer, and then the folder gets its name.
+  The folder to be picked is where the theme goes, so the line names that one, and the check for room is of its storage.
+- **Staged, then named:** the theme's files are pushed into `<name>.reap-tmp` beside its place, and each one's size is compared with the one on your
+  computer. `capabilities.xml` goes last, once the others are whole, since ES-DE takes any folder that holds one for a theme. Then the folder gets its name.
 - **A copy that fails** is removed, and is an outcome that fails. One that was stopped, by Ctrl-C or a device unplugged, leaves the staged folder.
-  The next run lists it as `remove`, whatever your config says by then, removes it, and starts the copy again.
+  The next run lists it as `remove`, whichever theme your config names by then, removes it, and starts the copy again. One in a data folder ES-DE
+  has left since isn't looked for.
 - **Never over a theme that is there.** Where the data folder's `themes/` has a folder of that name with no `capabilities.xml`, which is no theme to ES-DE,
   `plan` has a problem that says to remove it.
 - **The check for room:** the files' sizes, with 1 GB to be left free on that storage, by what `df` says is free there. The 1 GB covers what a card
@@ -815,7 +817,7 @@ ES-DE's data folder, the place the mapping's `theme.copy_to` names, and its keys
   318.0 MB and internal storage has 1.1 GB free, 1.0 GB of it to be left free: not copied`, and none of its keys is listed.
 - **What is copied** is the whole folder but a `.git` at its top, which a theme got by `git clone` has and ES-DE has no use for. A folder that holds a link
   is a problem that names it: adb would send the link, and shared storage can't hold one.
-- **A theme's folder in `themes/` without a `capabilities.xml`** at its top gets a note, since the theme may be one folder further down, and the
+- **A theme's folder in `themes/` without a `capabilities.xml`,** spelled so, at its top gets a note, since the theme may be one folder further down, and the
   theme stays yours to download.
 
 ### RetroArch's per-core and per-system files

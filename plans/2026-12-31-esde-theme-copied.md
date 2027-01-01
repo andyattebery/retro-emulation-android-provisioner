@@ -28,9 +28,21 @@ Each has its test in Task 2:
 
 1. Ctrl-C in the middle of the copy: no folder ES-DE would take for a theme is left, and the next run starts it again.
 2. The theme on the device goes, or turns up on the computer, between `plan` and `apply`: no key is written for a theme that isn't there, and no copy is made that wasn't listed.
-3. A theme got by `git clone`, or one unpacked a folder too deep.
+3. A theme got by `git clone`, one unpacked a folder too deep, or one whose file is `Capabilities.xml`, which a Mac finds as the right one.
 4. A folder of the theme's name on the device that is no theme: `mv` would put the copy inside it.
-5. Room that goes between `plan` and `apply`.
+5. Room that goes between `plan` and `apply`, or that is wanted on the card ES-DE's data folder is to move to.
+
+## What the pre-flight changed (2026-12-31)
+
+An Opus agent ran the first version on its own clone: the steps did what they say, and seven findings are fixed in the diffs below, each with a test but the last two.
+
+1. `Capabilities.xml` on a disk that ignores case ended `plan` in a traceback: the file is looked for by its very name.
+2. With a data folder still to be picked, the target, the room and what is in the way were the old folder's: they are the new one's, and `picking` is that folder.
+3. Ctrl-C during the look at the files' sizes left a folder ES-DE takes for a theme: `capabilities.xml` is pushed once the rest is whole.
+4. A theme named `….reap-tmp` was copied by one run and removed by the next: it is no theme.
+5. A stopped copy in a data folder ES-DE has left since isn't looked for: the docs say so, and the backlog has it.
+6. A device lost before the copy is not asked again.
+7. Two docstrings said a choice is checked on the device.
 
 ## Files
 
@@ -40,8 +52,8 @@ Each has its test in Task 2:
 | `src/reap/state.py` | `record_theme(app: str, name: str, source: str) -> None`, in the section `themes` |
 | `src/reap/appdata/mapping.py`, `src/reap/data/apps/esde.yaml` | `ThemeKeys.copy_to: str`, one of `folders` |
 | `src/reap/settings/files.py` | `ThemeCopy`; `AppWork.theme`; `_files_in(dev, folder) -> dict[str, int]`, taken out of `system_files._tree` |
-| `src/reap/settings/theme_copy.py` (new) | `on_computer`, `free_on`, `theme_copy`, `left_themes`, `copy_theme`, `CantCopy` |
-| `src/reap/settings/theme.py` | `theme_wanted(reads, keys, given, themes: Path, picking: bool)`, whose `ThemeWanted` has `copy`; `without_theme(files)` |
+| `src/reap/settings/theme_copy.py` (new) | `on_computer`, `holds`, `free_on`, `theme_copy`, `left_themes`, `copy_theme`, `CantCopy` |
+| `src/reap/settings/theme.py` | `theme_wanted(reads, keys, given, themes: Path, picking: str \| None)`, whose `ThemeWanted` has `copy`; `without_theme(files)` |
 | `src/reap/settings/step.py`, `kept.py` | the line in `plan`, the copy in `apply`, the leftovers |
 | `tests/fakes.py` | `push` of a folder, as adb does it; `rm -rf` of a `.reap-tmp`; `df -k`, by `free` |
 
@@ -109,6 +121,32 @@ index 6035f63..568c5cf 100644
  
      def keys(self) -> tuple[tuple[str, ...], ...]:
          return self.name, *self.choices.values()
+diff --git a/src/reap/appdata/themes.py b/src/reap/appdata/themes.py
+index 60f7778..7c7d5dd 100644
+--- a/src/reap/appdata/themes.py
++++ b/src/reap/appdata/themes.py
+@@ -226,7 +226,7 @@ def read_capabilities(text: str, words: ThemeWords) -> Theme:
+ 
+ def theme_line(themes: Themes, key: str, value: Any) -> str | None:
+     """What is wrong with one line of a config's `apps.<app>.theme` by its form, or None: each is text, and the theme's name is a
+-    folder's that the frontend takes for a theme. Whether the theme has a choice is for the theme on the device to say."""
++    folder's that the frontend takes for a theme. Whether the theme has a choice is for the theme itself to say."""
+     if not isinstance(value, str) or not value:
+         return f"expected text, not {value!r}{_QUOTE_IT if isinstance(value, (bool, int, float)) else ''}"
+     if key != "name":
+diff --git a/src/reap/config/validate.py b/src/reap/config/validate.py
+index d9dbff9..38c0bb4 100644
+--- a/src/reap/config/validate.py
++++ b/src/reap/config/validate.py
+@@ -560,7 +560,7 @@ def _check_data_folder(value, here, app, problems, apps) -> None:
+ 
+ def _check_theme(value, path, app, problems, apps) -> None:
+     """A tier's `apps.<app>.theme`, for an app whose mapping has a theme block (docs/topics/settings.md#es-des-theme): its name and its
+-    choices by their form. Whether the theme is there and has them is for the settings step to see on the device."""
++    choices by their form. Whether there is such a theme and it has them is for the settings step to see."""
+     try:
+         mapping = apps.mapping(app)
+     except ConfigError:  # one that doesn't load is that app's problem in `plan`
 diff --git a/src/reap/data/apps/esde.yaml b/src/reap/data/apps/esde.yaml
 index 9fdbc81..823a516 100644
 --- a/src/reap/data/apps/esde.yaml
@@ -274,10 +312,10 @@ index 8314872..2ae0c10 100644
      assert [each.ok for each in lost] == [False, False] and lost[1].message == f"retroarch: {NOT_ATTEMPTED}"
 diff --git a/tests/test_settings_theme_copy.py b/tests/test_settings_theme_copy.py
 new file mode 100644
-index 0000000..4c29b9d
+index 0000000..b6aa7a3
 --- /dev/null
 +++ b/tests/test_settings_theme_copy.py
-@@ -0,0 +1,257 @@
+@@ -0,0 +1,294 @@
 +"""A theme of yours copied to ES-DE's themes folder, on a simulated device (docs/topics/writing.md#a-theme-copied-from-your-computer)."""
 +
 +import pytest
@@ -384,25 +422,47 @@ index 0000000..4c29b9d
 +
 +def test_with_its_data_folder_still_to_be_picked_the_copy_waits_for_the_pick(tmp_path, opened, yours):
 +    b = themed(tmp_path, opened, f"{{name: {NAME}}}, data_folder: Emulators/ES-DE")
-+    assert any("copy theme" in line and "once you have picked its data folder" in line for line in b.plan.lines)
++    line = LINE.replace("/ES-DE/", "/Emulators/ES-DE/").replace("4 files)", "4 files; once you have picked its data folder)")
++    assert line in b.plan.lines
 +    assert set_lines(b.plan) == [] and WAITS in b.plan.notes
 +    outcomes = b.step.apply(b.run, b.plan, b.earlier)
 +    assert Outcome(True, f"esde: {NAME} is copied once you have picked its data folder; do that, then run again", pending=True) in outcomes
 +    assert not opened.pushed and opened.remote_files[ES_SETTINGS] == ES
 +
 +
-+def test_a_data_folder_picked_since_the_plan_gets_the_theme_once_a_plan_says_so(tmp_path, opened, yours):
++@pytest.mark.parametrize("full, fits", [(f"{STORAGE}", True), ("/storage/1234-ABCD", False)])
++def test_the_room_that_counts_is_where_the_data_folder_is_going(tmp_path, opened, yours, full, fits):
++    opened.on(f"df -k {full}", lambda command: "Filesystem 1K-blocks Used Available Use% Mounted on\n/dev/fuse 100 90 10 90% /x\n")
++    opened.remote_files[f"{BY_HAND}/{NAME}/theme.xml"] = b"in the folder ES-DE is to leave"
++    b = themed(tmp_path, opened, f"{{name: {NAME}}}, data_folder: /storage/1234-ABCD/ES-DE")
++    assert any("copy theme" in line for line in b.plan.lines) is fits
++    assert b.plan.problems == ([] if fits else [
++        f"esde: {NAME} needs {SIZE} B and the card has 10.2 KB free, 1.0 GB of it to be left free: not copied"])
++
++
++def test_a_data_folder_picked_since_the_plan_gets_the_theme_and_its_keys_wait_for_a_plan(tmp_path, opened, yours):
 +    theme, new = f"{{name: {NAME}}}, data_folder: Emulators/ES-DE", f"{STORAGE}/Emulators/ES-DE"
 +    b = themed(tmp_path, opened, theme)
 +    opened.grant_table = opened.grant_table.replace("primary%3AES-DE", "primary%3AEmulators%2FES-DE")
 +    opened.remote_files[f"{new}/settings/es_settings.xml"] = opened.remote_files.pop(ES_SETTINGS)
-+    unplanned = Outcome(False, f"esde: copying the theme {NAME} to {new}/themes: not in the plan; run plan again")
-+    assert unplanned in b.step.apply(b.run, b.plan, b.earlier) and not opened.pushed
++    outcomes = b.step.apply(b.run, b.plan, b.earlier)  # the plan listed the copy, to that folder, and no key
++    assert Outcome(True, f"esde: copied {NAME} to {new}/themes") in outcomes
++    assert Outcome(False, "esde: es_settings.xml Theme: not in the plan; run plan again") in outcomes
 +    b = themed(tmp_path, opened, theme)
-+    assert Outcome(True, f"esde: copied {NAME} to {new}/themes") in b.step.apply(b.run, b.plan, b.earlier)
++    assert b.step.apply(b.run, b.plan, b.earlier) == [Outcome(True, "esde: wrote 1 key in es_settings.xml")]
 +
 +
-+def test_a_copy_that_was_stopped_leaves_no_theme_and_the_next_run_starts_it_again(tmp_path, opened, yours, monkeypatch):
++def test_a_copy_goes_only_where_the_plan_said(tmp_path, opened, yours):
++    b = themed(tmp_path, opened, f"{{name: {NAME}}}")
++    opened.grant_table = opened.grant_table.replace("primary%3AES-DE", "primary%3AMine")  # another data folder picked in ES-DE since
++    opened.remote_files[f"{STORAGE}/Mine/settings/es_settings.xml"] = opened.remote_files.pop(ES_SETTINGS)
++    outcomes = b.step.apply(b.run, b.plan, b.earlier)
++    assert Outcome(False, f"esde: copying the theme {NAME} to {STORAGE}/Mine/themes: not in the plan; run plan again") in outcomes and not opened.pushed
++    assert opened.remote_files[f"{STORAGE}/Mine/settings/es_settings.xml"] == ES
++
++
++@pytest.mark.parametrize("at", ["push", "look"])
++def test_a_copy_that_was_stopped_leaves_no_theme_and_the_next_run_starts_it_again(tmp_path, opened, yours, monkeypatch, at):
 +    push = opened.push
 +
 +    def stop(local, remote):
@@ -410,13 +470,20 @@ index 0000000..4c29b9d
 +            raise KeyboardInterrupt
 +        push(local, remote)
 +
-+    monkeypatch.setattr(opened, "push", stop)
++    def stop_looking(command):
++        raise KeyboardInterrupt
++
++    if at == "push":
++        monkeypatch.setattr(opened, "push", stop)
++    else:  # as its files are looked through, which takes a while for thousands
++        opened.on(f"find {STAGED}", stop_looking)
 +    b = themed(tmp_path, opened, f"{{name: {NAME}}}")
 +    with pytest.raises(KeyboardInterrupt):
 +        b.step.apply(b.run, b.plan, b.earlier)
 +    left = under(opened, BY_HAND)
 +    assert left and all(path.startswith(f"{NAME}.reap-tmp/") and "capabilities.xml" not in path for path in left) and opened.remote_files[ES_SETTINGS] == ES
 +    monkeypatch.setattr(opened, "push", push)
++    opened._handlers = [each for each in opened._handlers if not each[0].startswith("find ")]
 +    b = themed(tmp_path, opened, f"{{name: {NAME}}}")
 +    removes = f"  {'remove':<16} {'esde':<14} {NAME}.reap-tmp, a copy that a stopped run left"
 +    assert removes in b.plan.lines and LINE in b.plan.lines
@@ -523,8 +590,9 @@ index 0000000..4c29b9d
 +                               " points to in its place"] and b.plan.lines == []
 +
 +
-+def test_a_folder_of_yours_that_is_no_theme_is_said_and_the_theme_stays_yours_to_get(tmp_path, opened):
-+    folder = put(tmp_path / "themes" / NAME, {f"{NAME}/capabilities.xml": MADE_UP})
++@pytest.mark.parametrize("name", [f"{NAME}/capabilities.xml", "Capabilities.xml"])  # the second, a Mac finds as the right one
++def test_a_folder_of_yours_that_is_no_theme_is_said_and_the_theme_stays_yours_to_get(tmp_path, opened, name):
++    folder = put(tmp_path / "themes" / NAME, {name: MADE_UP})
 +    b = themed(tmp_path, opened, f"{{name: {NAME}}}")
 +    assert [each.text for each in b.plan.asked] == [GET] and b.plan.problems == []
 +    assert b.plan.notes == [WAITS, f"esde: {folder} has no capabilities.xml at its top, so it isn't copied: it is no theme to esde"]
@@ -535,6 +603,13 @@ index 0000000..4c29b9d
 +    b = themed(tmp_path, opened, f"{{name: {NAME}}}")
 +    [problem] = b.plan.problems
 +    assert f"{folder / 'capabilities.xml'}: its root is theme" in problem and b.plan.lines == []
++
++
++def test_a_name_that_ends_as_a_staged_copy_does_is_no_theme(tmp_path, opened):
++    put(tmp_path / "themes" / f"{NAME}.reap-tmp", FILES)
++    opened.remote_files[f"{STAGED}/capabilities.xml"] = MADE_UP
++    b = themed(tmp_path, opened, f"{{name: {NAME}.reap-tmp}}")
++    assert [line.split()[0] for line in b.plan.lines] == ["remove", "by"] and b.plan.problems == []
 ````
 
 - [ ] **Step 2:** `uv run --isolated --python 3.13 pytest -q tests/test_settings_theme_copy.py`. Expected: fails.
@@ -645,7 +720,7 @@ index 6dfc759..77aad6b 100644
          except DeviceError as exc:
              outcomes.append(Outcome(False, f"{app}: {posixpath.basename(path)}, {_LEFT}: {exc}"))
 diff --git a/src/reap/settings/step.py b/src/reap/settings/step.py
-index ed7b9fe..f36beb0 100644
+index ed7b9fe..650b7c8 100644
 --- a/src/reap/settings/step.py
 +++ b/src/reap/settings/step.py
 @@ -49,7 +49,8 @@ from reap.settings.scoped import (
@@ -680,7 +755,7 @@ index ed7b9fe..f36beb0 100644
              if mapping.theme is not None and given and not any(within(stored.facts, mapping.theme.file, place) for place in pending):
                  # in a pending place its file waits for a pick, which a note says, and so does a theme in there
 -                theme = theme_wanted(reads, mapping.theme, given)
-+                picking = data_place(stored.facts) in work.moving
++                picking = work.moving.get(data_place(stored.facts))
 +                theme = theme_wanted(reads, mapping.theme, given, run.ctx.workspace.themes_dir, picking)
                  wanted += theme.items
 +                work.theme = theme.copy
@@ -730,7 +805,7 @@ index ed7b9fe..f36beb0 100644
                  outcomes.append(Outcome(False, f"{key}: opening it once to unpack its files: {exc}"))
                  lost = _lost(run.device)
                  work = replace(work, files=[file for file in work.files if file.whole is None])
-+        if now.theme is not None:
++        if now.theme is not None and not lost:
 +            copied = False
 +            if theme is not None:
 +                outcome, copied, lost = copy_theme(run, key, theme)
@@ -771,10 +846,10 @@ index e0edcd3..1b94dc8 100644
  
  def _held(dev: DeviceLike, work: AppWork, folder: str) -> _Files | None:
 diff --git a/src/reap/settings/theme.py b/src/reap/settings/theme.py
-index 0d6703f..4f85736 100644
+index 0d6703f..4c34563 100644
 --- a/src/reap/settings/theme.py
 +++ b/src/reap/settings/theme.py
-@@ -1,14 +1,17 @@
+@@ -1,14 +1,18 @@
  """The theme a frontend is to use, `apps.<app>.theme` (docs/topics/writing.md#a-frontends-theme), for the settings step: found in the
 -folders the app keeps themes in, its choices checked against what it declares, and its keys wanted only once it is there, since a
 -frontend replaces the name of a theme it can't find. Which keys, folders and file is the mapping's `theme` block's to say."""
@@ -788,14 +863,15 @@ index 0d6703f..4f85736 100644
 +from pathlib import Path
  
  from reap.appdata import THEME_CHOICES, Theme, ThemeKeys, UnreadableTheme, read_capabilities
++from reap.device.staged import STAGED
  from reap.errors import DeviceError
 -from reap.settings.files import FileWork, Reads, _listing
 +from reap.settings.files import FileWork, Reads, ThemeCopy, _listing
-+from reap.settings.theme_copy import CantCopy, on_computer, theme_copy
++from reap.settings.theme_copy import CantCopy, holds, on_computer, theme_copy
  from reap.settings.wanted import Instruction, KeyChange, Note
  
  _LABEL = "theme."  # what a change to one of the theme's keys is labelled with, before the config's word for it
-@@ -24,10 +27,12 @@ class _Found:
+@@ -24,16 +28,18 @@ class _Found:
  
  @dataclass
  class ThemeWanted:
@@ -809,7 +885,14 @@ index 0d6703f..4f85736 100644
  
  
  def _in_folders(reads: Reads, keys: ThemeKeys, name: str) -> str | None:
-@@ -43,16 +48,21 @@ def _in_folders(reads: Reads, keys: ThemeKeys, name: str) -> str | None:
+     """The folder of the theme called `name`, in any case, in the first of the app's places that has one. A folder that lacks the file
+     that describes a theme isn't one: a download that was cut short, say."""
+-    for place in keys.folders:
++    for place in keys.folders if not name.endswith(STAGED) else ():  # a stopped copy's is no theme
+         folder = reads.located(place).path
+         if folder is None or not reads.exists(folder):
+             continue
+@@ -43,16 +49,21 @@ def _in_folders(reads: Reads, keys: ThemeKeys, name: str) -> str | None:
      return None
  
  
@@ -836,15 +919,15 @@ index 0d6703f..4f85736 100644
      if name.casefold() == themes.fallback.casefold():
          return _Found(themes.fallback, themes.bundled[themes.fallback])
      return None
-@@ -67,19 +77,28 @@ def _no_such(app: str, found: _Found, choice: str, value: str, takes: tuple[str,
+@@ -67,19 +78,28 @@ def _no_such(app: str, found: _Found, choice: str, value: str, takes: tuple[str,
      return f"{app}: {found.name} has no {what} '{value}'; {listed}"
  
  
 -def theme_wanted(reads: Reads, keys: ThemeKeys, given: dict[str, str]) -> ThemeWanted:
 -    """`given` is the config's `apps.<app>.theme`, checked by its form as it loaded."""
-+def theme_wanted(reads: Reads, keys: ThemeKeys, given: dict[str, str], themes: Path, picking: bool) -> ThemeWanted:
-+    """`given` is the config's `apps.<app>.theme`, checked by its form as it loaded; `themes` the folder you keep themes in; `picking` whether
-+    the app's data folder is still to be picked."""
++def theme_wanted(reads: Reads, keys: ThemeKeys, given: dict[str, str], themes: Path, picking: str | None) -> ThemeWanted:
++    """`given` is the config's `apps.<app>.theme`, checked by its form as it loaded; `themes` the folder you keep themes in; `picking` the
++    folder that is still to be picked as the app's data folder, if any."""
      app, line = reads.app, f"apps.{reads.app}.theme"
      if "name" not in given:
          return ThemeWanted([], [])
@@ -855,7 +938,7 @@ index 0d6703f..4f85736 100644
 +        found = _find(reads, keys, name)
 +        if found is None:
 +            yours = on_computer(themes, name)
-+            source = next((folder for folder in yours if (folder / keys.describes).is_file()), None)
++            source = next((folder for folder in yours if holds(folder, keys.describes)), None)
 +            if source is not None:
 +                path = source / keys.describes
 +                found = _Found(source.name, _declared(reads, str(path), path.read_bytes()))
@@ -871,7 +954,7 @@ index 0d6703f..4f85736 100644
      wanted = ThemeWanted([KeyChange(keys.file, keys.name, found.name, f"{_LABEL}name", why=line)], [])
      for choice in [choice for choice in THEME_CHOICES if choice in given]:
          takes = found.theme.takes(choice, reads.facts.themes.words)
-@@ -87,9 +106,23 @@ def theme_wanted(reads: Reads, keys: ThemeKeys, given: dict[str, str]) -> ThemeW
+@@ -87,9 +107,23 @@ def theme_wanted(reads: Reads, keys: ThemeKeys, given: dict[str, str]) -> ThemeW
              wanted.items.append(KeyChange(keys.file, keys.choices[choice], given[choice], f"{_LABEL}{choice}", why=line))
          else:
              wanted.problems.append(_no_such(app, found, choice, given[choice], takes))
@@ -897,10 +980,10 @@ index 0d6703f..4f85736 100644
      the two, and you see every change before it is made."""
 diff --git a/src/reap/settings/theme_copy.py b/src/reap/settings/theme_copy.py
 new file mode 100644
-index 0000000..d1168de
+index 0000000..6e2d586
 --- /dev/null
 +++ b/src/reap/settings/theme_copy.py
-@@ -0,0 +1,133 @@
+@@ -0,0 +1,146 @@
 +"""A frontend's theme copied from your workspace (docs/topics/writing.md#a-theme-copied-from-your-computer), for the settings step: in `plan`, the
 +theme on your computer and what stands in the way of a copy or comes before it; in `apply`, the copy, made beside its place and given its name once
 +it is whole, so the app never sees half of one."""
@@ -921,6 +1004,7 @@ index 0000000..d1168de
 +from reap.library.check import size
 +from reap.run import DeviceRun, Outcome
 +from reap.settings.files import Reads, ThemeCopy, _files_in, _listing, _lost
++from reap.settings.places import data_place
 +
 +KEPT_FREE = 10**9  # bytes left free: what a card takes beyond the files' own sizes, and what Android needs to work
 +_LEFT_OUT = ".git"  # at the top of a theme got by `git clone`, and often as large as the theme
@@ -932,9 +1016,15 @@ index 0000000..d1168de
 +
 +def on_computer(themes: Path, name: str) -> list[Path]:
 +    """Your folders for the theme called `name`, in any case: one, but for a disk that tells `A` from `a`."""
-+    if not themes.is_dir():
++    if not themes.is_dir() or name.endswith(STAGED):  # reap removes a folder of such a name from the device
 +        return []
 +    return sorted(each for each in themes.iterdir() if each.name.casefold() == name.casefold() and each.is_dir())
++
++
++def holds(folder: Path, describes: str) -> bool:
++    """Whether a folder of yours has the file that says it is a theme, by that very name: a disk that ignores case finds one spelled another
++    way too, and an app on a device may not."""
++    return any(each.name == describes and each.is_file() for each in folder.iterdir())
 +
 +
 +def _refuse(exc: OSError) -> None:
@@ -966,27 +1056,30 @@ index 0000000..d1168de
 +    return int(found[1]) * 1024
 +
 +
-+def theme_copy(reads: Reads, keys: ThemeKeys, source: Path, picking: bool) -> ThemeCopy | None:
++def theme_copy(reads: Reads, keys: ThemeKeys, source: Path, picking: str | None) -> ThemeCopy | None:
 +    """The copy of the theme at `source`, which the device hasn't got. None where the app's folder for themes is nowhere reap can see, as its
 +    settings file then is, of which the step says so. CantCopy when something is in its place, when it doesn't fit, or for a link in it."""
 +    folder = reads.located(keys.copy_to).path
 +    if folder is None:
 +        return None
-+    if reads.exists(folder):
++    if picking is not None:  # the app keeps its themes in the folder you are to pick, once you have
++        folder = picking + folder.removeprefix(reads.located(data_place(reads.facts)).path)
++    elif reads.exists(folder):
 +        there = next((each for each in _listing(reads.dev, folder) if each.casefold() == source.name.casefold()), None)
 +        if there is not None:
 +            raise CantCopy(f"isn't copied: {folder}/{there} is there and has no {keys.describes}, so it is no theme to {reads.app}, and reap"
 +                           " replaces none; remove it, then run plan again")
 +    files = _files(source, keys.describes)
 +    need, free = sum(files.values()), free_on(reads.dev, folder)
-+    free += sum(sum(_files_in(reads.dev, each).values()) for each in left_themes(reads, keys))  # which goes first
++    if picking is None:
++        free += sum(sum(_files_in(reads.dev, each).values()) for each in left_themes(reads, keys))  # which goes first
 +    if free - need < KEPT_FREE:
 +        on = "internal storage" if volume_of(folder) == "primary" else "the card"
 +        raise CantCopy(f"needs {size(need)} and {on} has {size(free)} free, {size(KEPT_FREE)} of it to be left free: not copied")
 +    waits = None
 +    if not reads.exists(reads.located(keys.file).path):
 +        waits = f"once you have opened {reads.app} and it has made {keys.file}"
-+    elif picking:
++    elif picking is not None:
 +        waits = "once you have picked its data folder"
 +    return ThemeCopy(source.name, source, folder, files, waits)
 +
@@ -1005,11 +1098,14 @@ index 0000000..d1168de
 +    what is left out stays behind, and the file that says it is a theme goes last, so that what is there until then is none."""
 +    there, free = shlex.quote(staged), shlex.quote(copy.target)
 +    dev.shell(f"rm -rf {there} && mkdir -p {there}")
-+    for entry in dict.fromkeys(name.split("/")[0] for name in copy.files):
-+        dev.push(copy.source / entry, f"{staged}/{entry}")
-+    came = _files_in(dev, staged)
-+    if wrong := [name for name in {**copy.files, **came} if came.get(name) != copy.files.get(name)]:
-+        return f"{len(wrong):,} of its files didn't arrive as they are on your computer, {wrong[0]} the first"
++    *rest, describes = dict.fromkeys(name.split("/")[0] for name in copy.files)
++    for entries in (rest, [describes]):  # the second only once the first is whole
++        for entry in entries:
++            dev.push(copy.source / entry, f"{staged}/{entry}")
++        came = _files_in(dev, staged)
++        due = {name: count for name, count in copy.files.items() if name != describes or entries == [describes]}
++        if wrong := [name for name in {**due, **came} if came.get(name) != due.get(name)]:
++            return f"{len(wrong):,} of its files didn't arrive as they are on your computer, {wrong[0]} the first"
 +    if dev.shell(f"if [ ! -e {free} ]; then mv -n {there} {free}; fi && if [ -e {there} ]; then echo kept; fi").strip():
 +        return "a folder of that name is there now"
 +    return None
@@ -1036,5 +1132,5 @@ index 0000000..d1168de
 +    return Outcome(False, f"{app}: {copy.name} not copied to {copy.folder}: {why}"), False, False
 ````
 
-- [ ] **Step 4:** the whole suite on both Pythons: `uv run --isolated --python 3.13 pytest -q` and `uv run --isolated --python 3.11 pytest -q`. Expected: 3867 passed, 1 skipped on each.
+- [ ] **Step 4:** the whole suite on both Pythons: `uv run --isolated --python 3.13 pytest -q` and `uv run --isolated --python 3.11 pytest -q`. Expected: 3873 passed, 1 skipped on each.
 - [ ] **Step 5:** commit, `ES-DE's theme, copied: the copy`.
