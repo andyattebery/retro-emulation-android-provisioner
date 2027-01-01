@@ -193,6 +193,16 @@ From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-w
 
 ## Waits on a named plan
 
+- 2026-12-31 esde-settings design → piece 1's plan (secrets by name): it takes up three older lines here, and each leaves when it is built: a YAML
+  syntax error that prints a line holding a password (`config/user.py`), `render(resolved, secret=)` defaulting to no mask, and whether
+  `netplay_nickname` is a secret. (plans/2026-12-31-esde-settings-design.md, "Secrets")
+- 2026-12-31 esde-settings design → piece 3's plan (the theme, selected): the older line on ES-DE's themes folder leaves when the scanner records
+  the two theme places. (plans/2026-12-31-esde-settings-design.md, "File shapes")
+- 2026-12-31 esde-settings design → the pieces that build them: four device checks, none in `docs/topics/devices.md` yet since nothing is built: ES-DE
+  loads a theme adb copied into its data folder; a theme on an exFAT card doesn't slow ES-DE; ES-DE scrapes with an account reap wrote; which
+  themes are on a handheld with no download. (plans/2026-12-31-esde-settings-design.md, "Device checks")
+- 2026-12-31 esde-settings design → piece 6's plan (the theme, fetched): how reap fetches from `git.es-de.org`, where ES-DE's list keeps Modern and
+  Slate for Android. (plans/2026-12-31-esde-settings-design.md, "The three ways")
 - 2026-12-26 library copy 2 → the first `plan` with a library and a handheld: how long the report takes with a real device's side in it
   and with the library's machine not having read those folders lately (12 s without either, since `c5cf070` there), and that
   the tool's scripts run in its shell. (tasks/2026-12-26-library-copy-2-plan-lists-copies.md)
@@ -512,6 +522,20 @@ From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-w
 
 ## Anyone, when passing
 
+- 2026-12-31 esde-settings design → its own design, when wanted: a RetroAchievements account under `accounts:`. Only RetroArch holds a password;
+  Dolphin, Flycast, PPSSPP, melonDS and WatermelonDS hold a token their own login makes, so it is mostly by hand.
+  (tasks/2026-12-31-esde-settings-research.md, section 4)
+- 2026-12-31 esde-settings design → anyone, if people ask for it: updating or removing a theme reap copied. reap copies one only where none is
+  there. (plans/2026-12-31-esde-settings-design.md, "Not in these pieces")
+- 2026-12-31 esde-settings design → whoever next extends a scanner's secrets rule: one flag means both "never printed" and "must be named in the
+  config", so a nickname under `raw` needs a name in `secrets.yaml`. (plans/2026-12-31-esde-settings-design.md, "What secret covers today")
+- 2026-12-31 esde-settings design → piece 7's plan or later: a key ES-DE sets with a slider stays an unchecked number; the scan has no field for a
+  range. (plans/2026-12-31-esde-settings-design.md, "Not in these pieces")
+- 2026-12-31 esde-settings design → anyone: whether ES-DE's button pictures (`InputControllerType`) should follow `controls.layout` or the
+  model's printed buttons, as `InputSwapButtons` follows the layout today. Not looked into. (tasks/2026-12-31-esde-settings-research.md, section 2)
+- 2026-12-31 esde-settings design → anyone, with a device: whether ES-DE's setup keeps an `es_settings.xml` that is already there, which would let a
+  new handheld start with its theme and account. Not proposed: reap finds the data folder by that file.
+  (plans/2026-12-31-esde-settings-design.md, "A new device")
 - 2026-12-24 display plan 3: `android.resource_text` keeps a quote, a line break or two spaces that an app's text has, where
   Android drops the first and shows the others as one space. melonDS's and WatermelonDS's labels go through it; none stored has
   any today. hakuX's scanner refuses such a text itself. (src/reap/scan/apps/android.py)
