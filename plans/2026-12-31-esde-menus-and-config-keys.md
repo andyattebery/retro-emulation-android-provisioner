@@ -2,14 +2,14 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development to implement this plan task by task.
 
-**Status:** not built.
+**Status:** pre-flighted on a scratch copy; what it found is in the blocks (`tasks/2026-12-31-esde-menus-and-config-keys.md`). Not built.
 
 **Goal:** each key an ES-DE menu sets is known by its name on screen, its menu and its choices, a wrong choice is refused when the config loads, and
 `reap config keys <app> [word]` lists any scanned app's keys.
 
 **Architecture:** a reader of its own, `reap.scan.apps.esdemenus`, goes through ES-DE's seven menu files word by word, as an Android build compiles them, and
-ties each key to a control by the code that saves it. The stored scan's fields for it exist already, but for one: the type an app holds a choice in, which
-`es_settings.xml` names each element by. The check at load needs no new code: a key with choices is an `enum`, and one is checked today. The command
+ties each key to a control by the code that saves it. The stored scan's fields for it exist already, but for two: the type an app holds a choice in, which
+`es_settings.xml` names each element by, and how many of a number's units make one of those the screen shows. The check at load needs no new code: a key with choices is an `enum`, and one is checked today. The command
 reads the stored scans and mappings alone, as `reap config options` reads the cores' facts.
 
 **Tech stack:** Python 3.11+, PyYAML, pytest. No new dependency.
@@ -39,6 +39,8 @@ reads the stored scans and mappings alone, as `reap config options` reads the co
   (`test_a_choice_an_esde_key_hasnt_got_is_refused_with_the_choices`), and the command shows it as `'no'`.
 - `ScreenRotate: 90` in a file that lacks the key: added as `<int …>`, since ES-DE takes no number from `<string …>`
   (`test_a_choice_the_app_holds_as_a_number_is_added_in_a_numbers_element`).
+- `ScreensaverTimer: 5` under a row that says minutes: the file holds milliseconds, and the command says 60000 make one
+  (`test_a_line_gives_the_file_the_key_its_place_and_what_it_takes_with_the_default_marked`).
 - A secret's default, ES-DE's passkey, in the command's output: never shown (`test_a_secret_and_a_key_raw_refuses_say_what_to_write_instead`).
 
 ## The backlog's lines on these files
@@ -50,21 +52,21 @@ The pre-flight's report is in `tasks/2026-12-31-esde-menus-and-config-keys.md`, 
 Each task's code is one diff against the branch as the task before left it, tests and docs included. `git apply` takes a block as it is: copy it from this
 file with a script, not by hand.
 
-### Task 1: a choice held as a whole number, and a search under one folder
+### Task 1: a choice held as a whole number, a number shown in another unit, and a search under one folder
 
 **Files:** modify `src/reap/appdata/scan.py`, `src/reap/scan/compare.py`, `src/reap/scan/tree.py`, `src/reap/settings/files.py`, `tests/test_appdata.py`,
 `tests/test_scan_tree.py`
 
-**Produces:** `Key.held_as: str | None`, one of `HELD_AS = ("int",)`, for an enum with `values`; `Tree.lines_holding(texts, endings, prefix="")`
+**Produces:** `Key.held_as: str | None`, one of `HELD_AS = ("int",)`, for an enum with `values`; `Key.scale: int | None`, for a number with a label; `Tree.lines_holding(texts, endings, prefix="")`
 
-- [ ] **Step 1:** apply the block's `tests/` files. `uv run --isolated --python 3.13 pytest -q tests/test_appdata.py tests/test_scan_tree.py` fails on `held_as` and on the
-  third argument.
+- [ ] **Step 1:** apply the block's `tests/` files. `uv run --isolated --python 3.13 pytest -q tests/test_appdata.py tests/test_scan_tree.py` fails: `test_appdata.py`
+  doesn't collect, for want of `held_as`.
 - [ ] **Step 2:** apply the rest. The same command passes.
 - [ ] **Step 3:** both suites pass, then commit: `A key with choices can be held as a whole number, and a source is searched under one folder`
 
 `````diff
 diff --git a/src/reap/appdata/scan.py b/src/reap/appdata/scan.py
-index f03e73a..7b3cb73 100644
+index f03e73a..462a1d9 100644
 --- a/src/reap/appdata/scan.py
 +++ b/src/reap/appdata/scan.py
 @@ -35,6 +35,7 @@ KEPT = ("key", "private", "grant")
@@ -75,15 +77,16 @@ index f03e73a..7b3cb73 100644
  WRITTEN = ("always", "key")  # when an app writes a settings copy
  MADE = ("on_save",)  # when an app makes a file its first run doesn't: as it first saves what is in it
  TAKES = ("all", "per_game")  # of a source's keys: every one, or those marked per_game
-@@ -262,6 +263,7 @@ class Key:
+@@ -262,6 +263,8 @@ class Key:
      values: tuple[tuple[str, str | None], ...] | None = None
      values_from: str | None = None
      written_as: str | None = None
 +    held_as: str | None = None
++    scale: int | None = None
      label: str | None = None
      menu_path: tuple[str, ...] | None = None
      secret: bool = False
-@@ -283,6 +285,10 @@ class Key:
+@@ -283,6 +286,12 @@ class Key:
              object.__setattr__(self, "values", tuple((str(v), label) for v, label in self.values))
          if self.written_as is not None and (self.values is None or "{value}" not in self.written_as):
              raise ValueError("written_as is a template over {value} and {label} for an enum with values")
@@ -91,19 +94,32 @@ index f03e73a..7b3cb73 100644
 +            _check("held_as", self.held_as, HELD_AS)
 +            if self.values is None:
 +                raise ValueError("held_as is the type an enum's values are held in, so only an enum with values has it")
++        if self.scale is not None and (self.type not in ("int", "float") or self.label is None or not isinstance(self.scale, int) or self.scale < 2):
++            raise ValueError("scale is how many of a number make one in the unit the app shows it in, for a number with a label")
          if self.menu_path is not None:
              titles = self.menu_path if isinstance(self.menu_path, (list, tuple)) else ()
              if not titles or not all(isinstance(title, str) and title for title in titles):
-@@ -531,6 +537,7 @@ def key_json(k: Key) -> dict[str, Any]:
+@@ -531,6 +540,8 @@ def key_json(k: Key) -> dict[str, Any]:
              ("values", [_drop_none([("value", v), ("label", label)]) for v, label in k.values] if k.values is not None else None),
              ("values_from", k.values_from),
              ("written_as", k.written_as),
 +            ("held_as", k.held_as),
++            ("scale", k.scale),
              ("label", k.label),
              ("menu_path", list(k.menu_path) if k.menu_path is not None else None),
              ("secret", True if k.secret else None),
+@@ -851,7 +862,8 @@ def check_raw_value(key: Key, value: Any, format: str | None = None) -> str | No
+         if isinstance(value, (str, int, float)) and text(value) in allowed:
+             return None
+         given = "" if key.secret else f", not {value!r}"
+-        return f"expected one of {', '.join(allowed)}{given}" + (_QUOTE_IT if isinstance(value, bool) else "")
++        listed = ", ".join(repr(v) if "," in v or not v else v for v in allowed)
++        return f"expected one of {listed}{given}" + (_QUOTE_IT if isinstance(value, bool) else "")
+     if key.type == "hex":
+         if isinstance(value, str) and _HEX.fullmatch(value):
+             return None
 diff --git a/src/reap/scan/compare.py b/src/reap/scan/compare.py
-index 8e6bc56..2b230bb 100644
+index 8e6bc56..ea43b17 100644
 --- a/src/reap/scan/compare.py
 +++ b/src/reap/scan/compare.py
 @@ -83,7 +83,7 @@ def _at(scan: Scan, item: str) -> str:
@@ -111,7 +127,7 @@ index 8e6bc56..2b230bb 100644
  def _key_diff(before: Key, after: Key) -> str:
      old, new = key_json(before), key_json(after)
 -    fields = ("type", "default", "values", "values_from", "written_as", "label", "menu_path", "secret", "saved", "per_game", "list")
-+    fields = ("type", "default", "values", "values_from", "written_as", "held_as", "label", "menu_path", "secret", "saved", "per_game", "list")
++    fields = ("type", "default", "values", "values_from", "written_as", "held_as", "scale", "label", "menu_path", "secret", "saved", "per_game", "list")
      return ", ".join(f"{name} {_json(old.get(name))} -> {_json(new.get(name))}" for name in fields if old.get(name) != new.get(name))
  
  
@@ -168,7 +184,7 @@ index 5be721a..effcc2d 100644
      # Copied into the file, not moved over it: cp writes into the file that is there, which keeps the app's owner and
      # mode, where a file adb creates belongs to the shell user and the app can't write it back (devices.md, open
 diff --git a/tests/test_appdata.py b/tests/test_appdata.py
-index 42cf11a..9918cd8 100644
+index 42cf11a..3b20d10 100644
 --- a/tests/test_appdata.py
 +++ b/tests/test_appdata.py
 @@ -168,7 +168,7 @@ KEYS = (
@@ -180,7 +196,7 @@ index 42cf11a..9918cd8 100644
      Key(CFG, ("recent{n}",), "string", list_=ListRule(0, None)),
      Key(CFG, ("bios_dir",), "picker_uri", label="DS BIOS directory"),
  )
-@@ -295,6 +295,13 @@ def test_written_as_needs_values_and_names_the_value():
+@@ -295,6 +295,20 @@ def test_written_as_needs_values_and_names_the_value():
      assert list(key_json(key)) == ["file", "key", "type", "values", "written_as"]
  
  
@@ -189,6 +205,13 @@ index 42cf11a..9918cd8 100644
 +        with pytest.raises(ValueError, match="held_as"):
 +            Key(CFG, ("a",), **{"held_as": "int", **wrong})
 +    assert key_json(Key(CFG, ("a",), "enum", values=(("1", None),), held_as="int"))["held_as"] == "int"
++
++
++def test_scale_is_for_a_number_the_app_shows_by_a_name():
++    for wrong in ({"type": "string"}, {"label": None}, {"scale": 1}):
++        with pytest.raises(ValueError, match="scale"):
++            Key(CFG, ("a",), **{"type": "int", "label": "Minutes", "scale": 60, **wrong})
++    assert key_json(Key(CFG, ("a",), "int", label="Minutes", scale=60))["scale"] == 60
 +
 +
  def test_a_menu_path_is_the_titles_above_a_key_with_a_label():
@@ -218,8 +241,8 @@ index 0703fe9..5a27efd 100644
 
 **Consumes:** `Key.held_as`, `Tree.lines_holding(…, prefix)`
 
-**Produces:** `esdemenus.read(tree, condition, keys) -> dict[str, Shown]`, by key name, with `Shown(label, menu_path, values, where)`; `MENUS`, `NO_MENU`, `AS_IT_RUNS`,
-`ALONG` and `NO_KEY`, the lists a maintainer keeps
+**Produces:** `esdemenus.read(tree, condition, keys) -> dict[str, Shown]`, by key name, with `Shown(label, menu_path, values, scale, where)`; `MENUS`, `NO_MENU`, `AS_IT_RUNS`,
+`ALONG`, `NO_KEY` and `PUT_BACK`, the lists a maintainer keeps
 
 - [ ] **Step 1:** apply the block's `tests/` files. `uv run --isolated --python 3.13 pytest -q tests/test_scan_esde.py tests/test_scan_esdemenus.py` fails to import `esdemenus`.
 - [ ] **Step 2:** apply the rest. The same command passes.
@@ -227,22 +250,63 @@ index 0703fe9..5a27efd 100644
 
 `````diff
 diff --git a/docs/topics/scanning.md b/docs/topics/scanning.md
-index a52a987..ca78efe 100644
+index a52a987..211c1db 100644
 --- a/docs/topics/scanning.md
 +++ b/docs/topics/scanning.md
-@@ -432,8 +432,8 @@ A list ES-DE makes as it runs has no `values`. The scanner names those keys: the
+@@ -100,6 +100,8 @@ there ([install.md](install.md#storage-access)).
+   the leading number. The encoder writes the template; `values` keep the number.
+ - **`held_as`,** for an enum in a file that names each value's type, `es_settings_xml`: `int`, where the app holds the choice as a whole number,
+   as ES-DE does its `ScreenRotate`. reap adds the key in that type's element. Left out for text.
++- **`scale`,** for a number the app's screen shows in another unit than its file holds: how many of the file's make one on the screen. `60000` for ES-DE's
++  `ScreensaverTimer`, set in minutes and kept in milliseconds. Only ES-DE's scanner gives it.
+ - **`label`:** the app's own name for the key, where the source has one. Instructions use it.
+ - **`menu_path`:** where in the app a key with a `label` is: the titles above it, from the settings' own down, such as
+   `["All Settings", "Renderer", "Display & Resolution"]`. For ES-DE it's the entries you open from its main menu,
+@@ -423,7 +425,7 @@ ES-DE's settings are in `Settings.cpp`, which has each key's type and default. W
+ 
+ - **the control it is set from:** a list, a switch, a slider or a line of text. The code that saves the menu sets the key from the control, and that ties the two. A switch also has to
+   start from the same key, as it is;
+-- **its `label`:** the text of the control's row, as the source has it, which is what an English screen shows;
++- **its `label`:** the text of the control's row, as the source has it, which is what a screen in US English shows;
+ - **its `values`,** for a list: each choice's value and name. The file keeps the chosen value, or, for `ScraperFilter`, its number in the list. The default has to be one of them. The
+   sort orders are read from `FileSorts.cpp`, less the last two, which the menu leaves out;
+ - **its `menu_path`:** the entries from the main menu down to the function that builds the control's menu.
+@@ -431,12 +433,20 @@ ES-DE's settings are in `Settings.cpp`, which has each key's type and default. W
+ A list ES-DE makes as it runs has no `values`. The scanner names those keys: the theme's seven, the automatic and custom collections, the start-up system and the system the importer
  imports to. A key no menu sets, such as `ScraperConnectionTimeout`, keeps its type and default alone.
  
- **What stops the scan:** a list with a choice the reader can't read, or one that is there only sometimes, unless the scanner names its key; a named list that has become one it can read;
+-**What stops the scan:** a list with a choice the reader can't read, or one that is there only sometimes, unless the scanner names its key; a named list that has become one it can read;
 -a key set from something it can't tie to a control; two controls for one key; a control with no row, or in a menu nothing opens; a default that isn't among the choices; and a key `Settings.cpp`
 -doesn't have. So a release that changes how a menu is written is read right or stops, and never loses a choice unseen.
-+a key set from something it can't tie to a control; two controls for one key; a control with no row, or in a menu nothing opens; a default that isn't among the choices; a key `Settings.cpp`
-+doesn't have; and a row with a name that sets no key. So a release that changes how a menu is written is read right or stops, and never loses a choice unseen.
++**What stops the scan:**
++
++- a list with a choice the reader can't read, one that is there only sometimes, or a list used in a way that may add one, unless the scanner names its key; and a named list that has become one
++  it can read;
++- a saved value that may not be the choice itself, or a key with choices that the menus also set to something else;
++- a key set from something it can't tie to a control, two controls for one key, and a switch that starts from another key;
++- a control with no row, a row with a name that sets no key, a row in a menu nothing opens, or that two entries open;
++- a default that isn't among the choices, and a key `Settings.cpp` doesn't have;
++- code where the reader doesn't look: in a menu's header, outside its class's methods, in a macro or in a file included inside a method.
++
++What it can't see is another source file that changes a menu's control, or ES-DE's own controls doing something new with what they are given.
  
  **Its sweep:** every C++ file under `es-app/src` and `es-core/src` that calls `setBool`, `setInt`, `setFloat` or `setString`, the only way ES-DE sets a key, is one of the seven, or is
- listed in the scanner as no menu with the reason. A listed file that makes one of ES-DE's controls, or has a row or a save function, is a scanner problem all the same.
+-listed in the scanner as no menu with the reason. A listed file that makes one of ES-DE's controls, or has a row or a save function, is a scanner problem all the same.
++listed in the scanner as no menu with the reason. `Settings.h` is checked for any other way. A listed file that makes one of ES-DE's controls, or has a row or a save function, is a scanner problem all the same.
+ 
+ ### `<app>.yaml`: the mapping
+ 
+@@ -952,7 +962,7 @@ For each app:
+ 4. **Compare:**
+    - **Newest against stored:**
+      - a key or a place is New or Gone;
+-     - a key's type, default, values, `values_from`, `written_as`, `held_as`, label, `menu_path`, `secret`, `saved`,
++     - a key's type, default, values, `values_from`, `written_as`, `held_as`, `scale`, label, `menu_path`, `secret`, `saved`,
+        `per_game` or `list` Changed;
+      - a place's kind, format, purpose, `keeps_foreign`, `made`, `at`, `moved_by`, marker, `holds`, scope,
+        `keys_from`, `takes`, layering, `carries` or `written` Changed;
 diff --git a/src/reap/scan/apps/esde.py b/src/reap/scan/apps/esde.py
-index 3762d3a..ae282fd 100644
+index 3762d3a..77ef620 100644
 --- a/src/reap/scan/apps/esde.py
 +++ b/src/reap/scan/apps/esde.py
 @@ -17,7 +17,9 @@ At the release's commit it reads:
@@ -314,7 +378,7 @@ index 3762d3a..ae282fd 100644
 +    for index, key in enumerate(keys):
 +        if (menu := shown.get(key.key[0])) is None:
 +            continue
-+        keys[index] = replace(key, label=menu.label, menu_path=menu.menu_path)
++        keys[index] = replace(key, label=menu.label, menu_path=menu.menu_path, scale=menu.scale)
 +        if menu.values is not None:
 +            keys[index] = replace(keys[index], type="enum", values=menu.values, held_as="int" if key.type == "int" else None)
 +        where[key_item(CFG, key.key)] += f", {menu.where}"
@@ -330,18 +394,18 @@ index 3762d3a..ae282fd 100644
 -    target SDK to read; the APK carries them."""
 +    target SDK to read; the APK carries them. It builds with the updater, whose menu row ANDROID_MACROS counts on."""
 +    find(cmake, _UPDATER_ON, CMAKE, "the updater's option")
-+    off = find(cmake, "set(APPLICATION_UPDATER OFF)", CMAKE, "the builds without the updater")
-+    if "ANDROID" in cmake[off - 2] or not cmake[off - 2].startswith("if("):
-+        raise ScanError(f"{CMAKE}:{off}: the updater is off in a build this scanner doesn't know, Android's perhaps")
++    for off in [number for number, line in enumerate(cmake, 1) if re.match(r"\s*(?:set|unset|option)\s*\(\s*APPLICATION_UPDATER\b", line) and _UPDATER_ON not in line]:
++        if "ANDROID" in cmake[off - 2] or not cmake[off - 2].startswith("if("):
++            raise ScanError(f"{CMAKE}:{off}: the updater is off in a build this scanner doesn't know, Android's perhaps")
      for number, line in enumerate(cmake, 1):
          match = _PACKAGE.search(line)
          if match:
 diff --git a/src/reap/scan/apps/esdemenus.py b/src/reap/scan/apps/esdemenus.py
 new file mode 100644
-index 0000000..689fb38
+index 0000000..3c4283f
 --- /dev/null
 +++ b/src/reap/scan/apps/esdemenus.py
-@@ -0,0 +1,754 @@
+@@ -0,0 +1,842 @@
 +"""ES-DE's menus, read from its C++ source (docs/topics/scanning.md#es-des-menus): for each key a menu sets, its name on
 +screen, the menu it is in and its choices.
 +
@@ -352,6 +416,7 @@ index 0000000..689fb38
 +
 +from __future__ import annotations
 +
++import math
 +import re
 +from collections.abc import Callable, Iterable, Iterator
 +from dataclasses import dataclass, field
@@ -399,17 +464,21 @@ index 0000000..689fb38
 +ALONG = frozenset({"Debug", "ForceFull", "ForceKid", "ForceKiosk"})
 +# The rows that set no key: the systems to scrape, which last as long as ES-DE runs.
 +NO_KEY = frozenset({"SCRAPE THESE SYSTEMS"})
++# A key with choices that a menu also sets by itself: one that isn't a sort order is put back to its default.
++PUT_BACK = frozenset({"DefaultSortOrder"})
 +
 +_C_FILES = (".cpp", ".h", ".cc", ".cxx", ".hpp", ".inl")
 +_SETTER = re.compile(r"(?<!\w)set(Bool|Int|Float|String)\s*\(")
 +_SETTERS = {"setBool", "setInt", "setFloat", "setString"}
-+_DECLARED = re.compile(r"(?<!\w)(set\w*)\s*[(<]")
++_KEYED = _SETTERS | {f"get{default}{kind}" for default in ("", "Default") for kind in ("Bool", "Int", "Float", "String")}
++_DECLARED = re.compile(r"(?<!\w)(?:(set\w*)\s*[(<]|(\w+)\s*\(\s*const std::string&)")  # a setter, or anything else that takes a key's name
 +_CONTROL = re.compile(r"(?<!\w)(OptionListComponent|SwitchComponent|SliderComponent|addSaveFunc|addWithLabel|addEditableTextComponent)(?!\w)")
-+_TOKEN = re.compile(r'\s*(?:"((?:\\.|[^"\\])*)"|(\'(?:\\.|[^\'\\])+\')|([A-Za-z_]\w*)|(\d[\w.]*)|(->|::|&&|\|\||[=!<>+\-*/|&^%]=|\+\+|--|\S))')
++_TOKEN = re.compile(r'\s*(?:"((?:\\.|[^"\\])*)"|(\'(?:\\.|[^\'\\])+\')|([A-Za-z_]\w*)|(\d[\w.]*)|(->|::|<<|&&|\|\||[=!<>+\-*/|&^%]=|\+\+|--|\S))')
 +_OPEN, _CLOSE = {"(": ")", "[": "]", "{": "}"}, {")": "(", "]": "[", "}": "{"}
 +_ESCAPES = {"n": "\n", "t": "\t", '"': '"', "'": "'", "\\": "\\"}
 +_LIST, _SWITCH, _SLIDER, _TEXT = "OptionListComponent", "SwitchComponent", "SliderComponent", "TextComponent"
 +_KINDS = (_LIST, _SWITCH, _SLIDER, _TEXT)
++_MENU_CODE = frozenset({_LIST, _SWITCH, _SLIDER, "add", "addSaveFunc", "addWithLabel", "addEditableTextComponent", "addEntry"})
 +_GETTERS = ("getSelected", "getSelectedId", "getSelectedObjects", "getState", "getValue", "getHiddenValue")
 +_TYPES = {"Bool": ("bool",), "Int": ("int",), "Float": ("float",), "String": ("string",)}
 +# What a menu asks of a list, or does to it, that leaves its choices as they are.
@@ -421,22 +490,28 @@ index 0000000..689fb38
 +_VALUE = ("$ -> getSelected ( )", "atoi ( $ -> getSelected ( ) . c_str ( ) )")
 +_PLACE = "$ -> getSelectedId ( )"
 +_SORT = "$ . get ( ) -> getSelected ( ) -> description"
-+# What openUIOptions does with the sort orders: every one but the last two, each by its own words.
-+_SORTS_SHOWN = (
-+    "unsigned int numSortTypes { static_cast < unsigned int > ( FileSorts :: SortTypes . size ( ) - 2 ) } ;",
-+    "for ( unsigned int i { 0 } ; i < numSortTypes ; ++ i ) { const FileData :: SortType & sort { FileSorts :: SortTypes [ i ] } ;",
-+    "$ -> add ( Utils :: String :: toUpper ( _ ( sort . description . c_str ( ) ) ) , & sort , true ) ;",
++# What a menu does with the sort orders: it lists every one but the last two, each by its own words. Nothing else there may name their number.
++_SORTS_COUNTED = "unsigned int numSortTypes { static_cast < unsigned int > ( FileSorts :: SortTypes . size ( ) - 2 ) } ;"
++_SORT_NAME = "Utils :: String :: toUpper ( _ ( sort . description . c_str ( ) ) ) , & sort"
++_SORTS_LISTED = (
++    "for ( unsigned int i { 0 } ; i < numSortTypes ; ++ i ) { const FileData :: SortType & sort { FileSorts :: SortTypes [ i ] } ; if ( sort . description == sortOrder ) "
++    f"$ -> add ( {_SORT_NAME} , true ) ; else $ -> add ( {_SORT_NAME} , false ) ; }}"
 +)
++_ALL_SORTS = "SortTypes { typesArr , typesArr + sizeof ( typesArr ) / sizeof ( typesArr [ 0 ] ) } ;"
++# How a slider's number reaches the file: as it is, or times a number, where the screen shows another unit than the file holds.
++_SLID = re.compile(r"static_cast < int > \( (?:\$ -> getValue \( \)|std :: round \( \$ -> getValue \( \) \)(?: \* \( (\d+(?: \* \d+)*) \))?) \)")
 +
 +
 +@dataclass(frozen=True)
 +class Shown:
 +    """A key as a menu shows it: its name on screen, the entries that lead there, its choices (None for any but a list
-+    written out in the source), and the file and line of its row."""
++    written out in the source), how many of the file's units make one on the screen (None where they are the same), and the
++    file and line of its row."""
 +
 +    label: str
 +    menu_path: tuple[str, ...]
 +    values: tuple[tuple[str, str], ...] | None
++    scale: int | None
 +    where: str
 +
 +
@@ -450,7 +525,8 @@ index 0000000..689fb38
 +@dataclass(eq=False)
 +class _Control:
 +    """A control of a menu. `made_in` is the method it was made in, and `block` the brace; `entries` a list's choices, each a value, or None for one that
-+    isn't written out, its name and its line, in order; `unsure` is why they may not be all there is, with the line."""
++    isn't written out, its name and its line, in order; `unsure` is why they may not be all there is, with the line, and
++    `strange` the same for what no loop explains."""
 +
 +    kind: str
 +    name: str
@@ -462,6 +538,7 @@ index 0000000..689fb38
 +    rows: list[_Row] = field(default_factory=list)
 +    entries: list[tuple[str | None, str | None, int]] = field(default_factory=list)
 +    unsure: str | None = None
++    strange: str | None = None
 +    starts_from: set[str] = field(default_factory=set)  # the keys a switch starts from, each as it is
 +
 +
@@ -475,7 +552,7 @@ index 0000000..689fb38
 +    name: str
 +    tokens: list[_Token]
 +    leads: list[tuple[str | None, str, str]] = field(default_factory=list)
-+    settings: dict[str, int] = field(default_factory=dict)  # each GuiSettings made in it, by its variable, and the brace it is made in
++    settings: list[tuple[str, int]] = field(default_factory=list)  # each GuiSettings made in it: its variable, and the brace it is made in
 +
 +
 +_Row = tuple[str | None, str, _Function, int]  # a row's name, what it is added to, the method that adds it, and the line
@@ -501,9 +578,10 @@ index 0000000..689fb38
 +
 +def _sweep(tree: Tree) -> None:
 +    """Every source file that sets a key is a menu parsed here, or one named in NO_MENU, which shows none of the controls."""
-+    declared = {name for line in tree.read(SETTINGS_HEADER).splitlines() for name in _DECLARED.findall(strip_comment(line))} - {"setDefaults"}
-+    if declared != _SETTERS:
-+        raise ScanError(f"{SETTINGS_HEADER}: a key is set with {', '.join(sorted(declared))}, and this scanner looks for {', '.join(sorted(_SETTERS))}")
++    declared = {"".join(names) for line in tree.read(SETTINGS_HEADER).splitlines() for names in _DECLARED.findall(strip_comment(line))} - {"setDefaults"}
++    if not _SETTERS <= declared <= _KEYED:
++        found = ", ".join(sorted(declared - _KEYED)) or "one fewer"
++        raise ScanError(f"{SETTINGS_HEADER}: has {found} to set or ask for a key with, and this scanner knows {', '.join(sorted(_KEYED))}")
 +    setting: dict[str, str] = {}
 +    for prefix in SOURCES:
 +        for path, line in tree.lines_holding(sorted(_SETTERS), _C_FILES, prefix):
@@ -512,6 +590,11 @@ index 0000000..689fb38
 +    strange = [f"{path} (`{line}`)" for path, line in sorted(setting.items()) if path not in MENUS and path not in NO_MENU]
 +    if strange:
 +        raise ScanError(f"sets a key, and is neither a menu this scanner parses nor listed as none: {', '.join(strange)}")
++    for path in MENUS:  # a menu's header only declares: code there could change a control unseen
++        header = path.removesuffix(".cpp") + ".h"
++        for number, line in enumerate(without_comments(tree.read(header).splitlines(), header), 1):
++            if "->" in strip_comment(line):
++                raise ScanError(f"{header}:{number}: has code, which this reader doesn't read: find what it does to the menu")
 +    for path in sorted(setting.keys() & NO_MENU.keys()):
 +        lines = tree.read(path).splitlines()
 +        for number, line in enumerate(without_comments(lines, path), 1):
@@ -529,6 +612,8 @@ index 0000000..689fb38
 +            define = re.match(r"\s*#\s*define\s+\w+(\()?", line)
 +            if define and (define[1] or line.rstrip().endswith("\\") or _SETTER.search(line) or _CONTROL.search(line)):
 +                raise ScanError(f"{file}:{number}: a macro that may hold a menu's code, which this reader doesn't follow")
++            if re.match(r"\s*#\s*include\b", line):
++                got.append(_Token("include", "#include", number))
 +            continue
 +        text, at = line.rstrip(), 0
 +        while at < len(text):
@@ -613,7 +698,7 @@ index 0000000..689fb38
 +        tokens = self.compiled(file)
 +        pairs = _pairs(tokens, file)
 +        members: dict[str, _Control] = {}
-+        covered = 0
++        outside = list(tokens)
 +        found: list[_Function] = []
 +        for cls, name, start, end in self._methods(tokens, pairs, file):
 +            function = _Function(file, cls, name, tokens[start + 1 : end])
@@ -621,11 +706,14 @@ index 0000000..689fb38
 +                raise ScanError(f"{file}:{tokens[start].line}: {cls}::{name} is there twice")
 +            self.functions[cls, name] = function
 +            found.append(function)
-+            covered += sum(1 for token in function.tokens if _sets(token))
-+        if covered != sum(1 for token in tokens if _sets(token)):
-+            raise ScanError(f"{file}: a key is set outside the methods of its class, where this reader doesn't look")
++            outside[start + 1 : end] = [None] * (end - start - 1)
++            if included := next((token for token in function.tokens if token.kind == "include"), None):
++                raise ScanError(f"{file}:{included.line}: a file included in the middle of {cls}::{name}, which this reader doesn't read")
++        for before, token in zip(outside, outside[1:]):
++            if token is not None and token.kind == "name" and (_sets(token) or token.text in _MENU_CODE) and (before is None or before.text != "::"):  # not a method's own name
++                raise ScanError(f"{file}:{token.line}: {token.text} outside the methods of its class, where this reader doesn't look")
 +        own = {function.name for function in found}
-+        for function in found:
++        for function in sorted(found, key=lambda one: one.name != one.cls):  # a constructor first: it makes the controls the others use
 +            _Body(self, function, members, own).read()
 +
 +    def _methods(self, tokens: list[_Token], pairs: dict[int, int], file: str) -> Iterator[tuple[str, str, int, int]]:
@@ -638,6 +726,9 @@ index 0000000..689fb38
 +                    after = pairs[name + 1] + 1
 +                    while after < len(tokens) and tokens[after].text in ("const", "override", "noexcept"):
 +                        after += 1
++                    if after < len(tokens) and tokens[after].text == "->":  # a return type after the parameters
++                        while after < len(tokens) and tokens[after].text not in ("{", ";"):
++                            after += 1
 +                    if after < len(tokens) and tokens[after].text == ":":  # what a constructor starts its members as
 +                        after += 1
 +                        while after < len(tokens) and not (tokens[after].text == "{" and tokens[after - 1].text in ("}", ")")):
@@ -684,7 +775,10 @@ index 0000000..689fb38
 +            if keys[name].type not in _TYPES[first.setter]:
 +                raise ScanError(f"{at}: set{first.setter} sets {name}, which is a {keys[name].type}")
 +            label, path, line = self._row(name, first.control, paths)
-+            got[name] = Shown(label, path, self._values(name, ties, keys[name]), f"{first.control.file}:{line}")
++            values, scale = self._values(name, ties, keys[name]), self._scale(name, ties)
++            if values is not None and name in self.loose and name not in PUT_BACK:
++                raise ScanError(f"{self.loose[name]}: {name} is set to something else than the choice here too: find when, and teach the reader")
++            got[name] = Shown(label, path, values, scale, f"{first.control.file}:{line}")
 +        for name, where in sorted(self.loose.items()):
 +            if name not in self.ties and name not in ALONG:
 +                raise ScanError(f"{where}: {name} is set here, and this reader can't tie it to a control")
@@ -706,8 +800,10 @@ index 0000000..689fb38
 +        at = f"{control.file}:{line}"
 +        if label is None or any(row[0] != label for row in control.rows):
 +            raise ScanError(f"{at}: can't read the one name {name} has on screen")
-+        if any(row[1] not in ("", "mMenu") and function.settings.get(row[1]) != -1 for row in control.rows):
-+            raise ScanError(f"{at}: {name}'s row is in a menu made inside another's code, which this reader doesn't follow")
++        # the one menu the method makes, or its class's own where it makes none
++        made = [menu for menu, block in function.settings if block == -1 or menu == receiver]
++        if any(row[1] != receiver for row in control.rows) or made != ([] if receiver in ("", "mMenu") else [receiver]):
++            raise ScanError(f"{at}: {name}'s row may be in another menu than {function.cls}::{function.name}'s one, which this reader doesn't follow")
 +        ways = [path for path in paths.get((function.cls, function.name), ()) if path]
 +        if len(ways) != 1:
 +            found = f"{len(ways)} entries" if ways else "no entry"
@@ -739,8 +835,20 @@ index 0000000..689fb38
 +            raise ScanError(f"{at}: {name} starts as {key.default!r}, which isn't among its choices: {', '.join(values)}")
 +        return tuple(choices)
 +
++    def _scale(self, name: str, ties: list[_Tie]) -> int | None:
++        control, shape = ties[0].control, ties[0].shape
++        if control.kind != _SLIDER:
++            return None
++        found = _SLID.fullmatch(shape)
++        if found is None:
++            raise ScanError(f"{control.file}:{ties[0].line}: {name}'s number reaches the file as `{shape}`, which this reader doesn't follow")
++        scale = math.prod(int(part) for part in found[1].split(" * ")) if found[1] else 1
++        return scale if scale != 1 else None
++
 +    def _choices(self, control: _Control, shape: str) -> tuple[list[tuple[str, str]] | None, str]:
 +        """A list's choices, each with its name, or None and why they can't be read."""
++        if control.strange is not None:
++            return None, control.strange
 +        if shape == _SORT:
 +            return self._sorts(control), ""
 +        if shape not in (*_VALUE, _PLACE):
@@ -762,14 +870,16 @@ index 0000000..689fb38
 +        """The sort orders a list offers: FileSorts.cpp's, less the last two."""
 +        function = control.rows[0][2]
 +        body = _plain(function.tokens)
-+        for wanted in _SORTS_SHOWN:
-+            if wanted.replace("$", control.name) not in body:
++        for wanted in (_SORTS_COUNTED, _SORTS_LISTED.replace("$", control.name)):
++            if wanted not in body:
 +                raise ScanError(f"{control.file}:{control.line}: {function.cls}::{function.name} no longer lists the sort orders as this reader knows: `{wanted}`")
++        if len(control.entries) != 2 or sum(token.text == "numSortTypes" for token in function.tokens) != 3:  # the count, the loop that looks for yours, and this one
++            raise ScanError(f"{control.file}:{control.line}: {function.cls}::{function.name} does more with the sort orders than this reader knows")
 +        tokens = self.compiled(SORTS)
 +        pairs = _pairs(tokens, SORTS)
 +        start = next((index for index in range(len(tokens)) if tokens[index].text == "typesArr" and [t.text for t in tokens[index + 1 : index + 4]] == ["[", "]", "{"]), None)
-+        if start is None:
-+            raise ScanError(f"{SORTS}: no typesArr, the sort orders")
++        if start is None or _ALL_SORTS not in _plain(tokens):
++            raise ScanError(f"{SORTS}: no typesArr, the sort orders, or SortTypes isn't all of it")
 +        names = []
 +        for part in _split(tokens[start + 4 : pairs[start + 3]]):
 +            if [token.text for token in part[:5]] != ["FileData", "::", "SortType", "(", "&"] or len(part) != 9 or part[7].kind != "text":
@@ -809,8 +919,9 @@ index 0000000..689fb38
 +        self.reader, self.function, self.members, self.own = reader, function, members, own
 +        self.tokens, self.file = function.tokens, function.file
 +        self.pairs = _pairs(self.tokens, self.file)
-+        self.controls: dict[str, _Control] = {}
-+        self.labels: dict[str, str | None] = {}  # a row's name, by the row's variable
++        self.at = 0  # the word being read
++        self.controls: list[_Control] = []
++        self.labels: list[list] = []  # each row: its variable, the brace it is declared in, and its name so far, in a list of one
 +        self.edits: dict[str, tuple[str, str, int]] = {}  # a function that saves what is typed: its key, the setter and the line
 +        self.tied: set[int] = set()  # the calls that set a key, already accounted for
 +        self.blocks: list[int] = []  # the brace each token stands in, -1 for the method's own
@@ -830,7 +941,17 @@ index 0000000..689fb38
 +                blocks.append(index)
 +
 +    def control(self, name: str) -> _Control | None:
-+        return self.controls.get(name) or self.members.get(name)
++        """The control a name stands for at the word being read: the last one made under it whose brace is still open."""
++        return next((one for one in reversed(self.controls) if one.name == name and self._open(one.block)), None) or self.members.get(name)
++
++    def _row_named(self, name: str) -> list | None:
++        return next((row for row in reversed(self.labels) if row[0] == name and self._open(row[1])), None)
++
++    def _open(self, block: int) -> bool:
++        inside = self.blocks[self.at]
++        while inside != block and inside != -1:
++            inside = self.blocks[inside]
++        return inside == block
 +
 +    def arguments(self, index: int) -> list[list[_Token]]:
 +        """The arguments of the call whose opening parenthesis is at an index."""
@@ -840,6 +961,7 @@ index 0000000..689fb38
 +        for index, token in enumerate(self.tokens):
 +            if token.kind != "name" or index + 1 >= len(self.tokens):
 +                continue
++            self.at = index
 +            self._use(index)
 +            following = self.tokens[index + 1].text
 +            if token.text == "make_shared" and following == "<":
@@ -850,13 +972,19 @@ index 0000000..689fb38
 +                handler = {
 +                    "add": self._add, "addWithLabel": self._label, "addEditableTextComponent": self._label, "addSaveFunc": self._save, "setState": self._state,
 +                    "addEntry": self._entry, "addElement": self._element, "makeAcceptInputHandler": self._opens, "clearEntries": self._cleared,
++                    "setValue": self._reworded, "setText": self._reworded,
 +                }.get(token.text)
 +                if handler is not None:
 +                    handler(index)
 +                elif _sets(token):
 +                    self._set(index)
 +            elif token.text == "elements" and [t.text for t in self.tokens[index + 1 : index + 3]] == [".", "clear"]:
-+                self.labels.pop(self.tokens[index - 2].text, None)
++                if (row := self._row_named(self.tokens[index - 2].text)) is not None:
++                    row[2:] = []
++            elif token.text == "ComponentListRow" and self.tokens[index + 1].kind == "name":
++                self.labels.append([self.tokens[index + 1].text, self.blocks[index]])
++            elif following == "=" and (row := self._row_named(token.text)) is not None:
++                row[2:] = []
 +
 +    def _receiver(self, index: int) -> str:
 +        """What a call is made on: the name before its `->` or `.`, or nothing for the menu's own."""
@@ -868,7 +996,8 @@ index 0000000..689fb38
 +        """A list named any other way than this reader follows may get a choice there: handed to a function, or asked for something
 +        this reader doesn't know."""
 +        control = self.control(self.tokens[index].text)
-+        if control is None or control.kind != _LIST or self.tokens[index - 1].text in ("->", ".", "::"):
++        owner = self.tokens[index - 2].text if index >= 2 and self.tokens[index - 1].text in ("->", ".", "::") else "this"
++        if control is None or control.kind != _LIST or owner != "this":
 +            return
 +        after = [token.text for token in self.tokens[index + 1 : index + 7]]
 +        if after[:4] == [".", "get", "(", ")"]:
@@ -876,9 +1005,10 @@ index 0000000..689fb38
 +        if after[0] == "->" and after[1] in _HARMLESS:
 +            return
 +        opening = self.brackets[index]
-+        if opening >= 0 and (self.tokens[opening].text == "[" or self.tokens[opening - 1].text == "addWithLabel"):
++        captured = opening >= 0 and self.tokens[opening].text == "[" and self.tokens[index - 1].text in ("[", ",", "&") and after[0] in (",", "]")
++        if captured or (opening >= 1 and self.tokens[opening - 1].text == "addWithLabel"):
 +            return
-+        control.unsure = control.unsure or f"{self.file}:{self.tokens[index].line}: `{control.name}` used in a way this reader doesn't follow, which may add a choice"
++        control.strange = control.strange or f"{self.file}:{self.tokens[index].line}: `{control.name}` used in a way this reader doesn't follow, which may add a choice"
 +
 +    def _made(self, index: int) -> None:
 +        """`auto x = std::make_shared<OptionListComponent<…>>(…)`, or a member's, or one a declared pointer starts as."""
@@ -896,14 +1026,19 @@ index 0000000..689fb38
 +        title = _text(arguments[0], self.file) if arguments and kind == _TEXT else None
 +        control = _Control(kind, name, self.file, self.tokens[index].line, self.function.name, self.blocks[index], title)
 +        declared = self.tokens[before].text == "{" or (before >= 2 and self.tokens[before - 2].kind == "name")
-+        (self.controls if declared else self.members)[name] = control
++        if kind == _LIST and [[token.text for token in one] for one in arguments[1:]] not in ([], [["false"]]):
++            control.strange = f"{self.file}:{control.line}: {name} is made as more than a list to choose one from, which this reader doesn't follow"
++        if declared:
++            self.controls.append(control)
++        else:
++            self.members[name] = control
 +
 +    def _new(self, index: int) -> None:
 +        made = self.tokens[index + 1].text
 +        if made == "GuiSettings":
 +            before = self.tokens[index - 1].text
 +            if index >= 2 and before in ("=", "{", "("):
-+                self.function.settings[self.tokens[index - 2].text] = self.blocks[index]
++                self.function.settings.append((self.tokens[index - 2].text, self.blocks[index]))
 +        elif made.startswith("Gui") and not self._inside_an_entry(index):
 +            self.function.leads.append((None, made, made))
 +
@@ -924,6 +1059,9 @@ index 0000000..689fb38
 +        if len(arguments) < 3:
 +            raise ScanError(f"{self.file}:{line}: can't read this choice of {name}")
 +        label, value = _text(arguments[0], self.file), _text(arguments[1], self.file)
++        chosen = {token.text for token in arguments[2] if token.kind == "text"}  # it's the chosen one where the file has its value
++        if value is not None and chosen and value not in chosen:
++            raise ScanError(f"{self.file}:{line}: a choice of {name} whose value isn't the one it is chosen by")
 +        control.entries.append((value, label, line))
 +        if self.tokens[index - 3].text not in (";", "{", "}") or (self.function.name, self.blocks[index]) != (control.made_in, control.block):
 +            control.unsure = control.unsure or f"{self.file}:{line}: a choice of {name} that is there only sometimes"
@@ -931,7 +1069,11 @@ index 0000000..689fb38
 +    def _cleared(self, index: int) -> None:
 +        control = self.control(self._receiver(index))
 +        if control is not None:
-+            control.unsure = control.unsure or f"{self.file}:{self.tokens[index].line}: the choices of {control.name} are taken out and put together again"
++            control.strange = control.strange or f"{self.file}:{self.tokens[index].line}: the choices of {control.name} are taken out and put together again"
++
++    def _reworded(self, index: int) -> None:
++        if (control := self.control(self._receiver(index))) is not None and control.kind == _TEXT:
++            control.title = None
 +
 +    def _label(self, index: int) -> None:
 +        arguments = self.arguments(index + 1)
@@ -970,12 +1112,13 @@ index 0000000..689fb38
 +        offset = index + 2
 +        local: dict[str, tuple[_Control, str]] = {}
 +        sets: list[tuple[str, str, int]] = []
++        whole: set[int] = set()  # where a local is all a key is set to
 +        tied = False
 +        for at, token in enumerate(body):
 +            where = offset + at
-+            if at and body[at - 1].text in local and token.kind == "mark" and token.text.endswith("=") and token.text not in ("==", "!=", "<=", ">="):
-+                control, shape = local[body[at - 1].text]
-+                local[body[at - 1].text] = (control, f"{shape}, changed after")
++            if token.kind == "name" and token.text in local and where not in whole and not self._only_looks(where):
++                control, shape = local[token.text]
++                local[token.text] = (control, f"{shape}, perhaps changed after")
 +            elif token.text in ("{", "=") and at and body[at - 1].kind == "name":
 +                end = self.pairs[where] - offset if token.text == "{" else next((i for i in range(at, len(body)) if body[i].text == ";"), len(body))
 +                given = body[at + 1 : end]
@@ -996,6 +1139,8 @@ index 0000000..689fb38
 +                found = (control, _shape(value, name))
 +            elif named:
 +                found = (named[0][0], named[0][1] if len(value) == 1 else _plain(value))
++                if len(value) == 1:
++                    whole.add(self.pairs[where + 1] - 1)
 +            else:
 +                self.reader.loose.setdefault(key, f"{self.file}:{token.line}")
 +                continue
@@ -1008,6 +1153,12 @@ index 0000000..689fb38
 +                (control,), (key,) = controls.values(), compared
 +                setter, line = next((setter, line) for name, setter, line in sets if name == key)
 +                self.reader.ties.setdefault(key, []).append(_Tie(control, "", setter, line))
++
++    def _only_looks(self, index: int) -> bool:
++        """Whether a local is compared, logged or captured here, which leaves it as it is."""
++        before, after = self.tokens[index - 1].text, self.tokens[index + 1].text
++        captured = self.brackets[index] >= 0 and self.tokens[self.brackets[index]].text == "[" and before in ("[", ",") and after in (",", "]")
++        return captured or before in ("==", "!=", "<<") or after in ("==", "!=")
 +
 +    def _call(self, index: int) -> tuple[str, list[_Token]]:
 +        """The key a call sets, and what to."""
@@ -1059,21 +1210,22 @@ index 0000000..689fb38
 +
 +    def _element(self, index: int) -> None:
 +        """A row's first text is its name."""
-+        row, arguments = self._receiver(index), self.arguments(index + 1)
-+        if row in self.labels or not arguments:
++        row, arguments = self._row_named(self._receiver(index)), self.arguments(index + 1)
++        if row is None or len(row) > 2 or not arguments:
 +            return
 +        first = arguments[0]
 +        if len(first) == 1:
 +            control = self.control(first[0].text)
-+            self.labels[row] = control.title if control is not None else None
++            row.append(control.title if control is not None else None)
 +        elif (made := next((at for at, token in enumerate(first) if token.text == _TEXT), None)) is not None:
 +            inner = _split(first[made + 3 : -1])
-+            self.labels[row] = _text(inner[0], self.file) if inner else None
++            row.append(_text(inner[0], self.file) if inner else None)
 +
 +    def _opens(self, index: int) -> None:
 +        """What a row does when it is opened: another menu, or a text typed and saved."""
 +        row = self._receiver(index)
-+        label = self.labels.get(row)
++        known = self._row_named(row)
++        label = known[2] if known is not None and len(known) > 2 else None
 +        given = self.tokens[index + 2 : self.pairs[index + 1]]
 +        if label is not None:
 +            self._leads(given, label)
@@ -1098,10 +1250,10 @@ index 0000000..689fb38
 +    return " ".join("$" if token.text == name and token.kind == "name" else token.text for token in tokens)
 diff --git a/tests/esde_tree.py b/tests/esde_tree.py
 new file mode 100644
-index 0000000..5c4ae44
+index 0000000..76f73f0
 --- /dev/null
 +++ b/tests/esde_tree.py
-@@ -0,0 +1,311 @@
+@@ -0,0 +1,331 @@
 +"""ES-DE's menus, made up in the shape of its seven menu files: a few rows of each kind, for the menu reader and the whole scanner."""
 +
 +from reap.scan.apps import esdemenus
@@ -1154,6 +1306,13 @@ index 0000000..5c4ae44
 +        _p("short", "GAMES DEFAULT SORT ORDER"), false);
 +    // Exclude the System sort options.
 +    unsigned int numSortTypes {static_cast<unsigned int>(FileSorts::SortTypes.size() - 2)};
++    for (unsigned int i {0}; i < numSortTypes; ++i) {
++        if (FileSorts::SortTypes[i].description ==
++            Settings::getInstance()->getString("DefaultSortOrder")) {
++            sortOrder = FileSorts::SortTypes[i].description;
++            break;
++        }
++    }
 +    if (sortOrder == "") {
 +        sortOrder = Settings::getInstance()->getDefaultString("DefaultSortOrder");
 +        Settings::getInstance()->setString("DefaultSortOrder", sortOrder);
@@ -1360,6 +1519,15 @@ index 0000000..5c4ae44
 +GuiScreensaverOptions::GuiScreensaverOptions(const std::string& title)
 +    : GuiSettings {title}
 +{
++    // Screensaver timer.
++    auto screensaverTimer = std::make_shared<SliderComponent>(0.0f, 30.0f, 1.0f, "m");
++    addWithLabel(_("START SCREENSAVER AFTER (MINUTES)"), screensaverTimer);
++    addSaveFunc([screensaverTimer, this] {
++        Settings::getInstance()->setInt(
++            "ScreensaverTimer",
++            static_cast<int>(std::round(screensaverTimer->getValue()) * (1000 * 60)));
++    });
++
 +    // Use the account.
 +    auto useAccount = std::make_shared<SwitchComponent>();
 +    useAccount->setState(Settings::getInstance()->getBool("ScraperUseAccountScreenScraper"));
@@ -1384,6 +1552,9 @@ index 0000000..5c4ae44
 +
 +        FileData::SortType(&compareSystem, "system, ascending"),
 +        FileData::SortType(&compareSystemDescending, "system, descending")};
++
++    const std::vector<FileData::SortType> SortTypes {typesArr, typesArr + sizeof(typesArr) /
++                                                                              sizeof(typesArr[0])};
 +}
 +"""
 +
@@ -1407,6 +1578,7 @@ index 0000000..5c4ae44
 +GUI_MENU_CPP, SCRAPER_CPP, _COLLECTIONS, SCREENSAVER_CPP = esdemenus.MENUS[:4]
 +MENU_FILES = {
 +    **{path: "// Nothing here.\n" for path in esdemenus.MENUS},
++    **{path.replace(".cpp", ".h"): "class Gui; // a menu's header only declares -> no code\n" for path in esdemenus.MENUS},
 +    GUI_MENU_CPP: GUI_MENU,
 +    SCRAPER_CPP: GUI_SCRAPER,
 +    SCREENSAVER_CPP: GUI_SCREENSAVER,
@@ -1414,7 +1586,7 @@ index 0000000..5c4ae44
 +    esdemenus.SETTINGS_HEADER: SETTINGS_H,
 +}
 diff --git a/tests/test_scan_esde.py b/tests/test_scan_esde.py
-index 352403b..ee526d9 100644
+index 352403b..2cb188a 100644
 --- a/tests/test_scan_esde.py
 +++ b/tests/test_scan_esde.py
 @@ -8,6 +8,7 @@ from reap.appdata import (
@@ -1456,7 +1628,7 @@ index 352403b..ee526d9 100644
  }
  
  
-@@ -466,11 +477,26 @@ def test_newest_is_the_highest_vnnn_tag():
+@@ -466,11 +477,29 @@ def test_newest_is_the_highest_vnnn_tag():
  
  def test_keys_come_with_types_and_plain_defaults():
      keys = keys_of(esde.scan(tree()))
@@ -1478,6 +1650,7 @@ index 352403b..ee526d9 100644
 +        label="ROTATE SCREEN (REQUIRES RESTART)", menu_path=("UI SETTINGS",))
 +    assert (keys["AudioDriver"].type, keys["AudioDriver"].held_as) == ("enum", None)
 +    assert (keys["StartupSystem"].type, keys["StartupSystem"].values, keys["StartupSystem"].label) == ("string", None, "SYSTEM ON STARTUP")
++    assert (keys["ScreensaverTimer"].type, keys["ScreensaverTimer"].scale, keys["ScraperRetryOnErrorCount"].scale) == ("int", 60000, None)
 +    assert keys["ScraperUsernameScreenScraper"].secret and keys["ScraperFilter"].label == "SCRAPE THESE GAMES"
 +    assert re.fullmatch(rf"{re.escape(esde.SETTINGS)}:\d+, {re.escape(GUI_MENU_CPP)}:\d+", scan.where[key_item(CFG, ("ScreenRotate",))])
 +
@@ -1485,10 +1658,12 @@ index 352403b..ee526d9 100644
 +def test_an_updater_switched_off_in_a_build_reap_doesnt_know_is_a_scanner_problem():  # its menu row is read as an Android build has it
 +    with pytest.raises(ScanError, match=r"CMakeLists\.txt:3: the updater is off in a build"):
 +        esde.scan(edit(esde.CMAKE, "if(AUR_BUILD OR", "if(ANDROID OR AUR_BUILD OR"))
++    with pytest.raises(ScanError, match=r"CMakeLists\.txt:6: the updater is off in a build"):
++        esde.scan(edit(esde.CMAKE, "    set(APPLICATION_UPDATER OFF)\nendif()\n", "    set(APPLICATION_UPDATER OFF)\nendif()\nif(ANDROID)\n    set(APPLICATION_UPDATER OFF)\nendif()\n"))
  
  
  def test_an_arithmetic_default_is_the_number_the_app_writes():
-@@ -492,6 +518,11 @@ def test_only_the_android_build_s_keys_are_read():
+@@ -492,6 +521,11 @@ def test_only_the_android_build_s_keys_are_read():
          "ScraperRetryOnErrorCount",
          "DefaultSortOrder",
          "ScreensaverTimer",
@@ -1500,7 +1675,7 @@ index 352403b..ee526d9 100644
          "ScreenWidth",
          "MediaDirectory",
          "UIMode_passkey",
-@@ -505,8 +536,8 @@ def test_only_the_android_build_s_keys_are_read():
+@@ -505,8 +539,8 @@ def test_only_the_android_build_s_keys_are_read():
  
  
  def test_an_unknown_macro_is_a_scanner_problem():
@@ -1511,7 +1686,7 @@ index 352403b..ee526d9 100644
          esde.scan(read)
  
  
-@@ -690,7 +721,7 @@ def test_build_version_and_input():
+@@ -690,7 +724,7 @@ def test_build_version_and_input():
      assert scan.facts.build == Build("org.es_de.frontend", None, None)
      assert scan.facts.version == "3.5.0"
      assert scan.facts.input == Input("by_guid", None)
@@ -1522,10 +1697,10 @@ index 352403b..ee526d9 100644
  
 diff --git a/tests/test_scan_esdemenus.py b/tests/test_scan_esdemenus.py
 new file mode 100644
-index 0000000..6a97783
+index 0000000..cca7574
 --- /dev/null
 +++ b/tests/test_scan_esdemenus.py
-@@ -0,0 +1,150 @@
+@@ -0,0 +1,184 @@
 +"""The reader of ES-DE's menus (docs/topics/scanning.md#es-des-menus), on made-up menus in the shape of its own."""
 +
 +import re
@@ -1544,7 +1719,7 @@ index 0000000..6a97783
 +        ("StartupSystem", "string", ""), ("DefaultSortOrder", "string", "name, ascending"), ("ScreenRotate", "int", "0"), ("MediaDirectory", "string", ""),
 +        ("DebugMode", "bool", "false"), ("Debug", "bool", "false"), ("AudioDriver", "string", "openslES"), ("Scraper", "string", "screenscraper"),
 +        ("ScraperFilter", "int", "0"), ("ScraperUsernameScreenScraper", "string", ""), ("ScraperRetryOnErrorCount", "int", "3"),
-+        ("ScraperUseAccountScreenScraper", "bool", "true"), ("NewThing", "bool", "true"),
++        ("ScraperUseAccountScreenScraper", "bool", "true"), ("ScreensaverTimer", "int", "300000"), ("NewThing", "bool", "true"),
 +    )
 +}
 +
@@ -1573,6 +1748,7 @@ index 0000000..6a97783
 +        "ScraperUsernameScreenScraper": ("SCRAPER > ACCOUNT SETTINGS", "SCREENSCRAPER USERNAME"),
 +        "ScraperRetryOnErrorCount": ("SCRAPER > ACCOUNT SETTINGS", "AUTOMATIC RETRIES ON ERROR"),
 +        "ScraperUseAccountScreenScraper": ("UI SETTINGS > SCREENSAVER SETTINGS", 'USE THIS "ACCOUNT"'),
++        "ScreensaverTimer": ("UI SETTINGS > SCREENSAVER SETTINGS", "START SCREENSAVER AFTER (MINUTES)"),
 +    }
 +    assert {name: key.values for name, key in shown.items() if key.values is not None} == {
 +        "DefaultSortOrder": (("name, ascending", "NAME, ASCENDING"), ("name, descending", "NAME, DESCENDING")),
@@ -1581,6 +1757,7 @@ index 0000000..6a97783
 +        "Scraper": (("screenscraper", "SCREENSCRAPER"), ("thegamesdb", "THEGAMESDB")),
 +        "ScraperFilter": (("0", "ALL GAMES"), ("1", "FAVORITE GAMES")),  # saved as its place in the list
 +    }
++    assert {name: key.scale for name, key in shown.items() if key.scale is not None} == {"ScreensaverTimer": 60000}  # minutes shown, milliseconds kept
 +    row = MENU_FILES[GUI_MENU_CPP].splitlines()[int(shown["AudioDriver"].where.removeprefix(f"{GUI_MENU_CPP}:")) - 1]
 +    assert '_("AUDIO DRIVER (REQUIRES RESTART)")' in row
 +
@@ -1588,12 +1765,18 @@ index 0000000..6a97783
 +AAUDIO = '    audioDriver->add("AAUDIO", "AAudio", selectedDriver == "AAudio");\n'
 +SAVE = 'Settings::getInstance()->setString("AudioDriver", audioDriver->getSelected());'
 +ROW = 's->addWithLabel(_("AUDIO DRIVER (REQUIRES RESTART)"), audioDriver);'
++MADE = 'std::make_shared<OptionListComponent<std::string>>(_("AUDIO DRIVER"), false)'
++SORTS_ROW = '    s->addWithLabel(_("GAMES DEFAULT SORT ORDER"), defaultSortOrder);\n'
 +
 +
 +@pytest.mark.parametrize("old, new", [
 +    (AAUDIO, '    audioDriver\n        ->add(\n"AAUDIO",\n "AAudio", false);\n'),
 +    (SAVE, 'const std::string driver {audioDriver->getSelected()};\n            Settings::getInstance()->setString("AudioDriver", driver);'),
 +    (SAVE, 'auto& settings = *Settings::getInstance(); settings.setString("AudioDriver", audioDriver->getSelected());'),
++    (SAVE, 'const std::string driver {audioDriver->getSelected()};\n if (driver != "") LOG(LogDebug) << driver;\n Settings::getInstance()->setString("AudioDriver", driver);\n restart(driver);'),
++    # a row of the same variable, in a block of its own or declared again
++    ("    // Screensaver.\n", '    {\n ComponentListRow screensaverRow;\n screensaverRow.addElement(std::make_shared<TextComponent>(_("FIRST THING"), font), true);\n s->addRow(screensaverRow);\n }\n'),
++    ("    rowMediaDir.addElement(mediaDirectory, true);\n", '    rowMediaDir.addElement(std::make_shared<TextComponent>(_("SOMETHING"), font), true);\n rowMediaDir = ComponentListRow();\n rowMediaDir.addElement(mediaDirectory, true);\n'),
 +])
 +def test_the_same_menu_written_another_way_reads_the_same(old, new):
 +    assert {name: (key.label, key.values) for name, key in read(edited(GUI_MENU_CPP, old, new)).items()} == {
@@ -1621,11 +1804,20 @@ index 0000000..6a97783
 +    ("#if defined(__IOS__)\n    audioDriver", "#if defined(__NEWOS__)\n    audioDriver", "#if names __NEWOS__"),
 +    ('    audioDriver->add("OPENSL ES", "openslES", selectedDriver == "openslES");\n', "", "AudioDriver starts as 'openslES', which isn't among its choices: AAudio"),
 +    ("FileSorts::SortTypes.size() - 2", "FileSorts::SortTypes.size()", "no longer lists the sort orders as this reader knows"),
++    ("        if (sort.description == sortOrder)\n", '        if (sort.description == "name, ascending")\n continue;\n if (sort.description == sortOrder)\n', "no longer lists the sort orders as this reader knows"),
++    (SORTS_ROW, '    defaultSortOrder->add(_("RANDOM"), &randomSort, false);\n' + SORTS_ROW, "does more with the sort orders than this reader knows"),
++    ("    if (sortOrder == \"\") {\n", "    if (!showAll)\n numSortTypes -= 2;\n    if (sortOrder == \"\") {\n", "does more with the sort orders than this reader knows"),
++    (SORTS_ROW, "    addExtraSorts(defaultSortOrder);\n" + SORTS_ROW, "`defaultSortOrder` used in a way this reader doesn't follow"),
++    (MADE, MADE.replace("false)", "false, moreDrivers())"), "audioDriver is made as more than a list to choose one from"),
++    (AAUDIO, AAUDIO + '#include "Drivers.inl"\n', "a file included in the middle of GuiMenu::openSoundOptions"),
++    (AAUDIO, '    audioDriver->add("aaudio.svg", "AAUDIO", selectedDriver == "AAudio");\n', "a choice of audioDriver whose value isn't the one it is chosen by"),
 +    # a list that ES-DE no longer makes as it runs
 +    ("startupSystem->add(Utils::String::toUpper((*it)->getFullName()), (*it)->getName(), false);", "", "every choice of StartupSystem can be read now"),
 +    # what is saved isn't the choice
 +    (SAVE, SAVE.replace("audioDriver->getSelected()", "Utils::String::toLower(audioDriver->getSelected())"), "reaches the file as `Utils :: String :: toLower ( $ -> getSelected ( ) )`"),
 +    (SAVE, 'std::string driver {audioDriver->getSelected()};\n if (driver == "x") driver = "y";\n Settings::getInstance()->setString("AudioDriver", driver);', "changed after"),
++    (SAVE, 'std::string driver {audioDriver->getSelected()};\n normalize(driver);\n Settings::getInstance()->setString("AudioDriver", driver);', "changed after"),
++    (SAVE, SAVE + '\n if (audioDriver->getSelected() == "AAudio") Settings::getInstance()->setString("AudioDriver", "aa");', "AudioDriver is set to something else than the choice here too"),
 +    # a key and its row that don't tie
 +    (SAVE, 'save("AudioDriver", audioDriver->getSelected());', "the row 'AUDIO DRIVER (REQUIRES RESTART)' sets no key this reader sees"),
 +    (SAVE, SAVE.replace('"AudioDriver"', "KEY_DRIVER"), "can't read which key this sets"),
@@ -1638,11 +1830,12 @@ index 0000000..6a97783
 +    ('"MediaDirectory", newVal', '"MediaDirectory", Utils::String::trim(newVal)', "MediaDirectory is set here, and this reader can't tie it to a control"),
 +    # a switch that isn't its key, as it is
 +    ('debugMode->setState(Settings::getInstance()->getBool("DebugMode"));', 'debugMode->setState(!Settings::getInstance()->getBool("DebugMode"));', "the switch debugMode doesn't start from DebugMode"),
++    (ROW, 'auto more = new GuiSettings(_("MORE")); more->addWithLabel(_("AUDIO DRIVER (REQUIRES RESTART)"), audioDriver);', "AudioDriver's row may be in another menu than GuiMenu::openSoundOptions's one"),
 +    # a menu nothing opens, or two entries do
 +    ("[this] { openSoundOptions(); }", "nullptr", "no entry of a menu leads to GuiMenu::openSoundOptions"),
 +    ('    addEntry(_("SOUND SETTINGS")', '    addEntry(_("AUDIO"), mMenuColorPrimary, true, [this] { openSoundOptions(); });\n    addEntry(_("SOUND SETTINGS")', "2 entries of a menu lead to GuiMenu::openSoundOptions"),
 +    # code the reader doesn't look in
-+    ("GuiMenu::GuiMenu()\n", 'namespace { void reset() { Settings::getInstance()->setBool("Debug", false); } }\nGuiMenu::GuiMenu()\n', "a key is set outside the methods of its class"),
++    ("GuiMenu::GuiMenu()\n", 'namespace { void reset() { Settings::getInstance()->setBool("Debug", false); } }\nGuiMenu::GuiMenu()\n', "setBool outside the methods of its class"),
 +    ("GuiMenu::GuiMenu()\n", "#define MUTE setBool(\"Debug\", true)\nGuiMenu::GuiMenu()\n", "a macro that may hold a menu's code"),
 +    ("GuiMenu::GuiMenu()\n", "#define SWITCH(KEY, LABEL) addSwitch(KEY, LABEL)\nGuiMenu::GuiMenu()\n", "a macro that may hold a menu's code"),
 +])
@@ -1656,7 +1849,7 @@ index 0000000..6a97783
 +
 +@pytest.mark.parametrize("path", ["es-app/src/guis/GuiNewOptions.cpp", "es-core/src/guis/GuiNewOptions.cpp", "es-app/src/guis/GuiNewOptions.h"])
 +def test_a_menu_in_a_file_the_scanner_doesnt_parse_stops_the_scan(path):
-+    with pytest.raises(ScanError, match=re.escape(f"is neither a menu this scanner parses nor listed as none: {path} (`Settings::getInstance()->setBool(\"NewThing\",`)")):
++    with pytest.raises(ScanError, match=re.escape(f"is neither a menu this scanner parses nor listed as none: {path} (`Settings::getInstance()->set")):
 +        read({**MENU_FILES, path: NEW_MENU})
 +
 +
@@ -1668,9 +1861,25 @@ index 0000000..6a97783
 +        read({**MENU_FILES, path: sets + "auto mute = std::make_shared<SwitchComponent>();\n"})
 +
 +
-+def test_a_new_way_to_set_a_key_stops_the_scan():
-+    with pytest.raises(ScanError, match="a key is set with set, setBool, setFloat, setInt, setString"):
-+        read(edited(esdemenus.SETTINGS_HEADER, "    bool setBool(", "    template <typename T> bool set(const std::string& name, T value);\n    bool setBool("))
++@pytest.mark.parametrize("declared, name", [("template <typename T> bool set(const std::string& name, T value);", "set"), ("void toggle(const std::string& name);", "toggle")])
++def test_a_new_way_to_set_a_key_stops_the_scan(declared, name):
++    with pytest.raises(ScanError, match=f"has {name} to set or ask for a key with"):
++        read(edited(esdemenus.SETTINGS_HEADER, "    bool setBool(", f"    {declared}\n    bool setBool("))
++
++
++def test_a_sort_order_list_made_of_part_of_them_is_a_scanner_problem():
++    with pytest.raises(ScanError, match="SortTypes isn't all of it"):
++        read(edited(esdemenus.SORTS, "SortTypes {typesArr,", "SortTypes {typesArr + 2,"))
++
++
++def test_code_in_a_menus_header_is_a_scanner_problem():
++    with pytest.raises(ScanError, match=re.escape("GuiScraperMenu.h:1: has code")):
++        read({**MENU_FILES, SCRAPER_CPP.replace(".cpp", ".h"): '    void more() { mScraper->add("ARCADEDB", "arcadedb", false); }\n'})
++
++
++def test_a_sliders_number_kept_another_way_is_a_scanner_problem():
++    with pytest.raises(ScanError, match="ScreensaverTimer's number reaches the file as"):
++        read(edited(SCREENSAVER_CPP, "* (1000 * 60)", "* mFactor"))
 +
 +
 +def test_a_menu_file_that_is_gone_is_a_scanner_problem():
@@ -1685,7 +1894,7 @@ index 0000000..6a97783
 - [ ] **Step 1:** apply the block. `uv run --isolated --python 3.13 pytest -q tests/test_settings_raw.py` passes: `ScreenRotate` is an `int` until step 2, and the test holds its element
   in place when it becomes an enum. With task 1's line in `settings/files.py` taken out, it fails after step 2.
 - [ ] **Step 2:** `uv run python -m reap.scan --workspace <a folder outside the repo, with the git cache> apps accept esde` says
-  `accepted v3.5.0 (50e4b60): 204 keys in 8 places`. 161 keys have a `label` and a `menu_path`, 36 have `values`, two of them `held_as: int`.
+  `accepted v3.5.0 (50e4b60): 204 keys in 8 places`. 161 keys have a `label` and a `menu_path`, 36 have `values`, two of them `held_as: int`, and three have a `scale`.
 - [ ] **Step 3:** `apps scan esde` says `No change.`, and `apps scan esde --reviewed` says it reproduces the stored scan.
 - [ ] **Step 4:** both suites pass, then commit: `ES-DE's keys have their names, menus and choices in its stored scan, so a wrong choice is refused`
 
@@ -1766,10 +1975,16 @@ index 5d9f981..b02eb39 100644
  | `scan/coreoptions.py` | the reader of a core's own options: `read_options`, from the list RetroArch takes, as the core's Android arm64 build compiles it; the options its list has and the build leaves out; `Found`, which settles each option's choices and default for every reader; and what a `Spec` says for it (`Options`, `Set`, `Unset`, `Table`, `Open`, `Family`, and `Structs`, `Texts` and `Calls` for the next module's) | [scanning.md](topics/scanning.md#a-cores-options) |
  | `scan/assembled.py` | `read_assembled`, the options of a core that puts its list together as it runs, from the statements of the function that does: a struct for each option (FinalBurn Neo, MAME 2003-Plus) or one filled again for each (NeoCD) | [scanning.md](topics/scanning.md#a-core-that-puts-its-list-together) |
 diff --git a/docs/topics/settings.md b/docs/topics/settings.md
-index 6c86a09..7d6723d 100644
+index 6c86a09..6a56118 100644
 --- a/docs/topics/settings.md
 +++ b/docs/topics/settings.md
-@@ -483,9 +483,9 @@ name on screen, and what it takes. A word after the app keeps the keys whose fil
+@@ -478,22 +478,24 @@ Rules:
+ 
+ ### Finding a key
+ 
+-`reap config keys <app>` lists the keys of an app reap has a stored scan of, a line for each: its file, its key path with `/` between the parts, its menu and
++`reap config keys <app>` lists the keys of an app reap has a stored scan of, a line for each: its file, its key path with `/` between the parts (a part that holds one itself is in quotes: `GCPad1/'Buttons/A'`), its menu and
+ name on screen, and what it takes. A word after the app keeps the keys whose file, path, menu or name holds it, in any case:
  
  ```
  $ reap config keys esde region
@@ -1781,9 +1996,12 @@ index 6c86a09..7d6723d 100644
  es_settings.xml  ScraperRegionFallback  SCRAPER > OTHER SETTINGS: ENABLE FALLBACK TO ADDITIONAL REGIONS  true (default), false
  ```
  
-@@ -493,7 +493,7 @@ es_settings.xml  ScraperRegionFallback  SCRAPER > OTHER SETTINGS: ENABLE FALLBAC
+ - **A choice is shown as you'd type it,** with the app's name for it where that is another. `'no'` keeps its quotes, since YAML reads a bare `no` as false.
  - **A key with no choices shows the kind of value it takes:** text, a whole number, a path on the device. So does a list the app makes as it runs, such as ES-DE's start-up
-   system, and a slider, whose range isn't in the scan.
+-  system, and a slider, whose range isn't in the scan.
++  system, and a slider, whose range isn't in the scan. Where the app's screen shows another unit than its file holds, the line says so: ES-DE's `ScreensaverTimer` takes
++  60000 for each minute.
++- **A key the app reads and never saves says so:** what you write there may last only until the app next saves ([writing.md](writing.md#the-file-route)).
  - **A key `raw` refuses says so,** with what to set instead, and a secret says the forms it takes. A secret's default isn't shown.
 -- **What the scan hasn't got is said in the last lines:** of how many keys reap knows the name on screen, the menu and the choices. Only ES-DE's, ARMSX2's and
 +- **What the scan hasn't got is said in the last lines:** how many of the app's keys have a name on screen, a menu and choices there. Only ES-DE's, ARMSX2's and
@@ -1866,10 +2084,10 @@ index 5fd5658..b452caa 100644
      (chosen,) = select(ctx, builtin, user, args.device, False)
 diff --git a/src/reap/config/keys.py b/src/reap/config/keys.py
 new file mode 100644
-index 0000000..20c2736
+index 0000000..a794593
 --- /dev/null
 +++ b/src/reap/config/keys.py
-@@ -0,0 +1,119 @@
+@@ -0,0 +1,130 @@
 +"""The text of `reap config keys` (docs/topics/settings.md#finding-a-key): an app's own keys, as `apps.<app>.raw` takes them, each with
 +where the app shows it and what it takes, as far as the app's stored scan has them."""
 +
@@ -1894,6 +2112,7 @@ index 0000000..20c2736
 +    "axis": "an axis and its way, in the app's own form",
 +    "mouse_button": "a mouse button, in the app's own form",
 +    "binding": "the app's own list of inputs",
++    "enum": "one of a list kept elsewhere",  # values_from: no file a raw key can name has one
 +}
 +
 +
@@ -1928,7 +2147,11 @@ index 0000000..20c2736
 +
 +
 +def _takes(app: str, mapping: Mapping | None, facts: Facts, key: Key) -> str:
-+    """What you'd write for a key, or why reap takes none."""
++    """What you'd write for a key, or why reap takes none, and that the app never saves one it only reads."""
++    return _written(app, mapping, facts, key) + ("" if key.saved else "; the app reads it and never saves it")
++
++
++def _written(app: str, mapping: Mapping | None, facts: Facts, key: Key) -> str:
 +    if key.file not in raw_files(facts):
 +        return f"not under raw: the app has a file of these for each {facts.places[key.file].scope.replace('_', ' ')}"
 +    if (why := raw_refusal(app, mapping, facts, key)) is not None:
@@ -1940,7 +2163,13 @@ index 0000000..20c2736
 +    if key.type == "bool":
 +        words = bool_words(key)
 +        return ", ".join(word + (" (default)" if words and key.default == words[at] else "") for at, word in enumerate(("true", "false")))
-+    return _TAKES[key.type] + (f" (default {key.default if key.type in ('int', 'float') else repr(key.default)})" if key.default is not None else "")
++    unit = f", {key.scale} for each 1 on the screen" if key.scale is not None else ""
++    return _TAKES[key.type] + unit + (f" (default {key.default if key.type in ('int', 'float') else repr(key.default)})" if key.default is not None else "")
++
++
++def _path(key: Key) -> str:
++    """A key's path as `plan` prints it, but with a part that holds a `/` itself in quotes: you write it as one name."""
++    return "/".join(f"'{part}'" if "/" in part else part for part in key.key)
 +
 +
 +def _place(key: Key) -> str:
@@ -1961,7 +2190,7 @@ index 0000000..20c2736
 +        lines.append(f"Of {app}'s {len(keys)} keys, reap's scan has {_and(some, 'and')}.")
 +    if none:
 +        lines.append(f"reap's scan of {app} has no key's {_and(none, 'or')}.")
-+    return [*lines, "A key without choices shows the kind of value it takes, and reap checks no more than that."]
++    return [*lines, "A key without choices shows the kind of value it takes."]
 +
 +
 +def _and(words: list[str], last: str) -> str:
@@ -1973,9 +2202,9 @@ index 0000000..20c2736
 +    takes, then what the scan hasn't got."""
 +    shown = []
 +    for key in facts.keys:
-+        path, place = "/".join(key.key), _place(key)
-+        if word is None or any(word.casefold() in text.casefold() for text in (key.file, path, place)):
-+            shown.append((key.file, path, place, _takes(app, mapping, facts, key)))
++        place = _place(key)
++        if word is None or any(word.casefold() in text.casefold() for text in (key.file, "/".join(key.key), place)):
++            shown.append((key.file, _path(key), place, _takes(app, mapping, facts, key)))
 +    total = f"{len(facts.keys)} key{'' if len(facts.keys) == 1 else 's'}"
 +    if word is not None and not shown:
 +        head = f"{app}: none of its {total} has {word!r} in its file, its name, its menu or its name on screen"
@@ -1991,10 +2220,10 @@ index 0000000..20c2736
 +    return "\n".join([head, *(["", *rows] if rows else []), "", *notes])
 diff --git a/tests/test_config_keys.py b/tests/test_config_keys.py
 new file mode 100644
-index 0000000..4bd40ce
+index 0000000..4c4545c
 --- /dev/null
 +++ b/tests/test_config_keys.py
-@@ -0,0 +1,97 @@
+@@ -0,0 +1,106 @@
 +"""`reap config keys` (docs/topics/settings.md#finding-a-key), and a choice an app's key hasn't got, refused as the config loads."""
 +
 +import io
@@ -2038,6 +2267,14 @@ index 0000000..4bd40ce
 +    assert one("int", "3") == "a whole number (default 3)"
 +    assert one("string", "") == "text (default '')"
 +    assert one("path") == "a path on the device"
++    assert one("int", "300000", label="After (minutes)", scale=60000) == "After (minutes)  a whole number, 60000 for each 1 on the screen (default 300000)"
++    assert one("int", "0", saved=False) == "a whole number (default 0); the app reads it and never saves it"
++
++
++def test_a_name_that_holds_a_slash_is_shown_as_the_one_name_it_is():
++    both = facts(Key(INI, ("Pad", "Buttons/A"), "string"), Key(INI, ("Pad", "Name"), "string"))
++    assert [row.split("  ")[1] for row in rows(listing("app", both, None))] == ["Pad/'Buttons/A'", "Pad/Name"]
++    assert len(rows(listing("app", both, None, "pad/buttons/a"))) == 1
 +
 +
 +def test_a_secret_and_a_key_raw_refuses_say_what_to_write_instead():
@@ -2087,6 +2324,7 @@ index 0000000..4bd40ce
 +    es_settings(ScraperRegion="us", ScreenRotate=90, ScraperConnectionTimeout=7, StartupSystem="snes")
 +    for keys, problem in (
 +        ({"ScraperRegion": "usa"}, r"ScraperRegion: expected one of eu, jp, us, .*, not 'usa'"),
++        ({"DefaultSortOrder": "name"}, "expected one of 'name, ascending', 'name, descending', "),
 +        ({"ScreenRotate": 45}, "ScreenRotate: expected one of 0, 90, 180, 270, not 45"),
 +        ({"ScraperLanguage": False}, "ScraperLanguage: expected one of .*quote it"),  # what YAML makes of an unquoted no
 +    ):

@@ -1,8 +1,8 @@
 # ES-DE's menus read, and `reap config keys` (piece 7)
 
 ## Status: In progress
-Started: ~2026-12-31 23:17 CST · Updated: 2026-12-31 23:35 CST
-The docs and the plan are written; the plan's pre-flight is next.
+Started: ~2026-12-31 23:17 CST · Updated: 2026-12-31 23:56 CST
+The plan is pre-flighted and corrected; the build is next.
 
 ## Goal
 
@@ -26,6 +26,9 @@ screen and menu; a menu file it doesn't parse stops the scan; a raw key's wrong 
 - **`held_as`, a new field of a key.** `es_settings.xml` names each element after the key's type, and two keys with choices are whole numbers in it
   (`ScreenRotate`, and `ScraperFilter`, which ES-DE never saves). As an enum alone, reap would add `<string name="ScreenRotate">`, which ES-DE reads
   into another map and ignores. Rejected: letting an `int` have `values`, since every other app's scan has such a key as an enum.
+- **`scale`, the other new field:** how many of a number's units make one of the unit the screen shows. ES-DE's three timers are labelled in minutes or seconds and kept in milliseconds,
+  so the name this piece adds would have people write `ScreensaverTimer: 5` for five minutes. The source shows the factor where the slider is saved. Rejected: a general footnote, which
+  nobody reads at the one key it is for. Not stored: a slider's range, which the design leaves out.
 - **Names are kept as ES-DE's screen shows them, in capitals.** The design's example has them in sentence case; a scanner that changed the case would
   write `Wi-fi` and `Vram limit`, names no screen shows.
 - **The command shows a choice's name beside it** (`us (USA)`), which the design's example leaves out: for an app whose choices are numbers, ARMSX2's
@@ -42,6 +45,26 @@ screen and menu; a menu file it doesn't parse stops the scan; a raw key's wrong 
 - 2026-12-31 23:35 CST: 66 plausible upstream edits replayed on the real source (a script outside the repo): a choice added, taken out, commented out, in a loop, behind an `if`, by a helper, by
   an alias; a key saved another way; rows, entries and menu files new, renamed or gone; a new macro; a new way to set a key. Each stopped the scan or was read right.
   The first run found two holes, a choice kept in a variable that is changed after, and a row whose key had gone unseen; both stop the scan now.
+
+- 2026-12-31 23:56 CST: **the pre-flight is back** (an Opus agent on a clone of its own). The four tasks run as written. It read today's 161 keys a second way, by a reader of its own and by eye: all right.
+  945 choices of the nine apps typed back through YAML: all taken. But 93 upstream edits of its own found about 20 the reader took wrongly with no scanner problem. Each was checked against the
+  code and is fixed, with tests:
+  1. the sort orders' list passed by what the reader knew of the list: an order added, skipped, or the count changed went unseen;
+  2. a key with choices that a menu also sets to another value, and a choice kept in a variable and changed by a call;
+  3. a row variable declared again kept the former row's name, so a menu or a name was wrong;
+  4. choices added in a menu's header, through the list's constructor, by `this->`, in an included file, or in a method before the constructor;
+  5. a second menu made in one method; 6. the updater switched off for Android in a block of its own in `CMakeLists.txt`.
+  In the command: 7. the three timers' units (`scale`); 8. 398 Dolphin keys with a `/` inside one name, now in quotes; 9. a key the app never saves now says so. And the refusal lists a choice that
+  holds a comma in quotes. Left as the design has it: a region ES-DE would send though its menu doesn't offer it is refused (10; in the backlog).
+  The edits again, mine and its: 159, of which 155 do as expected, and the four others are two safe stops and two right reads. Both suites on the corrected code: 3912 passed, 1 skipped.
+
+### Backlog lines on these files (the pre-flight's list, by line at `1f80e79`)
+
+- **Settled:** none.
+- **Touched, and left:** 533 (a slider's range; its unit is known now), 300 (19 scanner minors at the next ES-DE release), 346 (PPSSPP's choices as enums: the same trade), 390 (each scanner's own
+  `#if` reader), 579 (`rewrite` uses `find_key`), 642 (the quote-it hint), 777 (two `git` processes for each file read), 779 (`strip_comment` and `'"'`), 876 (`compare.py` lists its fields by hand),
+  899 (`#ifdef X // comment`), 1066 (`config options` names no system).
+- **Left, in ES-DE, raw keys, secrets or these files:** 37, 43, 46, 78, 81, 120, 196, 199, 202, 205, 225, 278, 281, 531, 535, 537, 574, 596, 602, 622, 705, 937, 960, 1000, 1005, 1008, 1010, 1011.
 
 ## Open / blocked
 
