@@ -1,5 +1,5 @@
 """reap's settings and an app's own keys in a resolved config (docs/topics/settings.md): the value each setting
-takes for one app, core or system, and which raw keys are secret."""
+takes for one app, core or system, and the secrets a config names."""
 
 from __future__ import annotations
 
@@ -8,6 +8,7 @@ from typing import Any, Iterator, NamedTuple
 
 from reap.appdata import Apps, Setting, find_key
 from reap.config.resolve import Resolved
+from reap.config.secrets import NONE
 
 
 class InEffect(NamedTuple):
@@ -85,10 +86,10 @@ def _leaf_paths(values: dict, prefix: tuple[str, ...] = ()) -> Iterator[tuple[st
             yield prefix + (name,)
 
 
-def secret_paths(values: dict, apps: Apps) -> set[tuple[str, ...]]:
-    """The leaf paths under apps.<app>.raw.<file> whose key the app's stored scan marks secret, so `config show`
-    prints (secret) for them (docs/topics/settings.md#an-apps-own-keys)."""
-    secret: set[tuple[str, ...]] = set()
+def named_secrets(values: dict, apps: Apps) -> dict[tuple[str, ...], str]:
+    """Each secret a tier or a merged config names (docs/topics/configuration.md#secrets), by the path of its key:
+    `secret:…`, `env:…` or `command:…`. A key that says `none` names none."""
+    named: dict[tuple[str, ...], str] = {}
     for app, spec in (values.get("apps") or {}).items():
         raw = spec.get("raw") if isinstance(spec, dict) else None
         if not isinstance(raw, dict) or (stored := apps.stored(app)) is None:
@@ -98,6 +99,6 @@ def secret_paths(values: dict, apps: Apps) -> set[tuple[str, ...]]:
                 continue
             for path in _leaf_paths(keys):
                 key = find_key(stored.facts, file, path)
-                if key is not None and key.secret:
-                    secret.add(("apps", app, "raw", file) + path)
-    return secret
+                if key is not None and key.secret and (value := _at(keys, path)) != NONE:
+                    named[("apps", app, "raw", file) + path] = value
+    return named

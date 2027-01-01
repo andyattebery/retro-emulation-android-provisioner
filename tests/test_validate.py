@@ -205,6 +205,18 @@ def test_a_yaml_error_gives_the_place_and_never_the_line(tmp_path, line, place):
     assert "config.yaml: not valid YAML: " in message and message.endswith(place) and "hunter2" not in message
 
 
+def test_a_secret_in_a_profile_is_refused_as_at_the_top():
+    message = problems({"profiles": [{"name": "a", "match": {"model": "X"}, "apps": {"esde": {"raw": {"es_settings.xml": {"UIMode_passkey": "hunter2"}}}}}]})
+    assert "es_settings.xml.UIMode_passkey: this key is a secret" in message and "hunter2" not in message
+
+
+def test_a_secret_typed_with_no_space_after_the_colon_is_not_quoted(tmp_path):
+    (tmp_path / "config.yaml").write_text("apps: {retroarch: {raw: {retroarch.cfg: {cheevos_password:hunter2}}}}\n", encoding="utf-8")
+    with pytest.raises(ConfigError, match="retroarch.cfg: `cheevos_password` needs a space after its colon$") as info:  # one name to YAML
+        load_user(tmp_path / "config.yaml", IDS)
+    assert "hunter2" not in str(info.value)
+
+
 def test_a_config_that_cannot_be_read_is_a_config_error(tmp_path):
     (tmp_path / "config.yaml").mkdir()
     with pytest.raises(ConfigError, match="can't read"):
@@ -377,12 +389,12 @@ def test_a_raw_string_with_a_line_break_is_refused_on_a_line_format():
     ("watermelonds", "controller_config.json", {"PAUSE": "15-,0-"},
      "PAUSE: reap can't write this file, and the app's screens show no such value; set"
      " apps.watermelonds.settings.controls.layout or apps.watermelonds.settings.hotkeys"),
-    ("ppsspp", "ppsspp.ini", {"SystemParam": {"NickName": " x"}},
-     "SystemParam.NickName: a value in an INI file can't start or end with a space"),
+    ("ppsspp", "ppsspp.ini", {"General": {"RemoteISOSubdir": " x"}},
+     "General.RemoteISOSubdir: a value in an INI file can't start or end with a space"),
     ("retroarch", "retroarch.cfg", {"netplay_nickname": 'a"b'},
      "netplay_nickname: a value in this file can't hold a double quote"),
     ("retroarch", "retroarch.cfg", {"input_player1_l2_axis": 6}, "input_player1_l2_axis: expected an axis and its way as text"),
-    ("retroarch", "retroarch.cfg", {"cheevos_password": 1234}, "cheevos_password: expected text; YAML changes"),
+    ("retroarch", "retroarch.cfg", {"cheevos_password": 1234}, "cheevos_password: this key is a secret, so its value can't be in this file"),
     ("retroarch", "retroarch.cfg", {"netplay_nickname": True}, "netplay_nickname: expected text; YAML changes"),
     ("flycast", "pad_map", {"btn_z": "109,109"}, "btn_z: expected an input, such as 109 or 18+, or different ones joined by commas"),
     ("flycast", "pad_map", {"btn_z": "start"}, "btn_z: expected an input, such as 109 or 18+, or different ones joined by commas"),

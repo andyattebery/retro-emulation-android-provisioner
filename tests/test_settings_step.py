@@ -1290,7 +1290,7 @@ def test_a_secret_key_prints_as_secret(tmp_path):
     b = fakeapp_bench(tmp_path, secret=True)
     plan = b.step.plan(b.run, b.earlier)
     [layout] = [l for l in set_lines(plan) if key_of(l) == "Input/Layout"]
-    assert layout.endswith(" (secret) -> (secret)") and "'1'" not in layout and "'0'" not in layout
+    assert layout.endswith(" (another) -> (secret)") and "'1'" not in layout and "'0'" not in layout
     assert any(key_of(l) == "Hotkeys/Menu" and l.endswith("'0' -> '99'") for l in set_lines(plan))  # not secret
 
 

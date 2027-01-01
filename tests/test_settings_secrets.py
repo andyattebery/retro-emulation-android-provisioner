@@ -1,13 +1,72 @@
-"""A secret on its way to an app's file, and what earlier runs left (docs/topics/writing.md#secrets), through the settings step. Every value
-is made up."""
+"""A secret on its way from the config to an app's file (docs/topics/writing.md#secrets), through the settings step and through the whole
+command line. Every value is made up; MARK is the config's and THEIRS the device's, and neither may show anywhere but where it belongs."""
 
+import io
+import json
+import shlex
+import subprocess
+import sys
+
+import pytest
+
+from reap import cli
 from reap.errors import DeviceError
 from reap.install.apply import NOT_ATTEMPTED
+from reap.pack.fetch import PACK_API
 from reap.run import Outcome
 from reap.settings.kept import left_on_computer
-from tests.test_settings_step import CFG, CFG_PATH, ES_SETTINGS, ESDE, PPSSPP, RA_CONFIG, RETROARCH, STORAGE, nova_bench, original_of
+from reap.settings.step import SettingsStep
+from tests.apkbuild import make_apk
+from tests.fakenet import FakeWeb
+from tests.fakes import FakeAdb, InstallingDevice, device_props
+from tests.test_doctor import NET
+from tests.test_settings_raw import line_for, raw, secrets
+from tests.test_settings_step import (
+    CFG, CFG_PATH, ES_SETTINGS, ESDE, MANAGE, PPSSPP, RA_CONFIG, RETROARCH, SNES, STORAGE, TREE, melonds_bench, nova_bench, original_of,
+)
 
-THEIRS = "zqTHEIRSzq"
+MARK, THEIRS = "zqMARKEDzq", "zqTHEIRSzq"
+PASSWORD = "cheevos_password"
+
+
+def cheevos(**keys):
+    return SNES + raw("retroarch", "retroarch.cfg", keys)
+
+
+def test_what_plan_says_of_the_apps_own_value(tmp_path):
+    secrets(tmp_path, mine=MARK)
+    b = nova_bench(tmp_path, config=cheevos(cheevos_password="secret:mine"))
+    for line, left in ((b"", "(absent)"), (b'cheevos_password = ""\n', "(empty)"), (f'cheevos_password = "{THEIRS}"\n'.encode(), "(another)")):
+        b.dev.remote_files[CFG_PATH] = CFG + line
+        plan = b.step.plan(b.run, b.earlier)
+        assert line_for(plan, PASSWORD).endswith(f"{left} -> (secret)   (apps.retroarch.raw)")
+        assert MARK not in repr(plan.data.apps[0].files[0].old) and THEIRS not in repr(plan)  # nothing of theirs is carried on
+    b.dev.remote_files[CFG_PATH] = CFG + f'cheevos_password = "{MARK}"\n'.encode()
+    assert not any(PASSWORD in line for line in b.step.plan(b.run, b.earlier).lines)
+
+
+def test_none_leaves_what_the_app_has_and_a_higher_tier_may_say_it(tmp_path):
+    profile = 'profiles: [{name: mine, match: {serial: NOVA0001}, apps: {retroarch: {raw: {retroarch.cfg: {cheevos_password: none}}}}}]\n'
+    b = nova_bench(tmp_path, config=cheevos(cheevos_password="secret:never_asked_for") + profile)
+    plan = b.step.plan(b.run, b.earlier)
+    assert not any(PASSWORD in line for line in plan.lines) and plan.problems == []
+
+
+def test_a_secret_that_cant_be_had_is_a_problem_and_the_other_keys_are_written(tmp_path):
+    secrets(tmp_path, quoted=f'{MARK}"x', lines=f"{MARK}\nx")
+    keys = {PASSWORD: "secret:gone", "cheevos_token": "secret:quoted", "webdav_password": "secret:lines", "quit_press_twice": False}
+    b = nova_bench(tmp_path, config=cheevos(**keys))
+    plan = b.step.plan(b.run, b.earlier)
+    where = "retroarch: apps.retroarch.raw.retroarch.cfg"
+    assert plan.failed and plan.problems == [
+        f"{where}.cheevos_password: secrets.yaml has no gone",
+        f"{where}.cheevos_token: a value in this file can't hold a double quote",
+        f"{where}.webdav_password: a value on a line format can't hold a line break",
+    ]
+    outcomes = b.step.apply(b.run, plan, b.earlier)
+    assert [Outcome(False, problem) for problem in plan.problems] == [each for each in outcomes if not each.ok]
+    written = b.dev.remote_files[CFG_PATH]
+    assert b'quit_press_twice = "false"\n' in written and b"cheevos_password" not in written and MARK.encode() not in written
 
 
 def test_the_original_is_kept_without_its_secrets_and_the_file_itself_keeps_them(tmp_path):
@@ -126,3 +185,145 @@ def test_a_leftover_the_device_wont_remove_fails_and_the_rest_goes_on_unless_the
         c.dev.on(command, gone)
     lost = c.step.apply(c.run, plan, c.earlier)
     assert [each.ok for each in lost] == [False, False] and lost[1].message == f"retroarch: {NOT_ATTEMPTED}"
+
+
+def test_one_look_up_serves_every_device_and_both_halves_of_an_apply(tmp_path):
+    count = tmp_path / "asked"
+    asks = f"open({str(count)!r}, 'a').write('x'); print('v')"
+    command = f"command:{shlex.quote(sys.executable)} -c {shlex.quote(asks)}"
+    step = SettingsStep()
+    for name in ("one", "two"):
+        b = nova_bench(tmp_path / name, config=cheevos(cheevos_password=command))
+        step.apply(b.run, step.plan(b.run, b.earlier), b.earlier)
+        assert b'cheevos_password = "v"\n' in b.dev.remote_files[CFG_PATH]
+    assert count.read_text() == "x"
+
+
+def test_a_private_key_reap_can_only_note_asks_for_no_secret(tmp_path):
+    keys = {"ra_token": "secret:gone", "firmware_settings_nickname": "secret:gone"}
+    config = "apps: {melonds: {install: true, raw: {me.magnum.melonds_preferences.xml: %s}}}\n" % json.dumps(keys)
+    b = melonds_bench(tmp_path, config)
+    [problem] = b.step.plan(b.run, b.earlier).problems
+    assert "firmware_settings_nickname: there is no secrets.yaml" in problem
+    assert any("ra_token" in note for note in b.step.plan(b.run, b.earlier).notes)
+    quiet = melonds_bench(tmp_path / "none", config.replace('"ra_token": "secret:gone"', '"ra_token": "none"'))
+    assert not any("ra_token" in note for note in quiet.step.plan(quiet.run, quiet.earlier).notes)  # `none`: nothing to say of it
+
+
+def test_an_app_that_isnt_on_the_device_looks_nothing_up(tmp_path):
+    config = SNES + raw("esde", "es_settings.xml", {"ScraperPasswordScreenScraper": "secret:gone"})
+    b = nova_bench(tmp_path, config=config)
+    assert b.step.plan(b.run, b.earlier).problems == []
+
+
+# --- the whole command line: nothing it prints, writes or sends holds a secret -----------------------------------------------------------
+
+
+ES = f'''<?xml version="1.0"?>
+<string name="ScraperUsernameScreenScraper" value="{THEIRS}" />
+<string name="ScraperPasswordScreenScraper" value="{THEIRS}" />
+<string name="ScraperRegion" value="eu" />
+'''
+KEYS = {"ScraperUsernameScreenScraper": "secret:name", "ScraperPasswordScreenScraper": "env:REAP_TEST_PASSWORD", "ScraperRegion": "us"}
+
+
+class Handheld(InstallingDevice):
+    """ES-DE set up on a made-up handheld, with an account typed in it."""
+
+    def __init__(self):
+        super().__init__(props=device_props(**{"ro.serialno": "HAND0001"}))
+        self.on("dumpsys activity permissions", lambda command: "  * UID 10001 holds:\n" + "".join(
+            f"    UriPermission{{1a {TREE}primary%3A{folder} [user 0]}}\n" for folder in ("ES-DE", "ROMs")))
+        self.remote_files.update({ES_SETTINGS: ES.encode(), f"{STORAGE}/ROMs/.nomedia": b""})
+
+
+def workspace(folder, keys, **named):
+    (folder / "extra-apks").mkdir(parents=True)
+    (folder / "extra-apks" / "esde.apk").write_bytes(make_apk(ESDE, 1, target_sdk=34, permissions=((MANAGE, None),)))
+    (folder / "config.yaml").write_text("apps: {obtainium: {install: false}, esde: {raw: {es_settings.xml: %s}}}\n" % json.dumps(keys), encoding="utf-8")
+    secrets(folder, **named)
+    return folder
+
+
+def reap(folder, dev, *args):
+    """A command's exit code and all it printed, tracebacks of a crash included."""
+    web = FakeWeb({
+        **NET,
+        f"{PACK_API}/releases/latest": json.dumps({"tag_name": "v1", "assets": [{"name": "obtainium-emulation-pack-v1.json", "browser_download_url": "https://dl.example/p.json"}]}),
+        "https://dl.example/p.json": json.dumps({"apps": [], "settings": {}}),
+    })
+    out = io.StringIO()
+    code = cli.main(["--workspace", str(folder), *args], adb=FakeAdb([dev]), http=web, out=out, err=out)
+    return code, out.getvalue()
+
+
+def leaks(folder, dev, *printed):
+    """Where either secret shows, of everything printed, every file reap wrote on the computer and every command the device was sent."""
+    seen = {f"printed {number}": text.encode() for number, text in enumerate(printed)}
+    seen |= {str(path): path.read_bytes() for path in (folder / "var").rglob("*") if path.is_file()}
+    seen |= {f"command {command}": command.encode() for command in dev.commands} | {f"pushed {path}": path.encode() for path in dev.pushed}
+    return [where for where, data in seen.items() if MARK.encode() in data or THEIRS.encode() in data]
+
+
+def test_a_secret_shows_nowhere_on_its_way_to_the_app(tmp_path, monkeypatch):
+    folder, dev = workspace(tmp_path / "ws", KEYS, name=MARK), Handheld()
+    monkeypatch.setenv("REAP_TEST_PASSWORD", f"{MARK}<&>")
+    assert reap(folder, dev, "apply", "--yes")[0] == 0  # installs ES-DE and sets it up in one go: its files are there
+    dev.remote_files[ES_SETTINGS] = ES.encode()  # an account typed in on the device since
+    shown = reap(folder, dev, "config", "show")
+    planned_, asked = reap(folder, dev, "plan"), reap(folder, dev, "by-hand")
+    applied, again = reap(folder, dev, "apply", "--yes"), reap(folder, dev, "plan")
+    doctor = reap(folder, dev, "doctor")
+    assert "secret:name" in shown[1] and "env:REAP_TEST_PASSWORD" in shown[1]
+    for name in ("Username", "Password"):
+        assert f"Scraper{name}ScreenScraper   (another) -> (secret)   (apps.esde.raw)" in planned_[1]
+    assert applied[0] == 0 and "esde: wrote 3 keys in es_settings.xml" in applied[1] and again[0] == 0
+    written = dev.remote_files[ES_SETTINGS].decode()
+    assert f'ScreenScraper" value="{MARK}&lt;&amp;&gt;"' in written and THEIRS not in written
+    assert "ok    secrets: 2 named in your config; 1 in" in doctor[1]
+    assert (folder / "var/devices/HAND0001/originals" / ESDE / ES_SETTINGS.lstrip("/")).is_file()
+    assert leaks(folder, dev, *(each[1] for each in (shown, planned_, asked, applied, again, doctor))) == []
+    assert not [path for path in dev.remote_files if path.endswith(".reap-tmp")] and not list((folder / "var/tmp").iterdir())
+
+
+def breaking(monkeypatch, dev, folder, what):
+    """One thing gone wrong, each at a point where a secret is at hand."""
+    def fails(command):
+        raise DeviceError(f"{command.split()[0]}: no")
+
+    if what == "cp":
+        dev.on("cp ", fails)
+    elif what == "rm":
+        dev.on("rm -f ", fails)
+    elif what == "push":
+        monkeypatch.setattr(dev, "push", lambda local, remote: fails("push"))
+    elif what == "a file changed by something else":
+        dev.on("cp ", lambda command: dev.remote_files.update({ES_SETTINGS: ES.encode()}) or "")
+    elif what == "a line reap can't follow":
+        dev.remote_files[ES_SETTINGS] = ES.replace('ScreenScraper" value="', 'ScreenScraper" worth="').encode()
+    elif what == "config.yaml":
+        (folder / "config.yaml").write_text(f"apps: {{esde: {{raw: {{es_settings.xml: {{ScraperPasswordScreenScraper: *{MARK}}}}}}}}}\n", encoding="utf-8")
+    elif what == "a value in config.yaml":
+        workspace(folder / "x", {**KEYS, "ScraperPasswordScreenScraper": MARK})
+        (folder / "x" / "config.yaml").replace(folder / "config.yaml")
+    elif what == "secrets.yaml":
+        (folder / "secrets.yaml").write_text(f"name: {MARK}: x\n", encoding="utf-8")
+    elif what == "a line break":
+        secrets(folder, name=f"{MARK}\n{MARK}")
+    elif what == "git":
+        subprocess.run(["git", "init", "-q", str(folder)], check=True)
+
+
+@pytest.mark.parametrize("what", [
+    "cp", "rm", "push", "a file changed by something else", "a line reap can't follow", "config.yaml", "a value in config.yaml", "secrets.yaml",
+    "a line break", "git",
+])
+def test_a_secret_shows_nowhere_when_something_goes_wrong(tmp_path, monkeypatch, what):
+    folder, dev = workspace(tmp_path / "ws", KEYS, name=MARK), Handheld()
+    monkeypatch.setenv("REAP_TEST_PASSWORD", MARK)
+    reap(folder, dev, "apply", "--yes")
+    dev.remote_files[ES_SETTINGS] = ES.encode()
+    breaking(monkeypatch, dev, folder, what)
+    said = [reap(folder, dev, *args) for args in (["plan"], ["apply", "--yes"], ["by-hand"], ["config", "show"], ["doctor"])]
+    assert said[1][0] == 1  # the apply failed, so the case is the one it means to be
+    assert leaks(folder, dev, *(text for _code, text in said)) == []

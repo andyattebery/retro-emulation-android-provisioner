@@ -57,14 +57,13 @@ def test_config_show_command_resolves_the_selected_device(tmp_path):
     assert [l.split()[0] for l in lines if l.startswith("pack.")] == ["pack.version"]
 
 
-def test_config_show_masks_the_shipped_secret_keys(tmp_path):
+def test_config_show_prints_a_secrets_name_and_looks_nothing_up(tmp_path):
     (tmp_path / "config.yaml").write_text(
-        "apps:\n  retroarch: {raw: {retroarch.cfg: {cheevos_password: hunter2, cheevos_enable: true}}}\n", encoding="utf-8")
+        "apps:\n  retroarch: {raw: {retroarch.cfg: {cheevos_password: secret:mine, cheevos_enable: true}}}\n", encoding="utf-8")
     out = io.StringIO()
     assert cli.main(["--workspace", str(tmp_path), "config", "show"], adb=FakeAdb([FakeDevice()]), out=out) == 0
-    assert "hunter2" not in out.getvalue()
     rows = {line.split()[0]: line.split()[1] for line in out.getvalue().splitlines()}
-    assert rows["apps.retroarch.raw.retroarch.cfg.cheevos_password"] == "(secret)"
+    assert rows["apps.retroarch.raw.retroarch.cfg.cheevos_password"] == "secret:mine"  # and there is no secrets.yaml
     assert rows["apps.retroarch.raw.retroarch.cfg.cheevos_enable"] == "true"
 
 

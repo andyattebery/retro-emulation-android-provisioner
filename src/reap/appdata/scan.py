@@ -819,8 +819,8 @@ def check_raw_value(key: Key, value: Any, format: str | None = None) -> str | No
     """What is wrong with a raw key's value for the stored key's type, or None when it fits: a YAML bool for a bool,
     a whole number for an int, a number for a float, one of an enum's values (compared as text), hex digits as text
     for a hex, a list of text for a string_set (empty allowed), and text or a whole number for every other type, which reap
-    writes as text: a value YAML read as something else has lost what you typed, and so may a whole number for a secret, which
-    `plan` can't show, or for an axis, whose sign counts. In a file whose `format` keeps one key per line, text holds no line break."""
+    writes as text: a value YAML read as something else has lost what you typed, and so may a whole number for an axis, whose sign
+    counts. A secret's value, checked once it's looked up, is in no message. In a file whose `format` keeps one key per line, text holds no line break."""
     if format in _LINE_FORMATS and isinstance(value, str) and ("\n" in value or "\r" in value):
         return "a value on a line format can't hold a line break"
     if format == "ini" and isinstance(value, str) and value != value.strip():
@@ -841,7 +841,8 @@ def check_raw_value(key: Key, value: Any, format: str | None = None) -> str | No
         allowed = [v for v, _label in key.values]
         if isinstance(value, (str, int, float)) and text(value) in allowed:
             return None
-        return f"expected one of {', '.join(allowed)}, not {value!r}" + (_QUOTE_IT if isinstance(value, bool) else "")
+        given = "" if key.secret else f", not {value!r}"
+        return f"expected one of {', '.join(allowed)}{given}" + (_QUOTE_IT if isinstance(value, bool) else "")
     if key.type == "hex":
         if isinstance(value, str) and _HEX.fullmatch(value):
             return None
@@ -850,6 +851,6 @@ def check_raw_value(key: Key, value: Any, format: str | None = None) -> str | No
         return None if isinstance(value, list) and all(isinstance(item, str) for item in value) else "expected a list of text"
     if key.type == "axis" and not isinstance(value, str):
         return "expected an axis and its way as text, such as '+6': YAML reads an unquoted +6 as 6, so quote it"
-    if (key.secret or isinstance(value, (bool, float))) and not isinstance(value, str):
+    if isinstance(value, (bool, float)):
         return "expected text; YAML changes an unquoted yes, 1.10 or 12:30, so quote it"
     return None if isinstance(value, (str, int)) else "expected text"

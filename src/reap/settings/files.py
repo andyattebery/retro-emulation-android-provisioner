@@ -32,6 +32,11 @@ def shown_name(place: str, path: str, scoped: Scoped | None, whole: bool = False
     return "/".join(path.split("/")[-2:])
 
 
+def held_secret(current: str | None) -> str:
+    """All reap says, or keeps, of what an app has for a secret that isn't yours: never the value (writing.md#secrets)."""
+    return "(absent)" if current is None else "(another)" if current else "(empty)"
+
+
 @dataclass(frozen=True)
 class OptionsFile:
     """What a core options file has beside its changes (reap.settings.options): `records`, the value to have on record for each option once
@@ -60,7 +65,7 @@ class Recorded:
 @dataclass
 class FileWork:
     """One of an app's files with keys to change. `old` holds each changed key's value in the file now (None: absent),
-    for `plan`'s lines, and `secret` the changed keys whose values never print; `present` is whether the file is
+    for `plan`'s lines, and `secret` the changed keys whose values never print: `old` holds `held_secret` for one; `present` is whether the file is
     there. `scoped` names which of a scoped place's files it is: one that isn't there is created. `whole` is the file's
     every byte, for a file that is written whole and never key by key (a shader preset): its changes are then what
     `plan` lists, and `was` the bytes of the file the decision to write was made on, None for one that wasn't there.
@@ -91,7 +96,7 @@ class FileWork:
         for change in self.changes:
             old = self.old.get(change.key)
             was = "(absent)" if old is None else repr(old)
-            was, now = ("(secret)", "(secret)") if change.key in self.secret else (was, repr(change.value))
+            was, now = (old, "(secret)") if change.key in self.secret else (was, repr(change.value))
             why = f"   ({change.why})" if change.why is not None else ""
             shown = f"{self.shown} (new)" if self.options is not None and self.created else self.shown
             got.append(f"  {'set':<16} {app:<14} {shown:<24} {'/'.join(change.key):<30} {was} -> {now}{why}")

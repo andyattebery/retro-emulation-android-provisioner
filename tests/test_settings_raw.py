@@ -20,18 +20,25 @@ def raw(app, file, keys):
     return f"apps: {{{app}: {{raw: {{{file}: {json.dumps(keys)}}}}}}}\n"
 
 
+def secrets(tmp_path, **named):
+    """The workspace's secrets.yaml."""
+    tmp_path.mkdir(parents=True, exist_ok=True)
+    (tmp_path / "secrets.yaml").write_text("".join(f"{name}: {json.dumps(value)}\n" for name, value in named.items()), encoding="utf-8")
+
+
 def line_for(plan, key):
     (line,) = [line for line in set_lines(plan) if key_of(line) == key]
     return line
 
 
 def test_a_raw_key_is_listed_written_read_back_and_quiet_once_the_app_saves_it_its_own_way(tmp_path):
-    keys = {"quit_press_twice": False, "menu_scale_factor": 0.5, "cheevos_password": "hunter2"}
+    keys = {"quit_press_twice": False, "menu_scale_factor": 0.5, "cheevos_password": "secret:cheevos"}
+    secrets(tmp_path, cheevos="hunter2")
     b = nova_bench(tmp_path, config=SNES + raw("retroarch", "retroarch.cfg", keys))
     b.dev.remote_files[CFG_PATH] += b'quit_press_twice = "true"\n'
     plan = b.step.plan(b.run, b.earlier)
     assert line_for(plan, "quit_press_twice").endswith("'true' -> 'false'   (apps.retroarch.raw)")
-    assert line_for(plan, "cheevos_password").endswith("(secret) -> (secret)   (apps.retroarch.raw)")
+    assert line_for(plan, "cheevos_password").endswith("(absent) -> (secret)   (apps.retroarch.raw)")
     assert "hunter2" not in "\n".join([*plan.lines, *plan.notes])
     outcomes = b.step.apply(b.run, plan, b.earlier)
     assert outcomes[-1] == Outcome(True, "retroarch: wrote 16 keys in retroarch.cfg")  # 13 of the settings' and these
@@ -102,7 +109,8 @@ def test_a_private_key_is_yours_to_do_and_the_setting_it_beats_is_not_asked_for_
 
 def test_a_private_key_with_no_name_in_the_app_is_a_note_and_a_secret_one_is_never_recorded(tmp_path):
     file = "me.magnum.melonds_preferences.xml"
-    keys = {"firmware_settings_nickname": "hunter2", "ra_token": "hunter2"}
+    keys = {"firmware_settings_nickname": "secret:mine", "ra_token": "secret:mine"}
+    secrets(tmp_path, mine="hunter2")
     b = melonds_bench(tmp_path, "apps: {melonds: {install: true, raw: {%s: %s}}}\n" % (file, json.dumps(keys)))
     plan = b.step.plan(b.run, b.earlier)
     assert [line[34:] for line in plan.lines if "nickname" in line][0].endswith("= (secret), in melonds's settings")
@@ -356,11 +364,12 @@ def test_a_secret_in_the_settings_copy_is_never_shown(tmp_path, monkeypatch):
     keys = tuple(dataclasses.replace(key, label="Room code") if key.secret else key for key in stored.facts.keys)
     changed = dataclasses.replace(stored, facts=dataclasses.replace(stored.facts, keys=keys))
     monkeypatch.setattr(Apps, "stored", lambda self, app: changed)
-    b = rom_bench(tmp_path, "armsx2", PS2 + raw("armsx2", "ARMSX2.xml", {"config.global": {"localLinkRoomCode": "hunter2"}}))
+    secrets(tmp_path, room="hunter2")
+    b = rom_bench(tmp_path, "armsx2", PS2 + raw("armsx2", "ARMSX2.xml", {"config.global": {"localLinkRoomCode": "secret:room"}}))
     copied(b, {"global": {"localLinkRoomCode": "swordfish"}})
     plan = b.step.plan(b.run, b.earlier)
     said = "\n".join([*plan.lines, *plan.notes, *(each.text for each in plan.asked)])
-    assert "= (secret), in armsx2's settings (it has (secret))" in said and "hunter2" not in said and "swordfish" not in said
+    assert "= (secret), in armsx2's settings (it has (another))" in said and "hunter2" not in said and "swordfish" not in said
 
 
 def test_a_raw_key_with_no_name_keeps_its_note_whatever_the_settings_copy_shows(tmp_path):

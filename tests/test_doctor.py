@@ -1,4 +1,5 @@
 import io
+import sys
 
 from reap import cli
 from reap.errors import NetError
@@ -108,3 +109,23 @@ def test_the_config_line_names_the_set_your_top_level_picks(tmp_path):
     (tmp_path / "config.yaml").write_text("system_set: up-to-sixth-gen\nsystems: {nintendo_wii: {enabled: true}}\n", encoding="utf-8")
     _, text = run_doctor(tmp_path, FakeAdb([FakeDevice()]))
     assert "(1 systems enabled by name at top level, system_set up-to-sixth-gen)" in text
+
+
+def test_the_secrets_line_says_what_is_missing_and_runs_no_command(tmp_path):
+    def named(*values):
+        keys = ", ".join(f"{key}: '{value}'" for key, value in zip(("cheevos_password", "cheevos_token", "webdav_password"), values))
+        profile = "profiles: [{name: a, match: {model: X}, apps: {esde: {raw: {es_settings.xml: {UIMode_passkey: 'secret:in_a_profile'}}}}}]\n"
+        (tmp_path / "config.yaml").write_text(f"apps: {{retroarch: {{raw: {{retroarch.cfg: {{{keys}}}}}}}}}\n{profile}", encoding="utf-8")
+        code, text = run_doctor(tmp_path, FakeAdb([FakeDevice()]))
+        return code, [line for line in text.splitlines() if "secrets:" in line]
+
+    assert named("secret:a", "env:REAP_TEST_UNSET", "command:no-such-program-here x") == (1, [
+        "FAIL  secrets: there is no secrets.yaml beside config.yaml", "FAIL  secrets: the environment has no REAP_TEST_UNSET",
+        "FAIL  secrets: no-such-program-here isn't a program reap can find",
+    ])
+    (tmp_path / "secrets.yaml").write_text("a: zqMARKEDzq\nin_a_profile: x\nspare: x\n", encoding="utf-8")
+    python = f'command:"{sys.executable}" -c "open(1/0)"'  # it would fail if it ran
+    assert named("secret:a", "none", python) == (0, [
+        f"ok    secrets: 3 named in your config, 1 by a command, which wasn't run; 3 in {tmp_path / 'secrets.yaml'}"])
+    (tmp_path / "secrets.yaml").write_text("a: [zqMARKEDzq]\n", encoding="utf-8")
+    assert named("none") == (1, [f"FAIL  secrets: {tmp_path / 'secrets.yaml'}: line 1: expected text after the name, not a map or a list"])

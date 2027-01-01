@@ -32,6 +32,7 @@ from reap.appdata import (
 from reap.config.library import KINDS, STORAGES, command_words, library_of
 from reap.config.match import match_tier
 from reap.config.options import options_of, owner, running_core
+from reap.config.secrets import secret_problem
 from reap.errors import ConfigError
 
 TOP_KEYS = (
@@ -401,7 +402,7 @@ def _check_raw(value, here, app, problems, apps) -> None:
 
 def _check_raw_level(level, path, prefix, facts, file, paths, problems, format, refusal) -> None:
     """The names at key path `prefix` of a raw file: each a key, whose value is checked by its type and the file's
-    `format`, or a section that some key path goes on into, checked a level down. `paths` are the file's key paths;
+    `format` (a secret's, which names where the value is, by its form), or a section that some key path goes on into, checked a level down. `paths` are the file's key paths;
     an unknown name is hinted among their next parts after `prefix`, a list key's as stored (`FileName{n}`). `refusal`
     says why reap won't set a key it knows."""
     for part, value in level.items():
@@ -411,7 +412,10 @@ def _check_raw_level(level, path, prefix, facts, file, paths, problems, format, 
             # find_key also finds a list key by its stored path, as a mapping names it; a raw key names one entry
             problems.add(f"{path}: `{part}` is a list key; name an entry by its number in place of {{n}}")
         elif key is not None:
-            if isinstance(value, dict):
+            if key.secret:
+                if (message := refusal(key) or secret_problem(value)) is not None:
+                    problems.add(f"{path}.{part}: {message}")
+            elif isinstance(value, dict):
                 problems.add(f"{path}: `{part}` is a key, not a section")
             elif (message := refusal(key) or check_raw_value(key, value, format)) is not None:
                 problems.add(f"{path}.{part}: {message}")
@@ -423,6 +427,8 @@ def _check_raw_level(level, path, prefix, facts, file, paths, problems, format, 
                 _check_raw_level(value, f"{path}.{part}", full, facts, file, paths, problems, format, refusal)
             else:
                 problems.add(f"{path}: `{part}` is a section, not a key")
+        elif ":" in str(part):  # `{cheevos_password:hunter2}`, one name to YAML: what follows the colon may be a secret, so it isn't shown
+            problems.add(f"{path}: `{str(part).partition(':')[0].strip()}` needs a space after its colon")
         else:
             nexts = {other[len(prefix)] for other in paths if len(other) > len(prefix) and other[: len(prefix)] == prefix}
             problems.unknown(path, part, sorted(nexts))
