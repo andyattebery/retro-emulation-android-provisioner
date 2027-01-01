@@ -1,8 +1,8 @@
 # Secrets by name (piece 1 of the ES-DE settings design)
 
 ## Status: In progress
-Started: 2026-12-31 21:45 CST · Updated: 2026-12-31 21:55 CST
-Docs, then the plan, then the build. Nothing is in the code yet.
+Started: 2026-12-31 21:45 CST · Updated: 2026-12-31 22:03 CST
+Docs and the plan are written. The plan is in pre-flight on a scratch copy; nothing is in the code yet.
 
 ## Goal
 
@@ -37,6 +37,9 @@ are by hand, and the rest are a note. Three formats hold a writable one: `retroa
 - 2026-12-31 21:45 CST: read the design, its task file, `docs/spec.md`, `docs/architecture.md`, and the settings, config, adb and
   command code. Suite on the untouched branch, Python 3.13: 3661 passed, 1 skipped.
 - 2026-12-31 21:55 CST: told the theme thread (piece 3) which files this changes.
+- 2026-12-31 22:03 CST: docs changed first (`bdc0970`). The code was worked out on a scratch copy and cut into three tasks, each of which passes the suite
+  on both Pythons alone (3709, 3724, 3742 tests), and the plan carries them as patches (`9fa97f7`). A trial on the simulated
+  handheld with each form behaves as the design says. A pre-flight by a fresh agent is running.
 
 ## Open / blocked
 
