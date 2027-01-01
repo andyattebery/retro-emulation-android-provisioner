@@ -193,7 +193,7 @@ What else can appear:
 | `by hand  esde  theme: Main menu > UI Settings > Theme downloader: download <name>` | the theme is nowhere reap can get it. Listed on every run until its folder is on the device, and pending, so `apply` exits 2 |
 | `esde: its theme's settings wait for <name> to be on the device` | a note beside that line |
 | `esde: <name> has no variant 'grid'; it has: …` | a problem; that key isn't written |
-| `esde: accounts.screenscraper: secrets.yaml has no screenscraper_password` | a problem; neither key of the account is written, the rest are |
+| `esde: accounts.screenscraper.password: secrets.yaml has no screenscraper_password` | a problem; neither key of the account is written, the rest are |
 | `record  esde  es_settings.xml  ThemeColorScheme, ScraperRegion` | with piece 4: keys that are as wanted and not on record yet; `apply` records them |
 | `esde: es_settings.xml ThemeColorScheme is 'light' on the device and 'dark' in your config; left as set on the device` | a note, with piece 4, on every run |
 
