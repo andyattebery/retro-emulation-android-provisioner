@@ -150,7 +150,8 @@ reap validates each tier and each device's merged result before doing anything:
 - **A value without quotes stays on one line.** YAML would join the next line to it where that is indented further, and a key with no
   space after its colon would vanish into the value above it.
 - **A name reap doesn't know** is shown only where it has a value and holds no `:` or `=`: after a slip with a colon, YAML takes a password
-  for a name, or for the end of one. One of GitHub's tokens, which are told by how they start (`ghp_`, `github_pat_`), is never shown there.
+  for a name, or for the end of one.
+- **One of GitHub's tokens,** told by how it starts (`ghp_`, `github_pat_`), is taken out of every message about your config, wherever a slip has put it.
 - **Types:** a true/false value must be `true` or `false`. These must be text, so quote one that
   YAML would read as a number: the names of apps, cores and chipset families, a profile's `name`,
   `emulator`, `core`, `package`, `pack.version` and `extra_apks.dir`.

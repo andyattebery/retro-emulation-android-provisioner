@@ -72,6 +72,7 @@ def test_obtainiums_token_takes_a_secrets_forms_and_refuses_the_token_itself():
     "{github_token:T}", "{github_token: , T: x}", "{github_token, T}", "{T}", "T", "{github_token=T: x}", "{github_token: *T}", "{github_token: !T x}",
     "[github_token, T]", "\n  github_token:\n    T", "\n  import: true\n    T", "{github_token: secret: T}", "{github_token: {secret: T}}",
     "{github_token T: x}", "{T: secret:x}", "{T:github_token}", "{T=: x}", "{github_token: '', T: x}", "{}\nT: x", "{}\napps: {obtainium: {T: x}}",
+    "{}\napps: {T: x}", "{}\ncores: {T: x}", "{}\nshaders: {T: x}", "{}\nlibrary: {T: x}", "{}\nsystem_set: T", "{}\nupdates: {T: x}",
 ])
 def test_a_slip_with_obtainiums_token_never_prints_it(tmp_path, written):
     path = tmp_path / "config.yaml"

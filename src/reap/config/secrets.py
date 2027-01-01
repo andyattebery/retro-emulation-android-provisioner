@@ -17,7 +17,7 @@ _TYPED = (
 )
 SECRET_NAME = re.compile(r"[A-Za-z0-9_.-]+")
 _ENV_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
-_TOKEN = re.compile(r"gh[opsur]_[A-Za-z0-9]{20}|github_pat_[A-Za-z0-9_]{20}")  # how each of GitHub's tokens starts
+_TOKEN = re.compile(r"gh[opsur]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}")  # GitHub's tokens, told by how they start
 
 
 class Reference(NamedTuple):
@@ -33,9 +33,9 @@ def reference(value: str) -> Reference:
     return Reference(form, name)
 
 
-def holds_token(text: str) -> bool:
-    """Whether a text holds one of GitHub's tokens, which are told by how they start. Such a text is never a name, and never shown."""
-    return _TOKEN.search(text) is not None
+def without_tokens(text: str) -> str:
+    """A text with each of GitHub's tokens in it taken out: a slip can put one where a name goes, and a message quotes names."""
+    return _TOKEN.sub("(a GitHub token)", text)
 
 
 def secret_problem(value: Any) -> str | None:
@@ -43,7 +43,7 @@ def secret_problem(value: Any) -> str | None:
     if value == NONE:
         return None
     form, colon, name = value.partition(":") if isinstance(value, str) else ("", "", "")
-    if not colon or form not in ("secret", "env", "command") or holds_token(name):
+    if not colon or form not in ("secret", "env", "command") or _TOKEN.search(name):
         return _TYPED
     if form == "secret":
         return None if SECRET_NAME.fullmatch(name) else "`secret:` takes a name of letters, digits, `_`, `-` and `.`, with no space before it"

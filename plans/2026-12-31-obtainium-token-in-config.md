@@ -3,7 +3,8 @@
 > **For agentic workers:** use superpowers:executing-plans, or superpowers:subagent-driven-development, task by task. Each task's code
 > is a patch, complete: take it out of this file with the command in the task and apply it with `git apply`.
 
-**Status:** not built.
+**Status:** built 2026-12-31 (`961fb40`, `875e7f2`). The patches below are as they were built from; what changed since is in
+`tasks/2026-12-31-obtainium-token-in-config.md` and in git.
 
 **Goal:** `obtainium.github_token` takes the name of a secret, `reap doctor` asks GitHub with it, and `plan` says that it isn't sent yet.
 

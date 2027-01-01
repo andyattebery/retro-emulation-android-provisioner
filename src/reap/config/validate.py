@@ -34,7 +34,7 @@ from reap.appdata import (
 from reap.config.library import KINDS, STORAGES, command_words, library_of
 from reap.config.match import match_tier
 from reap.config.options import options_of, owner, running_core
-from reap.config.secrets import SECRET_KEYS, holds_token, secret_problem
+from reap.config.secrets import SECRET_KEYS, secret_problem, without_tokens
 from reap.errors import ConfigError
 
 TOP_KEYS = (
@@ -92,11 +92,8 @@ class _Problems:
     def unknown(self, path: str, key: Any, allowed: Iterable[str], moved_to: str | None = None, *, value: Any = "", quote: bool = True) -> None:
         """A name reap doesn't know. YAML can take a password for one, or for the end of one, after a slip with a colon, so it's shown only where
         it has a `value`, holds no `:` or `=`, and the caller lets it be `quote`d (docs/topics/configuration.md#secrets)."""
-        name = _SLIPPED.split(str(key), maxsplit=1)[0].strip()
-        if holds_token(name):
-            self.items.append(f"{path}: a GitHub token where a key goes; it belongs in secrets.yaml, and its name here")
-            return
         if _SLIPPED.search(str(key)):
+            name = _SLIPPED.split(str(key), maxsplit=1)[0].strip()
             self.items.append(f"{path}: `{name}` needs a colon and a space after it, and then its value{_hint(name, allowed)}")
             return
         hint = f" (did you mean `{moved_to}`?)" if moved_to else _hint(key, allowed)
@@ -110,7 +107,7 @@ class _Problems:
 
     def raise_if_any(self) -> None:
         if self.items:
-            raise ConfigError(f"{self.where}:\n  " + "\n  ".join(self.items))
+            raise ConfigError(f"{self.where}:\n  " + without_tokens("\n  ".join(self.items)))
 
 
 def validate_layer(
