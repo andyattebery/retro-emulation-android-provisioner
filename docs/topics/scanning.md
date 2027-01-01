@@ -404,7 +404,8 @@ ES-DE's stored scan also holds `themes`, read from `ThemeData.cpp`, `GuiThemeDow
 | `list` | the address of the list its downloader offers |
 | `bundled` | each theme in the source, by its folder's name, one per line, with what it declares. Which of them the Android app ships the source doesn't say, so reap counts only on `fallback` |
 
-What a theme declares: `variants` and `transitions`, each a list of `name` and `selectable`; `color_schemes`, `font_sizes` and
+What a theme declares: `variants` and `transitions`, each a list of `name` and `selectable`, whether a person may choose it (a variant that
+doesn't say may not be chosen, and a transition profile that doesn't may); `color_schemes`, `font_sizes` and
 `aspect_ratios`, each a list of names; and `suppressed_transitions`, those of `own_transitions` it switches off. reap reads a theme on
 a device with the same reader. It passes over what ES-DE does: an entry with no name, a second one of a name, a variant called
 `all`, a font size or an aspect ratio it doesn't know, and a transition profile that animates no change of view or has the name of one of

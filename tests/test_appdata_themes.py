@@ -40,7 +40,7 @@ def test_a_theme_declares_its_choices():
 </themeCapabilities>
 """, WORDS)
     assert got == Theme(
-        (ThemeChoice("grid"), ThemeChoice("plain"), ThemeChoice("noGameMedia", False)), ("dark",), ("medium",), ("16:9", "4:3"),
+        (ThemeChoice("grid"), ThemeChoice("plain", False), ThemeChoice("noGameMedia", False)), ("dark",), ("medium",), ("16:9", "4:3"),
         (ThemeChoice("instant"),), ("builtin-fade",),
     )
 
@@ -55,6 +55,14 @@ def test_what_the_frontend_passes_over_in_a_theme_is_no_choice():
         '<fontSize>huge</fontSize><fontSize> medium </fontSize><aspectRatio>22:9</aspectRatio>'
     )
     assert got == Theme((ThemeChoice("grid", False),), ("dark",), (), ("16:9",))
+
+
+@pytest.mark.parametrize("says, may", [
+    ("", None), ("<selectable/>", True), ("<selectable>1</selectable>", True), *((f"<selectable>{no}</selectable>", False) for no in ("0", "false", "False", "no", "N")),
+])
+def test_what_may_be_chosen(says, may):  # one that doesn't say: a transition profile may, and a variant may not
+    got = capabilities(f'<variant name="a">{says}</variant><transitions name="b">{says}<systemToSystem>slide</systemToSystem></transitions>')
+    assert got.variants == (ThemeChoice("a", may is True),) and got.transitions == (ThemeChoice("b", may is not False),)
 
 
 @pytest.mark.parametrize("text, why", [
@@ -77,6 +85,7 @@ def test_what_each_choice_takes():
         "variant": ("carousel",), "color_scheme": ("dark", "light"), "font_size": ("medium",), "aspect_ratio": ("automatic", "16:9", "4:3"),
         "transitions": ("automatic", "instant", "builtin-instant", "builtin-slide"),
     }
+    assert Theme().takes("aspect_ratio", WORDS) == () and Theme().takes("transitions", WORDS)[0] == "automatic"
     assert theme.holds_back("variant", "noGameMedia") and theme.holds_back("transitions", "hidden")
     assert not theme.holds_back("variant", "carousel") and not theme.holds_back("font_size", "medium")
 

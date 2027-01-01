@@ -95,5 +95,7 @@ def only_planned(files: list[FileWork], planned: list[FileWork]) -> tuple[list[F
     the two, and you see every change before it is made."""
     listed = {(change.file, change.key) for file in planned for change in file.changes}
     late = [change for file in files for change in file.changes if change.label.startswith(_LABEL) and (change.file, change.key) not in listed]
+    if not late:
+        return files, []
     kept = [replace(file, changes=[change for change in file.changes if change not in late]) for file in files]
     return [file for file in kept if file.changes], [f"{change.file} {'/'.join(change.key)}" for change in late]

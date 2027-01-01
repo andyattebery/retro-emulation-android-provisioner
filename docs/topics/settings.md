@@ -417,12 +417,12 @@ apps:
   | choice | takes |
   |---|---|
   | `variant`, `color_scheme`, `font_size` | a name the theme declares |
-  | `aspect_ratio` | a name the theme declares, or `automatic` |
+  | `aspect_ratio` | a name the theme declares, or `automatic` where it declares any |
   | `transitions` | a profile the theme declares; `automatic`; or one of ES-DE's own, `builtin-instant`, `builtin-slide` and `builtin-fade`, unless the theme switches that one off |
 
-  They are checked against the theme on the device, so a wrong one shows in `plan`, with the names there are. One the theme marks as not
-  selectable is refused too: ES-DE goes to it by itself, as for a game with no media.
-- **A choice you leave out** stays as ES-DE has it. One the theme hasn't got, left from another theme, makes ES-DE use the theme's first.
+  They are checked against the theme on the device, so a wrong one shows in `plan`, with the names there are. One the theme keeps from
+  being chosen is refused too: ES-DE goes to it by itself, as for a game with no media.
+- **A choice you leave out** stays as ES-DE has it. One the theme hasn't got, left from another theme, does nothing: ES-DE picks for itself.
 - **No built-in value:** reap leaves ES-DE's theme alone until you name one.
 - **It merges through the waterfall,** so a model's profile can give one handheld another variant. A profile that names another theme starts
   the choices afresh ([configuration.md](configuration.md#merging)).

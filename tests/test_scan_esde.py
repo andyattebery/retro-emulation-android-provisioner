@@ -358,12 +358,24 @@ ThemeData::ThemeCapability ThemeData::parseThemeCapabilities(const std::string& 
             const pugi::xml_node& selectableTag {variant.child("selectable")};
         for (pugi::xml_node colorScheme {themeCapabilities.child("colorScheme")}; colorScheme;
         for (pugi::xml_node transitions {themeCapabilities.child("transitions")}; transitions;
+            bool selectable {true};
             const pugi::xml_node& selectableTag {transitions.child("selectable")};
             if (!readTransitions.empty()) {
         for (pugi::xml_node suppressTransitionProfiles {
                  themeCapabilities.child("suppressTransitionProfiles")};
             for (pugi::xml_node entries {suppressTransitionProfiles.child("entry")}; entries;
 }
+"""
+
+THEME_DATA_H = """\
+    struct ThemeVariant {
+        bool selectable;
+
+        ThemeVariant()
+            : selectable {false}
+        {
+        }
+    };
 """
 
 FILE_SYSTEM_CPP = """\
@@ -389,7 +401,7 @@ DOWNLOADER_CPP = """\
 LINEAR = """\
 <themeCapabilities>
     <colorScheme name="dark"/>
-    <variant name="carousel"/>
+    <variant name="carousel"><selectable>true</selectable></variant>
     <suppressTransitionProfiles><entry>builtin-fade</entry></suppressTransitionProfiles>
 </themeCapabilities>
 """
@@ -407,6 +419,7 @@ FILES = {
     esde.SYSTEMS: SYSTEMS_XML,
     esde.FIND_RULES: RULES_XML,
     esde.THEME_DATA: THEME_DATA_CPP,
+    esde.THEME_HEADER: THEME_DATA_H,
     esde.FILE_SYSTEM: FILE_SYSTEM_CPP,
     esde.DOWNLOADER: DOWNLOADER_CPP,
     "themes/linear-es-de/capabilities.xml": LINEAR,
@@ -715,6 +728,7 @@ def test_the_themes_folders_adb_can_list_and_what_the_source_says_of_themes():
     (esde.THEME_DATA, "defined(APPIMAGE_BUILD)", "defined(SNAP_BUILD)", "#if names SNAP_BUILD"),
     (esde.THEME_DATA, '{"x-large", "extra large"}', "extraLarge", "can't read this entry of sSupportedFontSizes"),
     (esde.THEME_DATA, '    {"automatic", "automatic"},\n', "", "sSupportedAspectRatios no longer has automatic"),
+    (esde.THEME_HEADER, "selectable {false}", "selectable {true}", "what a variant starts as no longer has"),
     (esde.FILE_SYSTEM, "sExternalDataDirectory", "sInternalDataDirectory", "getInternalAppDataDirectory no longer has"),
     (esde.DOWNLOADER, "https://gitlab.com/es-de/themes/themes-list.git", "", "can't find the theme list's address"),
     ("themes/linear-es-de/capabilities.xml", "</themeCapabilities>", "", "capabilities.xml: not well-formed XML"),

@@ -19,7 +19,8 @@ MADE_UP = b"""<!-- a made-up theme -->
     <aspectRatio>16:9</aspectRatio>
     <fontSize>medium</fontSize>
     <colorScheme name="dark"/><colorScheme name="light"/>
-    <variant name="grid"/><variant name="list"/><variant name="noGameMedia"><selectable>false</selectable></variant>
+    <variant name="grid"><selectable>true</selectable></variant><variant name="list"><selectable>true</selectable></variant>
+    <variant name="noGameMedia"><selectable>false</selectable></variant>
     <transitions name="quick"><systemToSystem>instant</systemToSystem></transitions>
     <suppressTransitionProfiles><entry>builtin-fade</entry></suppressTransitionProfiles>
 </themeCapabilities>
@@ -152,9 +153,11 @@ def test_of_two_copies_the_downloaders_is_the_one_es_de_loads(tmp_path, opened):
 
 
 def test_the_name_is_written_as_the_folder_has_it(tmp_path, opened):
-    opened.remote_files[f"{DOWNLOADED}/Made-Up-es-de/capabilities.xml"] = MADE_UP
-    b = themed(tmp_path, opened, "{name: made-up-es-de}")
-    assert changes(b.plan)["Theme"].startswith("(absent) -> 'Made-Up-es-de'")
+    opened.remote_files[f"{DOWNLOADED}/Made-Up-es-de/capabilities.xml"] = b"\xef\xbb\xbf" + MADE_UP  # and its file with a byte-order mark
+    b = themed(tmp_path / "a", opened, "{name: made-up-es-de}")
+    assert changes(b.plan)["Theme"].startswith("(absent) -> 'Made-Up-es-de'") and b.plan.problems == []
+    b = themed(tmp_path / "b", opened, "{name: Linear-ES-DE}")  # the one that ships, and ES-DE's already
+    assert b.plan.lines == [] and b.plan.problems == [] and b.plan.asked == []
 
 
 @pytest.mark.parametrize("held, why", [(b"<themeCapabilities>", "not well-formed XML"), (b"<theme/>", "its root is theme, not themeCapabilities")])

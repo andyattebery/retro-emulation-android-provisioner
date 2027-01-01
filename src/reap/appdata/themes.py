@@ -16,7 +16,6 @@ from reap.appdata.common import _QUOTE_IT, _built, _json, _lines, _record, _text
 
 THEME_CHOICES = ("variant", "color_scheme", "font_size", "aspect_ratio", "transitions")  # of a theme, each by its name in a config
 AUTOMATIC = "automatic"  # the frontend's word for working a choice out itself
-_TAKES_AUTOMATIC = ("aspect_ratio", "transitions")
 _WORDS = ("own_transitions", "view_changes", "font_sizes", "aspect_ratios")
 _EVERY_VARIANT = "all"  # the name a theme's files give every variant at once, so no variant has it
 
@@ -88,14 +87,14 @@ class Theme:
 
     def takes(self, choice: str, words: ThemeWords) -> tuple[str, ...]:
         """The names a person may give one of THEME_CHOICES."""
-        automatic = (AUTOMATIC,) if choice in _TAKES_AUTOMATIC else ()
         if choice == "transitions":
             own = tuple(name for name in words.own_transitions if name not in self.suppressed_transitions)
-            return automatic + tuple(each.name for each in self.transitions if each.selectable) + own
+            return (AUTOMATIC, *(each.name for each in self.transitions if each.selectable), *own)
         if choice == "variant":
             return tuple(each.name for each in self.variants if each.selectable)
-        names = {"color_scheme": self.color_schemes, "font_size": self.font_sizes, "aspect_ratio": self.aspect_ratios}[choice]
-        return automatic + names
+        if choice == "aspect_ratio":  # the frontend has nothing to work out for a theme that declares none
+            return (AUTOMATIC, *self.aspect_ratios) if self.aspect_ratios else ()
+        return {"color_scheme": self.color_schemes, "font_size": self.font_sizes}[choice]
 
     def holds_back(self, choice: str, name: str) -> bool:
         """Whether the theme has `name` for `choice` and marks it as not selectable."""
@@ -172,22 +171,23 @@ def themes_from(data: Any) -> Themes:
 # --- capabilities.xml ----------------------------------------------------------------------------------
 
 
-def _selectable(entry: ET.Element) -> bool:
-    """As the frontend reads `<selectable>`: by its first character, and true where there is none."""
-    return (entry.findtext("selectable") or "")[:1] not in tuple("0fFnN")
+def _selectable(entry: ET.Element, unsaid: bool) -> bool:
+    """As the frontend reads `<selectable>`: by its first character, and `unsaid` where the entry has none."""
+    said = entry.findtext("selectable")
+    return unsaid if said is None else said[:1] not in tuple("0fFnN")
 
 
 def _once(names: list[str]) -> tuple[str, ...]:
     return tuple(dict.fromkeys(name for name in names if name))
 
 
-def _choices(entries: list[ET.Element], but: tuple[str, ...]) -> tuple[ThemeChoice, ...]:
-    """Each named entry once, the first of a name, but for the names in `but`."""
+def _choices(entries: list[ET.Element], but: tuple[str, ...], unsaid: bool) -> tuple[ThemeChoice, ...]:
+    """Each named entry once, the first of a name, but for the names in `but`. `unsaid` is whether one that doesn't say may be chosen."""
     got: dict[str, ThemeChoice] = {}
     for entry in entries:
         name = entry.get("name") or ""
         if name and name not in but:
-            got.setdefault(name, ThemeChoice(name, _selectable(entry)))
+            got.setdefault(name, ThemeChoice(name, _selectable(entry, unsaid)))
     return tuple(got.values())
 
 
@@ -212,11 +212,11 @@ def read_capabilities(text: str, words: ThemeWords) -> Theme:
     changing = [entry for entry in root.findall("transitions") if any(entry.findtext(change) for change in words.view_changes)]
     suppressed = [entry.text or "" for entry in root.findall("suppressTransitionProfiles/entry")]
     return Theme(
-        variants=_choices(root.findall("variant"), (_EVERY_VARIANT,)),
+        variants=_choices(root.findall("variant"), (_EVERY_VARIANT,), unsaid=False),
         color_schemes=_once([entry.get("name") or "" for entry in root.findall("colorScheme")]),
         font_sizes=texts("fontSize", words.font_sizes),
         aspect_ratios=texts("aspectRatio", words.aspect_ratios),
-        transitions=_choices(changing, words.own_transitions),
+        transitions=_choices(changing, words.own_transitions, unsaid=True),
         suppressed_transitions=tuple(name for name in words.own_transitions if name in suppressed),
     )
 

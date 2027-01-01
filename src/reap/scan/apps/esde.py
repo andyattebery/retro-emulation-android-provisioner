@@ -14,7 +14,7 @@ At the release's commit it reads:
   writes, is checked for its path's token only and not read;
 - resources/systems/android/es_systems.xml and es_find_rules.xml: every system, its folder, its commands and
   their emulators' packages;
-- es-core/src/ThemeData.cpp and utils/FileSystemUtil.cpp, and es-app/src/guis/GuiThemeDownloader.cpp: the folders it
+- es-core/src/ThemeData.cpp, ThemeData.h and utils/FileSystemUtil.cpp, and es-app/src/guis/GuiThemeDownloader.cpp: the folders it
   looks for themes in and which of them wins, the theme it falls back to, the folder names it passes over, its own
   transitions, font sizes and aspect ratios, the words it reads in a theme's capabilities.xml, and its theme list's address;
 - themes/<name>/capabilities.xml: what each theme in its source declares.
@@ -51,6 +51,7 @@ SYSTEMDATA = "es-app/src/SystemData.cpp"
 GAMELIST_PARSER = "es-app/src/GamelistFileParser.cpp"
 INPUT_MANAGER = "es-core/src/InputManager.cpp"
 THEME_DATA = "es-core/src/ThemeData.cpp"
+THEME_HEADER = "es-core/src/ThemeData.h"
 FILE_SYSTEM = "es-core/src/utils/FileSystemUtil.cpp"
 DOWNLOADER = "es-app/src/guis/GuiThemeDownloader.cpp"
 THEMES = "themes/"  # each theme in the source, a folder of its own
@@ -59,7 +60,7 @@ FIND_RULES = "resources/systems/android/es_find_rules.xml"
 CFG = "es_settings.xml"
 GAMELIST = "gamelist.xml"
 
-# The macros an Android build defines, and every macro Settings.cpp's #ifs may name; any other is a scanner problem.
+# The macros an Android build defines, and every macro the #ifs of Settings.cpp and ThemeData.cpp may name; any other is a scanner problem.
 # USE_OPENGLES is inferred: CMake links OpenGL ES 3 only when GLES is on and ANDROID, so the closed Gradle build passes it.
 ANDROID_MACROS = frozenset({"__ANDROID__", "__linux__", "__unix__", "USE_OPENGLES"})
 KNOWN_MACROS = ANDROID_MACROS | {"__IOS__", "__APPLE__", "_WIN64", "__FreeBSD__", "STEAM_DECK", "RETRODECK", "VIDEO_HW_DECODING", "APPIMAGE_BUILD"}
@@ -116,7 +117,7 @@ _LIST_URL = re.compile(r'const std::string repositoryName \{"themes-list"\}; con
 _CAPABILITIES = (
     '"/capabilities.xml"', 'doc.child("themeCapabilities")', 'themeCapabilities.child("aspectRatio")', 'themeCapabilities.child("fontSize")',
     'themeCapabilities.child("variant")', 'name == "all"', 'variant.child("selectable")', 'themeCapabilities.child("colorScheme")',
-    'themeCapabilities.child("transitions")', 'transitions.child("selectable")', "if (!readTransitions.empty()) {",
+    'themeCapabilities.child("transitions")', 'transitions.child("selectable")', "bool selectable {true};", "if (!readTransitions.empty()) {",
     'themeCapabilities.child("suppressTransitionProfiles")', 'suppressTransitionProfiles.child("entry")',
 )
 
@@ -459,6 +460,8 @@ def _themes(tree: Tree, places: dict[str, Place], where: dict[str, str]) -> Them
     reading = _compiled(data, "ThemeData::ThemeCapability ThemeData::parseThemeCapabilities(const std::string& path)", THEME_DATA)
     for token in _CAPABILITIES:
         _holds(reading, token, THEME_DATA, "parseThemeCapabilities")
+    header = " ".join(" ".join(strip_comment(line) for line in tree.read(THEME_HEADER).splitlines()).split())
+    _holds(header, "ThemeVariant() : selectable {false}", THEME_HEADER, "what a variant starts as")
     ratios = _listed(data, "sSupportedAspectRatios")
     if "automatic" not in ratios:
         raise ScanError(f"{THEME_DATA}: sSupportedAspectRatios no longer has automatic")
