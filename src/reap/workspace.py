@@ -33,6 +33,11 @@ class Workspace:
     def cache(self) -> Path:
         return self.var / "cache"
 
+    @property
+    def downloaded_themes(self) -> Path:
+        """The themes reap downloaded from a frontend's own list, a folder for each frontend (reap.themelist)."""
+        return self.cache / "themes"
+
     def device_dir(self, serial: str) -> Path:
         return self.var / "devices" / serial
 

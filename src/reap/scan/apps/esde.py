@@ -16,7 +16,8 @@ At the release's commit it reads:
   their emulators' packages;
 - es-core/src/ThemeData.cpp, ThemeData.h and utils/FileSystemUtil.cpp, and es-app/src/guis/GuiThemeDownloader.cpp: the folders it
   looks for themes in and which of them wins, the theme it falls back to, the folder names it passes over, its own
-  transitions, font sizes and aspect ratios, the words it reads in a theme's capabilities.xml, and its theme list's address;
+  transitions, font sizes and aspect ratios, the words it reads in a theme's capabilities.xml, and its theme list's address and
+  the words it reads there;
 - themes/<name>/capabilities.xml: what each theme in its source declares;
 - its seven menus, for each key's name on screen, its choices and the menu it is in (reap.scan.apps.esdemenus), with a sweep of every other source
   file that sets a key.
@@ -121,6 +122,13 @@ _PASSED_OVER = re.compile(
 _ENTRY = re.compile(r'^\s*\{"([^"]+)"(?:, "[^"]*")?\}(?:,|(\};))\s*$')
 _FALLBACK = re.compile(r'theme = sThemes\.find\("([^"]+)"\);')
 _LIST_URL = re.compile(r'const std::string repositoryName \{"themes-list"\}; const std::string url \{"(https://[^"]+)"\};')
+# What the downloader reads of that list and how it names a theme's folder, which reap.themelist goes by too.
+_LIST_READ = (
+    'const std::string themesFile {mThemeDirectory + "themes-list/themes.json"};',
+    '#if defined(__ANDROID__) const std::vector<std::string> themeKeys {"themes", "themesAndroid"};',
+    'themeEntry.reponame = theme["reponame"].GetString();', 'themeEntry.url = theme["url"].GetString();',
+    "const std::string path {mThemeDirectory + repositoryName};", "git_clone(&repository, &url[0], &path[0], &cloneOptions);",
+)
 # What parseThemeCapabilities reads of a theme's file, which reap.appdata's read_capabilities reads too.
 _CAPABILITIES = (
     '"/capabilities.xml"', 'doc.child("themeCapabilities")', 'themeCapabilities.child("aspectRatio")', 'themeCapabilities.child("fontSize")',
@@ -502,6 +510,8 @@ def _themes(tree: Tree, places: dict[str, Place], where: dict[str, str]) -> Them
         where[theme_item(name)] = path
     if fallback not in bundled:
         raise ScanError(f"{THEMES}{fallback}/capabilities.xml isn't in the source, and ES-DE falls back to that theme")
+    for token in _LIST_READ:
+        _holds(downloading, token, DOWNLOADER, "the downloader")
     address = _one(_LIST_URL, downloading, DOWNLOADER, "the theme list's address")[1]
     return Themes(fallback, (passed[1], f"*{passed[3]}"), words, address, bundled)
 

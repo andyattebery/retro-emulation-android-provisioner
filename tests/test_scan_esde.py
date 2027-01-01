@@ -408,6 +408,16 @@ DOWNLOADER_CPP = """\
 
     const std::string repositoryName {"themes-list"};
     const std::string url {"https://gitlab.com/es-de/themes/themes-list.git"};
+
+    const std::string themesFile {mThemeDirectory + "themes-list/themes.json"};
+#if defined(__ANDROID__)
+    const std::vector<std::string> themeKeys {"themes", "themesAndroid"};
+#endif
+                    themeEntry.reponame = theme["reponame"].GetString();
+                    themeEntry.url = theme["url"].GetString();
+
+    const std::string path {mThemeDirectory + repositoryName};
+    errorCode = git_clone(&repository, &url[0], &path[0], &cloneOptions);
 """
 
 LINEAR = """\
@@ -772,6 +782,11 @@ def test_the_themes_folders_adb_can_list_and_what_the_source_says_of_themes():
     (esde.THEME_HEADER, "selectable {false}", "selectable {true}", "what a variant starts as no longer has"),
     (esde.FILE_SYSTEM, "sExternalDataDirectory", "sInternalDataDirectory", "getInternalAppDataDirectory no longer has"),
     (esde.DOWNLOADER, "https://gitlab.com/es-de/themes/themes-list.git", "", "can't find the theme list's address"),
+    (esde.DOWNLOADER, "themes-list/themes.json", "themes-list/list.json", "the downloader no longer has 'const std::string themesFile"),
+    (esde.DOWNLOADER, '"themesAndroid"', '"themesMobile"', "the downloader no longer has '#if defined(__ANDROID__) const std::vector"),
+    (esde.DOWNLOADER, 'theme["url"]', 'theme["address"]', "the downloader no longer has 'themeEntry.url"),
+    (esde.DOWNLOADER, "{mThemeDirectory + repositoryName}", "{mThemeDirectory}", "the downloader no longer has 'const std::string path"),
+    (esde.DOWNLOADER, 'theme["reponame"]', 'theme["folder"]', "the downloader no longer has 'themeEntry.reponame"),
     ("themes/linear-es-de/capabilities.xml", "</themeCapabilities>", "", "capabilities.xml: not well-formed XML"),
 ])
 def test_themes_kept_read_or_found_another_way_are_a_scanner_problem(path, old, new, problem):
