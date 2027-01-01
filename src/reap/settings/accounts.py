@@ -26,8 +26,8 @@ def accounts_wanted(
 ) -> tuple[list[KeyChange | Note], list[str]]:
     """What the accounts of a merged config ask of `app`, and a problem for each part that can't be had or that its file can't hold, which
     names the part and never the value: no part of that account is then wanted. A part whose key `raw` names is the app's own key's to
-    set, or with `none` to leave, so it is looked up nowhere. `found` is `raw` with its secrets looked up (`with_secrets`): where such a key
-    isn't in it, its own problem says why, and no part of the account is wanted either."""
+    set, so it isn't looked up. Where that key says `none`, or isn't in `found`, `raw` with its secrets looked up (`with_secrets`, which has
+    the problem), no part is wanted either: the app would have one account's name and another's password."""
     items: list[KeyChange | Note] = []
     problems: list[str] = []
     for name, parts in mapping.accounts.items():
@@ -38,11 +38,12 @@ def accounts_wanted(
                 continue
             shown = "/".join(ref.key)
             if (own := _own(raw, ref)) is not None:
-                if own != NONE and _own(found, ref) is None:
-                    whole = False
-                    continue
-                does = f"leaves {shown} as {app} has it" if own == NONE else f"sets {shown} instead"
-                items.append(Note(f"{app} {line}: apps.{app}.raw {does}"))
+                got = _own(found, ref) is not None
+                whole = whole and got
+                if got:
+                    items.append(Note(f"{app} {line}: apps.{app}.raw sets {shown} instead"))
+                elif own == NONE:
+                    items.append(Note(f"{app} {line}: no part is written, since apps.{app}.raw leaves {shown} as {app} has it"))
                 continue
             key = find_key(stored.facts, ref.file, ref.key)
             value, why = secret_value(key, stored.facts.places[ref.file].format, given[part], look_up)

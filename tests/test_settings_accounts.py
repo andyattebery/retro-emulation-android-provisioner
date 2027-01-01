@@ -67,6 +67,15 @@ def test_the_original_kept_has_neither_value(tmp_path, opened):  # noqa: F811
     assert original_of(b, ESDE, ES_SETTINGS).read_bytes() == holding("", "")
 
 
+def test_any_text_comes_back_as_it_was_written(tmp_path, opened):  # noqa: F811
+    b = run(tmp_path, opened, BOTH)
+    (tmp_path / "secrets.yaml").write_text("name: 'zq Näme 名前 🎮 zq'\nword: '<&>\"''zq'\n", encoding="utf-8")
+    plan = SettingsStep().plan(b.run, b.earlier)
+    assert plan.problems == [] and SettingsStep().apply(b.run, plan, b.earlier)[-1].ok
+    assert "zq Näme 名前 🎮 zq".encode() in opened.remote_files[ES_SETTINGS]
+    assert SettingsStep().plan(b.run, b.earlier).lines == []
+
+
 def test_where_a_part_cant_be_had_neither_is_written_and_the_rest_is(tmp_path, opened):  # noqa: F811
     opened.remote_files[ES_SETTINGS] = holding(*THEIRS)
     b = run(tmp_path, opened, {**BOTH, "password": "secret:gone"}, raw={"ScraperRegion": "us"})
@@ -99,8 +108,14 @@ def test_an_apps_own_key_goes_before_the_account_and_its_part_is_looked_up_nowhe
     assert changes(b.plan) == {NAME: "(another) -> (secret)   (apps.esde.raw)", PASSWORD: f"(another) -> (secret)   {WHY}"}
     b.step.apply(b.run, b.plan, b.earlier)
     assert opened.remote_files[ES_SETTINGS] == holding(MINE[1], MINE[1])
-    left = run(tmp_path, opened, {**BOTH, "username": "secret:gone"}, raw={NAME: "none"}).plan
-    assert left.lines == [] and left.notes == [f"esde accounts.screenscraper: apps.esde.raw leaves {NAME} as esde has it"]
+
+
+@pytest.mark.parametrize("key", [NAME, PASSWORD])
+def test_an_apps_own_key_that_says_none_keeps_the_whole_account_back(tmp_path, opened, key):  # noqa: F811
+    opened.remote_files[ES_SETTINGS] = holding(*THEIRS)
+    plan = run(tmp_path, opened, BOTH, raw={key: "none"}).plan  # else the device would have one's name and the other's password
+    assert plan.lines == [] and plan.problems == []
+    assert plan.notes == [f"esde accounts.screenscraper: no part is written, since apps.esde.raw leaves {key} as esde has it"]
 
 
 def test_no_part_goes_with_an_apps_own_key_that_cant_be_had(tmp_path, opened):  # noqa: F811

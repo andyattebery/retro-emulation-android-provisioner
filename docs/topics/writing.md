@@ -362,11 +362,11 @@ Each is a secret key like any other ([Secrets](#secrets)), so what the app has a
 
 And for an account alone:
 
-- **All of it or none:** where a part can't be looked up, or the file can't hold it, the problem names the part, `esde: accounts.screenscraper.password:
-  secrets.yaml has no screenscraper_password`, and no part is written. The app's other keys are. Nor is any part written
-  where the app's own key that goes over one can't be had.
-- **Over it goes the app's own key** from your config: that part is looked up nowhere, and `plan` notes `esde accounts.screenscraper: apps.esde.raw sets
-  ScraperUsernameScreenScraper instead`. So does one that says `none`, which leaves that key as the app has it.
+- **No half of it:** where a part can't be looked up, or the file can't hold it, the problem names the part, `esde: accounts.screenscraper.password:
+  secrets.yaml has no screenscraper_password`, and no part is written. The app's other keys are.
+- **Over it goes the app's own key** from your config: neither `plan` nor `apply` looks that part up, and `plan` notes `esde accounts.screenscraper: apps.esde.raw sets
+  ScraperUsernameScreenScraper instead`. That key is written even where the account's other part can't be had. One that says `none`, or that can't be
+  looked up itself, keeps the whole account back, since the app would have one account's name and another's password; for `none`, a note says so.
 
 ### What is yours to do
 

@@ -453,7 +453,7 @@ accounts:
 - **`none` for every part** leaves what the app has. It is how a profile opts one handheld out of an account your top level names.
 - **It reaches only the apps that take it.** It is no setting: no other app gets a `no key for it` note, and it has no value for one app, core or system.
 - **The app's own key goes before it:** `apps.esde.raw.es_settings.xml.ScraperUsernameScreenScraper` is written in place of the account's
-  user name, and `plan` notes it ([writing.md](writing.md#an-account)).
+  user name, and `plan` notes it. With `none` there, no part of the account is written ([writing.md](writing.md#an-account)).
 - **ES-DE's "Use this account" switch** is on unless you turned it off in ES-DE, and reap leaves it. It is a key of ES-DE's own,
   `ScraperUseAccountScreenScraper`, under [`raw`](#an-apps-own-keys).
 - **No built-in value:** reap leaves each app's account alone until you name one.
