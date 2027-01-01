@@ -530,8 +530,14 @@ From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-w
   "unset"; its profile can only name another. (docs/topics/configuration.md, "Merging")
 - 2026-12-31 esde-settings design → whoever next extends a scanner's secrets rule: one flag means both "never printed" and "must be named in the
   config", so a nickname under `raw` needs a name in `secrets.yaml`. (plans/2026-12-31-esde-settings-design.md, "What secret covers today")
-- 2026-12-31 esde-settings design → piece 7's plan or later: a key ES-DE sets with a slider stays an unchecked number; the scan has no field for a
-  range. (plans/2026-12-31-esde-settings-design.md, "Not in these pieces")
+- 2026-12-31 esde-settings design, kept by piece 7 → anyone, if someone mistypes one: a key ES-DE sets with a slider stays an unchecked number; the scan has its unit
+  (`scale`) and no field for its range. (plans/2026-12-31-esde-settings-design.md, "Not in these pieces")
+- 2026-12-31 esde menus → anyone, if people ask for it: a key that holds several choices joined by commas, ES-DE's `CollectionSystemsAuto`, is unchecked text. The scan has no type
+  for one, and the collections' names are in `CollectionSystemsManager.cpp`, which the scanner doesn't read for them. (src/reap/scan/apps/esdemenus.py, `AS_IT_RUNS`)
+- 2026-12-31 esde menus → anyone, if someone needs it: a value ES-DE takes and its menu doesn't offer is refused. `ScraperRegion` is the one a person may want: ES-DE looks for
+  any text there, and puts `eu` back once its scraper's other settings are opened and left. (docs/topics/scanning.md, "ES-DE's menus")
+- 2026-12-31 esde menus → the next ES-DE release that changes how a menu saves: the reader can't see a choice a menu shows and then doesn't save (an `if` round the save); such a one is
+  stored like any other. (src/reap/scan/apps/esdemenus.py, `_Body._save`)
 - 2026-12-31 esde-settings design → anyone: whether ES-DE's button pictures (`InputControllerType`) should follow `controls.layout` or the
   model's printed buttons, as `InputSwapButtons` follows the layout today. Not looked into. (tasks/2026-12-31-esde-settings-research.md, section 2)
 - 2026-12-31 esde-settings design → anyone, with a device: whether ES-DE's setup keeps an `es_settings.xml` that is already there, which would let a

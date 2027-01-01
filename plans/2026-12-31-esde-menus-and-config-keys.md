@@ -2,7 +2,8 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development to implement this plan task by task.
 
-**Status:** pre-flighted on a scratch copy; what it found is in the blocks (`tasks/2026-12-31-esde-menus-and-config-keys.md`). Not built.
+**Status:** built on 2026-12-31 as written, after a pre-flight whose findings are in the blocks. The review's fixes came after, in a commit of their own (`3a8dcd8`), so the blocks below are
+not the last word on `esdemenus.py`, `esde.py`, `keys.py` and their tests (`tasks/2026-12-31-esde-menus-and-config-keys.md`).
 
 **Goal:** each key an ES-DE menu sets is known by its name on screen, its menu and its choices, a wrong choice is refused when the config loads, and
 `reap config keys <app> [word]` lists any scanned app's keys.
@@ -59,10 +60,10 @@ file with a script, not by hand.
 
 **Produces:** `Key.held_as: str | None`, one of `HELD_AS = ("int",)`, for an enum with `values`; `Key.scale: int | None`, for a number with a label; `Tree.lines_holding(texts, endings, prefix="")`
 
-- [ ] **Step 1:** apply the block's `tests/` files. `uv run --isolated --python 3.13 pytest -q tests/test_appdata.py tests/test_scan_tree.py` fails: `test_appdata.py`
+- [x] **Step 1:** apply the block's `tests/` files. `uv run --isolated --python 3.13 pytest -q tests/test_appdata.py tests/test_scan_tree.py` fails: `test_appdata.py`
   doesn't collect, for want of `held_as`.
-- [ ] **Step 2:** apply the rest. The same command passes.
-- [ ] **Step 3:** both suites pass, then commit: `A key with choices can be held as a whole number, and a source is searched under one folder`
+- [x] **Step 2:** apply the rest. The same command passes.
+- [x] **Step 3:** both suites pass, then commit: `A key with choices can be held as a whole number, and a source is searched under one folder`
 
 `````diff
 diff --git a/src/reap/appdata/scan.py b/src/reap/appdata/scan.py
@@ -244,9 +245,9 @@ index 0703fe9..5a27efd 100644
 **Produces:** `esdemenus.read(tree, condition, keys) -> dict[str, Shown]`, by key name, with `Shown(label, menu_path, values, scale, where)`; `MENUS`, `NO_MENU`, `AS_IT_RUNS`,
 `ALONG`, `NO_KEY` and `PUT_BACK`, the lists a maintainer keeps
 
-- [ ] **Step 1:** apply the block's `tests/` files. `uv run --isolated --python 3.13 pytest -q tests/test_scan_esde.py tests/test_scan_esdemenus.py` fails to import `esdemenus`.
-- [ ] **Step 2:** apply the rest. The same command passes.
-- [ ] **Step 3:** both suites pass, then commit: `ES-DE's scanner reads its menus: each key's name, menu and choices, and a menu it doesn't know stops the scan`
+- [x] **Step 1:** apply the block's `tests/` files. `uv run --isolated --python 3.13 pytest -q tests/test_scan_esde.py tests/test_scan_esdemenus.py` fails to import `esdemenus`.
+- [x] **Step 2:** apply the rest. The same command passes.
+- [x] **Step 3:** both suites pass, then commit: `ES-DE's scanner reads its menus: each key's name, menu and choices, and a menu it doesn't know stops the scan`
 
 `````diff
 diff --git a/docs/topics/scanning.md b/docs/topics/scanning.md
@@ -1891,12 +1892,12 @@ index 0000000..cca7574
 
 **Files:** regenerate `src/reap/data/apps/esde.scan.json`; modify `tests/test_settings_raw.py`
 
-- [ ] **Step 1:** apply the block. `uv run --isolated --python 3.13 pytest -q tests/test_settings_raw.py` passes: `ScreenRotate` is an `int` until step 2, and the test holds its element
+- [x] **Step 1:** apply the block. `uv run --isolated --python 3.13 pytest -q tests/test_settings_raw.py` passes: `ScreenRotate` is an `int` until step 2, and the test holds its element
   in place when it becomes an enum. With task 1's line in `settings/files.py` taken out, it fails after step 2.
-- [ ] **Step 2:** `uv run python -m reap.scan --workspace <a folder outside the repo, with the git cache> apps accept esde` says
+- [x] **Step 2:** `uv run python -m reap.scan --workspace <a folder outside the repo, with the git cache> apps accept esde` says
   `accepted v3.5.0 (50e4b60): 204 keys in 8 places`. 161 keys have a `label` and a `menu_path`, 36 have `values`, two of them `held_as: int`, and three have a `scale`.
-- [ ] **Step 3:** `apps scan esde` says `No change.`, and `apps scan esde --reviewed` says it reproduces the stored scan.
-- [ ] **Step 4:** both suites pass, then commit: `ES-DE's keys have their names, menus and choices in its stored scan, so a wrong choice is refused`
+- [x] **Step 3:** `apps scan esde` says `No change.`, and `apps scan esde --reviewed` says it reproduces the stored scan.
+- [x] **Step 4:** both suites pass, then commit: `ES-DE's keys have their names, menus and choices in its stored scan, so a wrong choice is refused`
 
 `````diff
 diff --git a/tests/test_settings_raw.py b/tests/test_settings_raw.py
@@ -1937,11 +1938,11 @@ index e6c7c11..6c27ab9 100644
 
 **Produces:** `Apps.scanned() -> list[str]`; `no_keys(app, apps) -> str | None`; `listing(app, facts, mapping, word=None) -> str`
 
-- [ ] **Step 1:** apply the block's `tests/` file. `uv run --isolated --python 3.13 pytest -q tests/test_config_keys.py` fails to import `reap.config.keys`.
-- [ ] **Step 2:** apply the rest. The same command passes.
-- [ ] **Step 3:** run `uv run reap config keys esde region`, `uv run reap config keys retroarch rewind` and `uv run reap config keys armsx2 blend`: the first is as `settings.md` shows it, the
+- [x] **Step 1:** apply the block's `tests/` file. `uv run --isolated --python 3.13 pytest -q tests/test_config_keys.py` fails to import `reap.config.keys`.
+- [x] **Step 2:** apply the rest. The same command passes.
+- [x] **Step 3:** run `uv run reap config keys esde region`, `uv run reap config keys retroarch rewind` and `uv run reap config keys armsx2 blend`: the first is as `settings.md` shows it, the
   second ends by saying the scan has no names, menus or choices, the third has the choices' names beside their numbers.
-- [ ] **Step 4:** both suites pass, then commit: `reap config keys lists an app's own keys, with their menus, choices and defaults`
+- [x] **Step 4:** both suites pass, then commit: `reap config keys lists an app's own keys, with their menus, choices and defaults`
 
 `````diff
 diff --git a/docs/architecture.md b/docs/architecture.md

@@ -1,8 +1,8 @@
 # ES-DE's menus read, and `reap config keys` (piece 7)
 
 ## Status: In progress
-Started: ~2026-12-31 23:17 CST · Updated: 2026-12-31 23:56 CST
-The plan is pre-flighted and corrected; the build is next.
+Started: ~2026-12-31 23:17 CST · Updated: 2027-01-01 00:15 CST
+Built, reviewed and fixed on `claude/epic-davinci-119896`; the join with `main` is next. The design has no device check for this piece, and nothing of it was seen on a handheld.
 
 ## Goal
 
@@ -66,6 +66,34 @@ screen and menu; a menu file it doesn't parse stops the scan; a raw key's wrong 
   899 (`#ifdef X // comment`), 1066 (`config options` names no system).
 - **Left, in ES-DE, raw keys, secrets or these files:** 37, 43, 46, 78, 81, 120, 196, 199, 202, 205, 225, 278, 281, 531, 535, 537, 574, 596, 602, 622, 705, 937, 960, 1000, 1005, 1008, 1010, 1011.
 
+- 2027-01-01 00:15 CST: **built** by one Opus agent, four commits (`6b2eac2` to `34f994c`), each block applied as it is: 3912 passed, 1 skipped on both Pythons. The code is the scratch copy's.
+- 2027-01-01 00:15 CST: **the review is back** (a fresh Opus agent that read the design and the branch before this file). It read the choices of today's source a second way, with a reader of its own: all
+  right. It ran 72 edits of its own and broke 63 lines. Each finding was checked against the code; fixed in `3a8dcd8`, with tests:
+  1. a row moved into a menu made inside a menu's own class kept the wrong menu; 2. a function that saves what is typed in two keys gave the row's name to the last;
+  3. `reap config keys` never said that reap can't write an app's file (617 keys of five apps, 304 of them with no name on screen): it names the file now, and marks those keys;
+  4. a choice that isn't a number in a whole-number key; 5. a setter handed on by its name, or a new one in `Settings.h`; 6. the updater's condition is compared word for word;
+  8. a row's text changed after the row is built; 9. a menu opened two ways stops the scan whatever the depth, which also made the code shorter; 11. a path can be looked for as it is shown.
+  Left, and in the docs and the backlog: 7, a choice shown and then not saved. Of 20 lines broken after the fixes, the tests notice 20.
+  Both suites: 3931 passed, 1 skipped. `apps scan esde` says no change, and `--reviewed` that it reproduces the stored scan.
+- 2027-01-01 00:15 CST: **through the real command line:**
+
+  | ran | saw |
+  |---|---|
+  | `reap config keys esde` | 204 keys, 161 with their menu and name, 36 with their choices |
+  | `reap config keys esde region` | `ScraperRegion` with its 20 regions, `eu` marked as the default, and `ScraperRegionFallback` |
+  | `reap config keys dolphin` | 1036 keys; 57 have a name on screen, 32 have choices, and it says none has a menu |
+  | `reap config keys retroarch rewind` | 12 of 5541 keys; it says the scan has no names, menus or choices |
+  | a config with `ScraperRegion: usa`, `ScreenRotate: 45`, `ScraperLanguage: no` and `Theme: x` | all four refused when the config loads, exit 1: the first three with the choices, the third with a hint to quote it, the theme with `apps.esde.theme.name` |
+
 ## Open / blocked
 
-Nothing.
+- On a handheld: nothing of this piece has been seen. The design has no check for it; what it would show is that ES-DE keeps a raw key's value reap wrote, which the last of the raw keys'
+  own backlog lines asks for every app.
+- Leftovers are in `tasks/backlog.md`: the slider's line kept, and three new ones after it.
+
+## Summary of the finished work
+
+- **Names:** `label`, `menu_path` and `values` are the fields the other scans have; `held_as` and `scale` are new, in the schema, the docs, the report and the command alike.
+- **Structure:** the reader is a module of its own beside `esde.py`; the command's text is in `reap.config.keys`, beside `options.py`; no code outside the scanner names ES-DE.
+- **Leftovers:** none in the code.
+- **Goal:** each line of row 7 is built, and nothing of pieces 2, 4, 5 and 6.
