@@ -1,8 +1,8 @@
 # ES-DE's theme, selected (piece 3)
 
 ## Status: In progress
-Started: 2026-12-31 21:45 CST · Updated: 2026-12-31 22:10 CST
-The docs are written; the plan is next.
+Started: 2026-12-31 21:45 CST · Updated: 2026-12-31 22:04 CST
+The docs and the plan are written; the plan's pre-flight is running.
 
 ## Goal
 
@@ -31,8 +31,11 @@ handheld. Pieces 4 (kept on the device), 5 (copied), 6 (fetched) and 7 (menus) a
 ## Progress
 
 - 2026-12-31 21:45 CST: read the design, its research, the repo's docs, the settings step, the scan schema and the mapping.
-- 2026-12-31 21:55 CST: told the "secrets by name" session which files this piece changes. A scan of the reviewed release
+- ~2026-12-31 21:52 CST: told the "secrets by name" session which files this piece changes. A scan of the reviewed release
   reproduces the stored one, and a scan of the newest (still v3.5.0) says no change, so `accept` will add the theme facts alone.
+- 2026-12-31 22:04 CST: the docs are committed (`27f5485`, `eb41bd4`). The plan is written, `plans/2026-12-31-esde-theme-selected.md`: five tasks,
+  each a diff taken from a scratch clone where both suites pass (3719 passed, 1 skipped). Python 3.11 refused a backslash inside an f-string's
+  braces that 3.13 takes; the plan's constraints say so.
 
 ## Open / blocked
 
