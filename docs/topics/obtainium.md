@@ -151,6 +151,30 @@ shown reap seeing it ([devices.md](devices.md#open-checks), check 62).
   record alone: the pack is sent when the first of the reasons above that needs no list holds, and the tap is under `check` in
   `reap by-hand`. `plan` notes that it can't see. Then clearing Obtainium's data goes unseen too: use `--reimport`.
 
+## Your GitHub token
+
+Obtainium asks GitHub about each entry that comes from there. GitHub answers 60 requests an hour to one internet address without a token, and 5,000 to an account
+with one. 75 of `v9.0.0`'s 84 entries are GitHub's.
+
+```yaml
+# config.yaml
+obtainium:
+  github_token: secret:obtainium_github_token
+```
+
+- **It is a secret,** so it takes the name of one and never the token itself ([configuration.md](configuration.md#secrets)). `none`, in one handheld's profile,
+  leaves that Obtainium alone.
+- **It isn't the one reap uses.** reap's own requests go by `GITHUB_TOKEN` in the environment ([pack.md](pack.md#http)), and neither is ever filled in from the other. `env:GITHUB_TOKEN`
+  would hand Obtainium yours, with all it may do.
+- **reap can't hand it to Obtainium yet.** `plan` says so in a note, where Obtainium is on the device or about to be, and `apply`, which prints the plan first, with it. Neither looks the token up.
+- **`reap doctor`** asks GitHub with each different token in your config, profiles included, by a request of its own that costs nothing of the allowance. It says how much is left, or that
+  GitHub refuses the token. One that holds a space or a line break is a mistake it names without asking. Two names for one token are asked about once. A token that comes from a `command:` isn't asked about, since `reap doctor` runs no command, and one that can't be looked
+  up is in its `secrets` lines.
+
+**To make one:** on GitHub, Settings > Developer settings > Personal access tokens > Fine-grained tokens > Generate new token. Give it no permissions: any token reads public
+repositories, and the pack's are public. Make one for Obtainium alone, so that you can revoke it without touching anything else. The 5,000 are the account's, over all its tokens. It expires
+after 30 days unless you choose another date there, and Obtainium doesn't say when it has: `reap doctor` does.
+
 ## Updates
 
 - Obtainium updates the apps it tracks from the same pack entries, so it uses the same sources and the

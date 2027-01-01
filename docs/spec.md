@@ -36,7 +36,9 @@ partly built, and so is copying your library (feature 15). Updated 2026-12-31.
 - **Copying your library (15) is built:** reap asks your copy tool what is left to copy, checks that the two agree on the
   folders, and says what fits. `apply` has the tool copy the system files before it sets the apps up, and `plan` counts on them; the
   games and the artwork are copied at the end.
+- **Obtainium's GitHub token (8) is built as far as the config:** `obtainium.github_token` names it and `reap doctor` checks it with GitHub.
 - **Not built yet:**
+  - handing Obtainium that token: `plan` says that it isn't sent;
   - core options where RetroArch keeps every core's in one file (`global_core_options`): `plan` says which it leaves out;
   - the import and automation routes;
   - writing a folder into a key that holds a list of them;
@@ -203,9 +205,14 @@ checked, and on which device.
   see that it took. A missed tap stays in `plan` until the list has the apps. A new pack release sends only the entries it adds
   or changes, so an app you removed from Obtainium stays removed. A reset device or a reinstalled Obtainium gets the whole pack again. Where
   reap can't read the list, it says so and goes by its record of what it sent.
+
+  `obtainium.github_token` names a GitHub token for Obtainium's own update checks, as a secret (feature 12). It is never filled in from the
+  `GITHUB_TOKEN` reap itself uses. `reap doctor` asks GitHub with each different one in your config, but for one a command gives, and says how much is left, or that GitHub refuses it. reap can't
+  hand it to Obtainium yet, and `plan` says so.
 - **Why:** the device can then keep itself updated without a computer, as the pack intends. A new pack
   release can only be taken up by importing its entries again, so reap sends them as published rather
-  than building a list of its own.
+  than building a list of its own. Without a token GitHub answers 60 requests an hour, fewer than the pack has GitHub entries, and Obtainium goes on without a
+  token that has expired and doesn't say so.
 - **Details:** [obtainium.md](topics/obtainium.md)
 
 ### 9. Updates from either side
@@ -254,7 +261,7 @@ checked, and on which device.
     drawn, is left to each app until you set it.
   - Each app, core and system can override the settings for itself (folders only per app). An app also takes its
     own keys, which beat a setting that writes the same key.
-  - A secret key of an app's own, such as a password, takes the name of a secret and never the value: `secret:<name>` for an
+  - A secret key, such as an app's password or Obtainium's GitHub token, takes the name of a secret and never the value: `secret:<name>` for an
     entry of `secrets.yaml`, `env:<NAME>` for an environment variable, `command:<command line>` for what a password manager's own
     command prints, or `none`. A value typed there is refused. `secrets.yaml` is beside `config.yaml`, and where your workspace
     is in git, reap reads it only if git ignores it.

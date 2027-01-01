@@ -34,7 +34,7 @@ from reap.appdata import (
 from reap.config.library import KINDS, STORAGES, command_words, library_of
 from reap.config.match import match_tier
 from reap.config.options import options_of, owner, running_core
-from reap.config.secrets import secret_problem
+from reap.config.secrets import SECRET_KEYS, secret_problem, without_tokens
 from reap.errors import ConfigError
 
 TOP_KEYS = (
@@ -45,7 +45,7 @@ PROFILE_TOP_KEYS = tuple(k for k in TOP_KEYS if k not in ("chipsets", "profiles"
 SECTION_KEYS = {
     "pack": ("version",),
     "extra_apks": ("dir",),
-    "obtainium": ("import",),
+    "obtainium": ("import", "github_token"),
     "updates": ("apps", "cores"),
 }
 MOVED_KEYS = {("obtainium", "install"): "apps.obtainium.install"}  # still unknown; the error names the new key
@@ -107,7 +107,7 @@ class _Problems:
 
     def raise_if_any(self) -> None:
         if self.items:
-            raise ConfigError(f"{self.where}:\n  " + "\n  ".join(self.items))
+            raise ConfigError(f"{self.where}:\n  " + without_tokens("\n  ".join(self.items)))
 
 
 def validate_layer(
@@ -221,11 +221,15 @@ def _check_section(section, value, path, problems) -> None:
     if not isinstance(value, dict):
         problems.add(f"{path}: expected a map")
         return
+    bare_secret = any(val is None and (section, key) in SECRET_KEYS for key, val in value.items())  # its value may be on the next line
     for key, val in value.items():
         if (section, key) in GONE_KEYS:
             problems.add(f"{path}.{key}: {GONE_KEYS[(section, key)]}")
         elif key not in SECTION_KEYS[section]:
-            problems.unknown(path, key, SECTION_KEYS[section], MOVED_KEYS.get((section, key)))
+            problems.unknown(path, key, SECTION_KEYS[section], MOVED_KEYS.get((section, key)), value=val, quote=not bare_secret)
+        elif (section, key) in SECRET_KEYS:
+            if (message := secret_problem(val)) is not None:
+                problems.add(f"{path}.{key}: {message}")
         elif key in BOOL_KEYS and not isinstance(val, bool):
             problems.add(f"{path}.{key}: expected true or false")
         elif section in ("pack", "extra_apks") and not isinstance(val, str):

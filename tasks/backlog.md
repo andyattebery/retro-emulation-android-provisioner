@@ -1115,8 +1115,8 @@ From secrets by name, piece 1 of ES-DE's settings, 2026-12-31 (`tasks/2026-12-31
   (src/reap/secrets.py, `_could_be_committed`)
 - 2026-12-31 secrets by name → the next time a handheld with an account is connected: whether RetroArch empties `cheevos_password` once it has logged in and holds a token. If it does, `plan` lists the password
   on every run. Seen on no device. (docs/topics/writing.md, "Secrets")
-- 2026-12-31 secrets by name → the Obtainium settings design's plan: `reap.secrets` has the look-up and the record of a secret handed over (`handed_over`, `is_handed_over`), and the step takes a `Secrets`; its own
-  step is to share that one, made in `pipeline.default_steps`, so a command is asked once in a run. (src/reap/settings/step.py, `_look_up`)
+- 2026-12-31 secrets by name → piece 3 of `plans/2026-12-31-obtainium-settings-design.md`, the first to look Obtainium's token up in a run: `reap.secrets` has the look-up and the record of a secret handed over (`handed_over`,
+  `is_handed_over`), and the settings step takes a `Secrets`; the Obtainium step is to share that one, made in `pipeline.default_steps`, so a command is asked once in a run. (src/reap/settings/step.py, `_look_up`)
 - 2026-12-31 secrets by name's review → whoever next touches the INI handler: PPSSPP takes an unescaped `#` in a value as a comment and writes `\#` itself, so a user name or any other text with a `#` is
   cut short in the app, and `plan` lists it again. From before this piece; read in PPSSPP's source, seen on no device. (src/reap/settings/formats.py, `_Ini`)
 - 2026-12-31 secrets by name's review → whoever next reads an app's source: whether another app keeps a copy of a secret under a second key, as RetroArch does the stream key in `video_stream_url`. Nobody has
@@ -1124,6 +1124,7 @@ From secrets by name, piece 1 of ES-DE's settings, 2026-12-31 (`tasks/2026-12-31
 - 2026-12-31 secrets by name's review → if two people or scripts ever share a handheld: a second `apply` on one device at once deletes the first one's copies as leftovers, and the first fails. A lock for each
   device would stop it; the docs say not to. (src/reap/settings/kept.py)
 - 2026-12-31 secrets by name's review → anyone, if it happens to somebody: `secret:<the password itself>`, a likely misreading, is taken for a name, and the design has names printed. (src/reap/config/secrets.py)
+  One of GitHub's tokens there is refused since 2026-12-31, by how it starts; a token of another shape, GitHub's old 40 hexadecimal digits included, prints as a password does.
 
 From whether Obtainium can be configured, 2026-12-31 (`tasks/2026-12-31-obtainium-settings-research.md`):
 - 2026-12-31 obtainium-settings → the next change to the Obtainium import: clearing Obtainium's data goes unseen, though the docs say it is noticed. Obtainium adds itself to its list at its
@@ -1132,3 +1133,11 @@ From whether Obtainium can be configured, 2026-12-31 (`tasks/2026-12-31-obtainiu
 - 2026-12-31 obtainium-settings → once Obtainium has a scanner: the facts about its app list, typed in `applist.py` from a reading by hand, can come from its scan. (src/reap/obtainium/applist.py)
 - 2026-12-31 obtainium-settings → before piece 3 of `plans/2026-12-31-obtainium-settings-design.md` is built, whoever has a handheld out: its check A, that Android's picker shows a file adb
   put in `Download` and Obtainium takes its settings, with the taps counted. No token in it. (the design, "What has to be seen on a device")
+
+From the token in the config, piece 2 of Obtainium's settings, 2026-12-31 (`tasks/2026-12-31-obtainium-token-in-config.md`):
+- 2026-12-31 obtainium token → the user, if they keep the token in a password manager: `reap doctor` doesn't ask GitHub about a token that a `command:` gives, since the secrets scheme has it run no command, where the design
+  says "each different token". Running that one command would close it, at the cost of an unlock question from `doctor`. (src/reap/commands/doctor.py, `_token_checks`)
+- 2026-12-31 obtainium token → piece 3 of the Obtainium design: the note that the token isn't sent goes, and with it "reap can't hand it over yet" in spec.md, obtainium.md and configuration.md. (src/reap/obtainium/step.py, `TOKEN_WAITS`)
+- 2026-12-31 obtainium token's review → whoever next touches the config's checks: an unknown name with nothing after it is still shown under `library`, `systems.<system>.library`, `shaders`, `theme`, `match` and a core's
+  `builds`, where configuration.md says a name is shown only where it has a value. From before this piece. (src/reap/config/validate.py, the calls of `unknown` with no `value`)
+- 2026-12-31 obtainium token's review → anyone, when passing: an answer from GitHub nested thousands deep ends `reap doctor` in a traceback, which holds no token. (src/reap/net.py, `Response.json`)

@@ -11,7 +11,11 @@ class DeviceError(ReapError):
 
 
 class NetError(ReapError):
-    """A download or API request failed."""
+    """A download or API request failed. `status` is the HTTP status of an answer that refuses it; None when none came."""
+
+    def __init__(self, message: str, status: int | None = None):
+        super().__init__(message)
+        self.status = status
 
 
 class ResolveError(ReapError):

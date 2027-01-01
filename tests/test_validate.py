@@ -53,6 +53,49 @@ def test_obtainium_install_is_an_unknown_key_that_names_apps_obtainium_install()
     assert "profiles[0].obtainium: unknown key `install` (did you mean `apps.obtainium.install`?)" in message
 
 
+MADE_UP = "ghp_zqMARKEDzq00000000000000000000000000"  # as long as GitHub's own
+
+
+def test_obtainiums_token_takes_a_secrets_forms_and_refuses_the_token_itself():
+    for form in ("secret:obtainium_github_token", "secret:github_pat_for_obtainium_on_my_handheld", "secret:ghp_ObtainiumOnMyHandhelds", "env:A_TOKEN",
+                 "command:pass show tokens/github_pat_obtainium_on_handhelds", "none"):
+        validate_layer({"obtainium": {"github_token": form}, "profiles": [{"name": "a", "match": {"model": "M"}, "obtainium": {"github_token": form}}]},
+                       "config.yaml", user=True, system_ids=IDS)
+    pat = f"github_pat_{MADE_UP[4:]}"
+    for written in (MADE_UP, f"secret:{MADE_UP}", f"env:{pat}", f"command:echo {pat}", {"secret": MADE_UP}, 1234):
+        message = problems({"obtainium": {"github_token": written}, "profiles": [{"name": "a", "match": {"model": "M"}, "obtainium": {"github_token": written}}]})
+        for path in ("obtainium", "profiles[0].obtainium"):
+            assert f"{path}.github_token: this key is a secret, so its value can't be in this file" in message
+        assert "zqMARKEDzq" not in message and "1234" not in message
+
+
+@pytest.mark.parametrize("written", [
+    "{github_token:T}", "{github_token: , T: x}", "{github_token, T}", "{T}", "T", "{github_token=T: x}", "{github_token: *T}", "{github_token: !T x}",
+    "[github_token, T]", "\n  github_token:\n    T", "\n  import: true\n    T", "{github_token: secret: T}", "{github_token: {secret: T}}",
+    "{github_token T: x}", "{T: secret:x}", "{T:github_token}", "{T=: x}", "{github_token: '', T: x}", "{}\nT: x", "{}\napps: {obtainium: {T: x}}",
+    "{}\napps: {T: x}", "{}\ncores: {T: x}", "{}\nshaders: {T: x}", "{}\nlibrary: {T: x}", "{}\npack: {T: x}", "{}\nupdates: {T: x}",
+])
+def test_a_slip_with_obtainiums_token_never_prints_it(tmp_path, written):
+    path = tmp_path / "config.yaml"
+    path.write_text(f"obtainium: {written}\n".replace("T", MADE_UP), encoding="utf-8")
+    with pytest.raises(ConfigError) as info:
+        load_user(path, IDS)
+    assert "zqMARKEDzq" not in str(info.value)
+
+
+def test_a_token_reap_writes_in_capitals_is_told_too():
+    """A part number given to two families is named in the error, in capitals."""
+    with pytest.raises(ConfigError) as info:
+        check_chipsets({"a": {"soc_models": [MADE_UP]}, "b": {"soc_models": [MADE_UP]}})
+    assert "(a GitHub token) is listed in both `a` and `b`" in str(info.value)
+
+
+def test_a_name_beside_an_empty_secret_isnt_shown_whatever_it_looks_like():
+    """As for an app's own secret keys: YAML takes a value on the next line for a name."""
+    assert "hunter2" not in problems({"obtainium": {"github_token": None, "hunter2": "x"}})
+    assert "obtainium: unknown key `hunter2`" in problems({"obtainium": {"import": None, "hunter2": "x"}})
+
+
 def test_pack_variant_is_gone_and_the_error_says_why():
     message = problems({
         "pack": {"variant": "dual-screen"},

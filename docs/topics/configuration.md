@@ -151,6 +151,7 @@ reap validates each tier and each device's merged result before doing anything:
   space after its colon would vanish into the value above it.
 - **A name reap doesn't know** is shown only where it has a value and holds no `:` or `=`: after a slip with a colon, YAML takes a password
   for a name, or for the end of one.
+- **One of GitHub's tokens,** told by how it starts (`ghp_`, `github_pat_`), is taken out of each of these errors, wherever a slip has put it.
 - **Types:** a true/false value must be `true` or `false`. These must be text, so quote one that
   YAML would read as a number: the names of apps, cores and chipset families, a profile's `name`,
   `emulator`, `core`, `package`, `pack.version` and `extra_apks.dir`.
@@ -282,8 +283,10 @@ retroachievements_name: example
 ```
 
 - **Which keys are secret:** each key under `apps.<app>.raw` that the app's stored scan marks `secret`
-  ([scanning.md](scanning.md#the-two-files-for-each-app)). They are passwords, tokens, stream keys, user names, and a few nicknames.
-- **A value typed there is refused** when the config loads. The message names the key and the forms, and never the value.
+  ([scanning.md](scanning.md#the-two-files-for-each-app)), which are passwords, tokens, stream keys, user names, and a few nicknames; and `obtainium.github_token`
+  ([obtainium.md](obtainium.md#your-github-token)).
+- **A value typed there is refused** when the config loads. The message names the key and the forms, and never the value. So is one of GitHub's tokens after
+  `secret:`, `env:` or `command:`.
 - **There is no space after the first colon:** YAML reads `secret: name` as a map. Quote a command line that holds `: ` or ` #`.
 - **They merge like any value,** so a profile for one serial can name another account, or `none` where a lower tier names one.
 
@@ -310,7 +313,7 @@ command ([cli.md](cli.md#commands)).
 **A secret that can't be looked up,** or that comes out empty, is a problem that names the key and where reap looked. That key isn't
 written, and the rest are. An empty value is never written: it would clear the one in the app. A value the app's file can't hold, or one with a control
 character in it, is a problem too, which names the key and the rule it breaks. A key reap can only say it can't write, such as
-melonDS's `ra_token`, is looked up nowhere.
+melonDS's `ra_token`, is looked up nowhere, and nor is `obtainium.github_token`, which reap can't hand over yet, but by `reap doctor`.
 
 Where a secret goes from there, and what `plan` says of it, is in [writing.md](writing.md#secrets).
 
@@ -384,6 +387,7 @@ secret:retroachievements  config.yaml top level` ([Secrets](#secrets)).
 | `cores.<core>.options` | map: option, value | none | The core's own options, by its names and words for them ([settings.md](settings.md#a-cores-options)). `reap config options <core>` lists them. |
 | `extra_apks.dir` | path | `extra-apks` | Relative to the workspace ([install.md](install.md#extra-apks)). |
 | `obtainium.import` | bool | `true` | Send the import link to Obtainium. |
+| `obtainium.github_token` | `secret:<name>`, `env:<NAME>`, `command:<command line>` or `none` | none | The GitHub token for Obtainium's own update checks ([Secrets](#secrets), [obtainium.md](obtainium.md#your-github-token)). reap can't hand it over yet. |
 | `library.command` | a command line | none | How to start your copy tool. Without it reap asks and copies nothing ([library.md](library.md#what-you-write)). |
 | `library.copy` | list of `games`, `system_files`, `artwork` | all three | The kinds to copy; `[]` for none. |
 | `library.artwork` | `card` \| `internal` | none: where ES-DE keeps it | The storage ES-DE's artwork is on ([library.md](library.md#where-the-artwork-goes)). |
