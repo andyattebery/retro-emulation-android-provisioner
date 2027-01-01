@@ -1,8 +1,8 @@
 # ES-DE's theme, selected (piece 3)
 
 ## Status: In progress
-Started: 2026-12-31 21:45 CST · Updated: 2026-12-31 22:04 CST
-The docs and the plan are written; the plan's pre-flight is running.
+Started: 2026-12-31 21:45 CST · Updated: 2026-12-31 22:14 CST
+The plan is corrected after its pre-flight; the build is next.
 
 ## Goal
 
@@ -19,6 +19,11 @@ handheld. Pieces 4 (kept on the device), 5 (copied), 6 (fetched) and 7 (menus) a
 - **The scan stores the folder names ES-DE passes over** (`themes-list`, and any that ends in `disabled`), which the design's
   file shape didn't have. Why: ES-DE's own downloader renames a theme to `<name>_DISABLED`, which still holds a
   `capabilities.xml`; reap would write its name, ES-DE would undo it, and `plan` would list it again on every run.
+- **The scan also stores the font sizes, the aspect ratios and the changes of view ES-DE knows** (the pre-flight's findings 4 and 5). ES-DE
+  passes over any other a theme declares, so reap would have written a name that does nothing. The cost: a size a later ES-DE adds is refused
+  until the scanner runs on that release.
+- **The theme's keys are held to the ones `plan` listed** (finding 3), where a file's other keys are held only to the planned files. Why: a
+  theme arrives by a tap of yours, so what to write can change between the two runs with no change to the config.
 - **All three themes of the source tree are stored,** as the design's file shape says, and only the one ES-DE falls back to is
   taken as shipped. Device check 77 says whether the other two ship too.
 - **A name matches in any case,** and reap writes the folder's own spelling: ES-DE compares theme names so (`ThemeData.h:206-211`).
@@ -36,6 +41,29 @@ handheld. Pieces 4 (kept on the device), 5 (copied), 6 (fetched) and 7 (menus) a
 - 2026-12-31 22:04 CST: the docs are committed (`27f5485`, `eb41bd4`). The plan is written, `plans/2026-12-31-esde-theme-selected.md`: five tasks,
   each a diff taken from a scratch clone where both suites pass (3719 passed, 1 skipped). Python 3.11 refused a backslash inside an f-string's
   braces that 3.13 takes; the plan's constraints say so.
+- 2026-12-31 22:14 CST: the pre-flight is back (an Opus agent, on a clone of its own). It ran the five tasks as written: 3719 passed, 1 skipped on both
+  Pythons, and the scan `accept` makes is the plan's byte for byte. It found five defects, each checked against the code and ES-DE's source, and
+  all are fixed in the plan, with tests:
+  1. an empty `capabilities.xml`, which ES-DE takes for a theme with no choices, was refused;
+  2. with the data folder moved and still to be picked, a theme in it was asked for again;
+  3. a theme that came between `plan` and `apply` had its keys written though `plan` hadn't listed them;
+  4. a font size or an aspect ratio ES-DE doesn't know was taken;
+  5. a transition profile with only a misspelt element was taken.
+  And `name` now refuses outer spaces and line breaks. Left as it is: XML that ES-DE's parser may take and Python's doesn't (a repeated
+  attribute, a second root): it is a problem line that names the file, never a wrong write.
+  I then broke 24 lines of the new code one at a time; the tests notice 23. The one they miss narrows the third fix to the theme's keys.
+  The corrected code: 3730 passed, 1 skipped on both.
+
+### Backlog lines on these files (the pre-flight's list, by line at `395e85b`)
+
+- **Settled, and leave:** 199-200 (piece 3's own reminder), 696-697 (the themes folder recorded only in a task file), and of 201-203 the check of which
+  themes are on a handheld, now check 77.
+- **Left, and this piece touches the same spot:** 301 (19 deferred scanner minors "at the next accept": this accept adds the theme facts alone), 391 (ES-DE's own
+  `#if` reader), 877 (`compare.py` lists its fields by hand), 71 (`accept --reviewed`), 588 (a lost device caught as a note), 384 (keys listed with no word
+  that they wait for a first run).
+- **Left, in files this piece changes:** `settings/step.py`: 122, 124, 127, 129, 135, 146, 214, 396, 498, 561, 580, 586, 590, 600, 802, 816, 913, 1009, 1034, 1083,
+  1091, 1095; `config/validate.py`: 156, 550, 567, 636, 1067; `scan/compare.py`: 78, 282, 706; `appdata/`: 564, 637, 647; `esde.yaml`: 34, 961; ES-DE in
+  general: 46, 81, 204, 222, 224, 277, 528, 532, 534, 536, 693.
 
 ## Open / blocked
 

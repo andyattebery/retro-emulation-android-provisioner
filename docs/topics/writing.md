@@ -731,6 +731,10 @@ of ES-DE's mapping names ([scanning.md](scanning.md#appyaml-the-mapping)):
   <name> has no variant 'grid'; it has: …`, and so is one it marks as not selectable. That key isn't written, and the theme's others are.
 - **A `capabilities.xml` reap can't read or follow** is a problem, and none of the theme's keys is written.
 - **The name is written as the folder spells it,** whatever case the config has.
+- **A theme that comes after `plan`** isn't chosen by the `apply` that follows: each of its keys fails with `not in the plan; run plan
+  again`, since `plan` didn't list it, and the file's other keys are written.
+- **While ES-DE's data folder is still to be picked** ([Files that don't exist yet](#files-that-dont-exist-yet)), nothing is said of the theme:
+  neither its file nor a theme beside it can be told from there.
 - **Afterwards they are keys like any other** in the file: one you change in ES-DE's menu is listed, and put back by the next `apply`.
 
 ### RetroArch's per-core and per-system files

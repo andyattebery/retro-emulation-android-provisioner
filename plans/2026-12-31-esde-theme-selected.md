@@ -32,9 +32,10 @@ what it declares, and hands its keys to the file route; a theme that isn't there
 - `aspect_ratio: 16:9` without quotes, which YAML reads as 969: the error says to quote it
   (`test_a_theme_is_a_name_and_its_choices_for_an_app_that_takes_one`).
 - A `capabilities.xml` ES-DE reads and Python's parser doesn't: `--` in a comment, a bare `&`, a comment before the XML declaration
-  (`test_a_theme_declares_its_choices`).
-- The theme there at `plan` and gone at `apply`, or the other way round: nothing unplanned is written
-  (`test_a_theme_gone_between_plan_and_apply_isnt_written`).
+  (`test_a_theme_declares_its_choices`); and an empty one, which is a theme with no choices
+  (`test_a_file_with_nothing_in_it_is_a_theme_with_no_choices`).
+- The theme there at `plan` and gone at `apply`, or the other way round: nothing `plan` didn't list is written
+  (`test_a_theme_gone_between_plan_and_apply_isnt_written`, `test_a_theme_that_comes_between_plan_and_apply_waits_for_a_plan_that_shows_it`).
 - A profile that names another theme: the first theme's variant doesn't follow it
   (`test_a_tier_that_names_another_theme_starts_its_choices_afresh`).
 
@@ -53,8 +54,8 @@ it from this file with a script, not by hand.
 `src/reap/appdata/scan.py`, `src/reap/scan/compare.py`, `tests/test_scan_compare.py`
 
 **Produces,** all from `reap.appdata`: `THEME_CHOICES`; `ThemeChoice(name, selectable)`; `Theme(variants, color_schemes, font_sizes,
-aspect_ratios, transitions, suppressed_transitions)` with `takes(choice, own_transitions) -> tuple[str, ...]` and `holds_back(choice, name)
--> bool`; `Themes(fallback, passed_over, own_transitions, list_, bundled)`; `read_capabilities(text, own_transitions) -> Theme`, which raises
+aspect_ratios, transitions, suppressed_transitions)` with `takes(choice, words) -> tuple[str, ...]` and `holds_back(choice, name)
+-> bool`; `ThemeWords(own_transitions, view_changes, font_sizes, aspect_ratios)`; `Themes(fallback, passed_over, words, list_, bundled)`; `read_capabilities(text, words) -> Theme`, which raises
 `UnreadableTheme`; `theme_line(themes, key, value) -> str | None`; `theme_item(name) -> str`; `Facts.themes: Themes | None`
 
 - [ ] **Step 1:** apply the block's `tests/` files. `uv run --isolated --python 3.13 pytest -q tests/test_appdata_themes.py tests/test_scan_compare.py`
@@ -64,7 +65,7 @@ aspect_ratios, transitions, suppressed_transitions)` with `takes(choice, own_tra
 
 `````diff
 diff --git a/src/reap/appdata/__init__.py b/src/reap/appdata/__init__.py
-index 97f16e0..f670973 100644
+index 97f16e0..06294d8 100644
 --- a/src/reap/appdata/__init__.py
 +++ b/src/reap/appdata/__init__.py
 @@ -10,6 +10,7 @@
@@ -87,7 +88,7 @@ index 97f16e0..f670973 100644
      save_shaders,
      shader_path,
  )
-+from reap.appdata.themes import THEME_CHOICES, Theme, ThemeChoice, Themes, UnreadableTheme, read_capabilities, theme_json, theme_line, themes_json
++from reap.appdata.themes import THEME_CHOICES, Theme, ThemeChoice, Themes, ThemeWords, UnreadableTheme, read_capabilities, theme_json, theme_line, themes_json
 diff --git a/src/reap/appdata/scan.py b/src/reap/appdata/scan.py
 index 19c16e5..a4a4ccf 100644
 --- a/src/reap/appdata/scan.py
@@ -142,10 +143,10 @@ index 19c16e5..a4a4ccf 100644
      except ConfigError:
 diff --git a/src/reap/appdata/themes.py b/src/reap/appdata/themes.py
 new file mode 100644
-index 0000000..57d4ac3
+index 0000000..7165503
 --- /dev/null
 +++ b/src/reap/appdata/themes.py
-@@ -0,0 +1,214 @@
+@@ -0,0 +1,236 @@
 +"""A frontend's themes (docs/topics/scanning.md#themes): what its stored scan says of them, what one theme declares in its
 +`capabilities.xml`, and the form of a config's `apps.<app>.theme`.
 +
@@ -165,9 +166,11 @@ index 0000000..57d4ac3
 +THEME_CHOICES = ("variant", "color_scheme", "font_size", "aspect_ratio", "transitions")  # of a theme, each by its name in a config
 +AUTOMATIC = "automatic"  # the frontend's word for working a choice out itself
 +_TAKES_AUTOMATIC = ("aspect_ratio", "transitions")
++_WORDS = ("own_transitions", "view_changes", "font_sizes", "aspect_ratios")
 +_EVERY_VARIANT = "all"  # the name a theme's files give every variant at once, so no variant has it
 +
 +_COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
++_DECLARATION = re.compile(r"\s*<\?xml.*?\?>", re.DOTALL)
 +_BARE_AMPERSAND = re.compile(r"&(?!(?:amp|lt|gt|quot|apos|#\d+|#x[0-9A-Fa-f]+);)")
 +
 +
@@ -197,6 +200,24 @@ index 0000000..57d4ac3
 +
 +
 +@dataclass(frozen=True)
++class ThemeWords:
++    """The names a frontend knows in a theme's `capabilities.xml`, whatever theme it is: the transitions that are its own, the
++    `view_changes` a transition profile animates, and the font sizes and aspect ratios. It passes over any other there."""
++
++    own_transitions: tuple[str, ...]
++    view_changes: tuple[str, ...]
++    font_sizes: tuple[str, ...]
++    aspect_ratios: tuple[str, ...]
++
++    def __post_init__(self) -> None:
++        for field in _WORDS:
++            names = _names(field, getattr(self, field))
++            if not names:
++                raise ValueError(f"{field} lists at least one name")
++            object.__setattr__(self, field, names)
++
++
++@dataclass(frozen=True)
 +class Theme:
 +    """What one theme declares. `suppressed_transitions` are those of the frontend's own it switches off."""
 +
@@ -214,11 +235,11 @@ index 0000000..57d4ac3
 +            object.__setattr__(self, field, tuple(getattr(self, field)))
 +            _names(field, (each.name for each in getattr(self, field)))
 +
-+    def takes(self, choice: str, own_transitions: tuple[str, ...]) -> tuple[str, ...]:
-+        """The names a person may give one of THEME_CHOICES, for a frontend with `own_transitions`."""
++    def takes(self, choice: str, words: ThemeWords) -> tuple[str, ...]:
++        """The names a person may give one of THEME_CHOICES."""
 +        automatic = (AUTOMATIC,) if choice in _TAKES_AUTOMATIC else ()
 +        if choice == "transitions":
-+            own = tuple(name for name in own_transitions if name not in self.suppressed_transitions)
++            own = tuple(name for name in words.own_transitions if name not in self.suppressed_transitions)
 +            return automatic + tuple(each.name for each in self.transitions if each.selectable) + own
 +        if choice == "variant":
 +            return tuple(each.name for each in self.variants if each.selectable)
@@ -234,20 +255,19 @@ index 0000000..57d4ac3
 +@dataclass(frozen=True)
 +class Themes:
 +    """What a frontend's source says of its themes: the one it `fallback`s to, and saves, when the one it is set to isn't there;
-+    the folder names `passed_over` as no theme, `*` standing for any text; the transitions that are its own; the address of its
-+    theme `list_`; and each theme in the source, by its folder's name."""
++    the folder names `passed_over` as no theme, `*` standing for any text; the `words` it knows in a theme's file; the address of
++    its theme `list_`; and each theme in the source, by its folder's name."""
 +
 +    fallback: str
 +    passed_over: tuple[str, ...]
-+    own_transitions: tuple[str, ...]
++    words: ThemeWords
 +    list_: str
 +    bundled: dict[str, Theme]
 +
 +    def __post_init__(self) -> None:
 +        _text_field("fallback", self.fallback)
 +        _text_field("list", self.list_)
-+        for field in ("passed_over", "own_transitions"):
-+            object.__setattr__(self, field, _names(field, getattr(self, field)))
++        object.__setattr__(self, "passed_over", _names("passed_over", self.passed_over))
 +        if self.fallback not in self.bundled:
 +            raise ValueError(f"fallback {self.fallback} isn't one of the themes in bundled")
 +
@@ -259,7 +279,7 @@ index 0000000..57d4ac3
 +# --- the JSON forms ------------------------------------------------------------------------------------
 +
 +_THEME_FIELDS = ("variants", "color_schemes", "font_sizes", "aspect_ratios", "transitions", "suppressed_transitions")
-+_THEMES_FIELDS = ("fallback", "passed_over", "own_transitions", "list", "bundled")
++_THEMES_FIELDS = ("fallback", "passed_over", *_WORDS, "list", "bundled")
 +
 +
 +def theme_json(theme: Theme) -> dict[str, Any]:
@@ -272,7 +292,8 @@ index 0000000..57d4ac3
 +
 +def themes_json(themes: Themes) -> dict[str, Any]:
 +    """Every field but `bundled`, whose themes the stored scan lists one per line."""
-+    return {"fallback": themes.fallback, "passed_over": list(themes.passed_over), "own_transitions": list(themes.own_transitions), "list": themes.list_}
++    words = {field: list(getattr(themes.words, field)) for field in _WORDS}
++    return {"fallback": themes.fallback, "passed_over": list(themes.passed_over), **words, "list": themes.list_}
 +
 +
 +def dump_themes(themes: Themes) -> list[str]:
@@ -293,7 +314,8 @@ index 0000000..57d4ac3
 +def themes_from(data: Any) -> Themes:
 +    _record(data, "themes", _THEMES_FIELDS)
 +    bundled = {name: _theme_from(theme, f"themes.bundled.{name}") for name, theme in data["bundled"].items()}
-+    return _built("themes", Themes, data["fallback"], data["passed_over"], data["own_transitions"], data["list"], bundled)
++    words = _built("themes", ThemeWords, *(data[field] for field in _WORDS))
++    return _built("themes", Themes, data["fallback"], data["passed_over"], words, data["list"], bundled)
 +
 +
 +# --- capabilities.xml ----------------------------------------------------------------------------------
@@ -318,11 +340,14 @@ index 0000000..57d4ac3
 +    return tuple(got.values())
 +
 +
-+def read_capabilities(text: str, own_transitions: tuple[str, ...]) -> Theme:
++def read_capabilities(text: str, words: ThemeWords) -> Theme:
 +    """What a theme declares, from its `capabilities.xml`, without what the frontend passes over there: an entry with no name, a
-+    second one of a name, a variant called `all`, and a transition profile that has the name of one of the frontend's own or
-+    changes nothing. UnreadableTheme for a file the frontend could read nothing from."""
++    second one of a name, a variant called `all`, a font size or an aspect ratio it doesn't know, and a transition profile that has
++    the name of one of its own or animates none of its view changes. A file with nothing in it is a theme with no choices.
++    UnreadableTheme for one the frontend could read nothing from."""
 +    plain = _BARE_AMPERSAND.sub("&amp;", _COMMENT.sub("", text)).strip()  # a `--` in a comment and a bare `&` are fine to the frontend
++    if not _DECLARATION.sub("", plain).strip():
++        return Theme()
 +    try:
 +        root = ET.fromstring(plain)
 +    except (ET.ParseError, ValueError) as exc:
@@ -330,20 +355,18 @@ index 0000000..57d4ac3
 +    if root.tag != "themeCapabilities":
 +        raise UnreadableTheme(f"its root is {root.tag}, not themeCapabilities")
 +
-+    def texts(tag: str) -> tuple[str, ...]:
-+        return _once([entry.text or "" for entry in root.findall(tag)])
++    def texts(tag: str, known: tuple[str, ...]) -> tuple[str, ...]:
++        return _once([entry.text for entry in root.findall(tag) if entry.text in known])
 +
-+    changing = [
-+        entry for entry in root.findall("transitions") if any(child.tag not in ("label", "selectable") and child.text for child in entry)
-+    ]
++    changing = [entry for entry in root.findall("transitions") if any(entry.findtext(change) for change in words.view_changes)]
 +    suppressed = [entry.text or "" for entry in root.findall("suppressTransitionProfiles/entry")]
 +    return Theme(
 +        variants=_choices(root.findall("variant"), (_EVERY_VARIANT,)),
 +        color_schemes=_once([entry.get("name") or "" for entry in root.findall("colorScheme")]),
-+        font_sizes=texts("fontSize"),
-+        aspect_ratios=texts("aspectRatio"),
-+        transitions=_choices(changing, own_transitions),
-+        suppressed_transitions=tuple(name for name in own_transitions if name in suppressed),
++        font_sizes=texts("fontSize", words.font_sizes),
++        aspect_ratios=texts("aspectRatio", words.aspect_ratios),
++        transitions=_choices(changing, words.own_transitions),
++        suppressed_transitions=tuple(name for name in words.own_transitions if name in suppressed),
 +    )
 +
 +
@@ -357,7 +380,7 @@ index 0000000..57d4ac3
 +        return f"expected text, not {value!r}{_QUOTE_IT if isinstance(value, (bool, int, float)) else ''}"
 +    if key != "name":
 +        return None
-+    if "/" in value or value in (".", ".."):
++    if "/" in value or value in (".", "..") or value != value.strip() or not value.isprintable():
 +        return f"expected the name of the theme's folder, such as {themes.fallback}, not a path"
 +    return "a folder of this name is passed over, so no theme can have it" if themes.passes_over(value) else None
 diff --git a/src/reap/scan/compare.py b/src/reap/scan/compare.py
@@ -407,30 +430,32 @@ index 9ba027e..8e6bc56 100644
              f"{name} {_json(getattr(stored.facts.build, name))} -> {_json(getattr(scan.facts.build, name))}"
 diff --git a/tests/test_appdata_themes.py b/tests/test_appdata_themes.py
 new file mode 100644
-index 0000000..067f24b
+index 0000000..895b695
 --- /dev/null
 +++ b/tests/test_appdata_themes.py
-@@ -0,0 +1,95 @@
+@@ -0,0 +1,105 @@
 +"""What a theme declares in its `capabilities.xml`, and the stored scan's `themes` (docs/topics/scanning.md#themes)."""
 +
 +from dataclasses import replace
 +
 +import pytest
 +
-+from reap.appdata import Theme, ThemeChoice, Themes, UnreadableTheme, load_stored, read_capabilities, save_stored, theme_line
++from reap.appdata import Theme, ThemeChoice, Themes, ThemeWords, UnreadableTheme, load_stored, read_capabilities, save_stored, theme_line
 +from reap.errors import ConfigError
 +from tests.test_appdata import STORED
 +
-+OWN = ("builtin-instant", "builtin-slide", "builtin-fade")
++WORDS = ThemeWords(
++    ("builtin-instant", "builtin-slide", "builtin-fade"), ("systemToSystem", "systemToGamelist"), ("medium", "large"), ("16:9", "4:3", "3:2"),
++)
 +THEMES = Themes(
-+    "linear-es-de", ("themes-list", "*disabled"), OWN, "https://example.org/themes-list.git",
++    "linear-es-de", ("themes-list", "*disabled"), WORDS, "https://example.org/themes-list.git",
 +    {"linear-es-de": Theme((ThemeChoice("carousel"), ThemeChoice("noGameMedia", False)), ("dark", "light"), ("medium",), ("16:9", "4:3"),
-+                           (ThemeChoice("instant"),), ("builtin-fade",))},
++                           (ThemeChoice("instant"), ThemeChoice("hidden", False)), ("builtin-fade",))},
 +)
 +
 +
 +def capabilities(body):
-+    return read_capabilities(f"<themeCapabilities>{body}</themeCapabilities>", OWN)
++    return read_capabilities(f"<themeCapabilities>{body}</themeCapabilities>", WORDS)
 +
 +
 +def test_a_theme_declares_its_choices():
@@ -449,7 +474,7 @@ index 0000000..067f24b
 +    <transitions name="instant"><label>Instant</label><systemToSystem>instant</systemToSystem></transitions>
 +    <suppressTransitionProfiles><entry>builtin-fade</entry><entry>builtin-zoom</entry></suppressTransitionProfiles>
 +</themeCapabilities>
-+""", OWN)
++""", WORDS)
 +    assert got == Theme(
 +        (ThemeChoice("grid"), ThemeChoice("plain"), ThemeChoice("noGameMedia", False)), ("dark",), ("medium",), ("16:9", "4:3"),
 +        (ThemeChoice("instant"),), ("builtin-fade",),
@@ -462,26 +487,34 @@ index 0000000..067f24b
 +        '<colorScheme/><colorScheme name="dark"/><colorScheme name="dark"/><fontSize/><aspectRatio>16:9</aspectRatio><aspectRatio>16:9</aspectRatio>'
 +        '<transitions name="builtin-fade"><systemToSystem>fade</systemToSystem></transitions>'
 +        '<transitions name="empty"><label>Nothing</label><selectable>true</selectable></transitions>'
++        '<transitions name="misspelt"><systemToSytem>slide</systemToSytem></transitions>'
++        '<fontSize>huge</fontSize><fontSize> medium </fontSize><aspectRatio>22:9</aspectRatio>'
 +    )
 +    assert got == Theme((ThemeChoice("grid", False),), ("dark",), (), ("16:9",))
 +
 +
 +@pytest.mark.parametrize("text, why", [
-+    ("<themeCapabilities>", "not well-formed XML"), ("", "not well-formed XML"), ("<theme/>", "its root is theme, not themeCapabilities"),
++    ("<themeCapabilities>", "not well-formed XML"), ("<theme/>", "its root is theme, not themeCapabilities"),
 +])
 +def test_a_file_that_declares_no_theme_is_unreadable(text, why):
 +    with pytest.raises(UnreadableTheme, match=why):
-+        read_capabilities(text, OWN)
++        read_capabilities(text, WORDS)
++
++
++@pytest.mark.parametrize("text", ["", "<!-- nothing to choose -->\n", '<?xml version="1.0"?>\n<!-- nothing -->'])
++def test_a_file_with_nothing_in_it_is_a_theme_with_no_choices(text):
++    assert read_capabilities(text, WORDS) == Theme()
 +
 +
 +def test_what_each_choice_takes():
 +    theme = THEMES.bundled["linear-es-de"]
-+    takes = {choice: theme.takes(choice, OWN) for choice in ("variant", "color_scheme", "font_size", "aspect_ratio", "transitions")}
++    takes = {choice: theme.takes(choice, WORDS) for choice in ("variant", "color_scheme", "font_size", "aspect_ratio", "transitions")}
 +    assert takes == {
 +        "variant": ("carousel",), "color_scheme": ("dark", "light"), "font_size": ("medium",), "aspect_ratio": ("automatic", "16:9", "4:3"),
 +        "transitions": ("automatic", "instant", "builtin-instant", "builtin-slide"),
 +    }
-+    assert theme.holds_back("variant", "noGameMedia") and not theme.holds_back("variant", "carousel") and not theme.holds_back("font_size", "medium")
++    assert theme.holds_back("variant", "noGameMedia") and theme.holds_back("transitions", "hidden")
++    assert not theme.holds_back("variant", "carousel") and not theme.holds_back("font_size", "medium")
 +
 +
 +def test_a_stored_scan_keeps_its_themes(tmp_path):
@@ -496,7 +529,7 @@ index 0000000..067f24b
 +
 +@pytest.mark.parametrize("key, value, why", [
 +    ("name", "themes/slate-es-de", "expected the name of the theme's folder, such as linear-es-de, not a path"),
-+    ("name", "..", "not a path"), ("name", "slate-es-de_DISABLED", "a folder of this name is passed over"), ("name", "themes-list", "is passed over"),
++    ("name", "..", "not a path"), ("name", " slate-es-de", "expected the name of the theme's folder"), ("name", "a\nb", "the theme's folder"), ("name", "slate-es-de_DISABLED", "a folder of this name is passed over"), ("name", "themes-list", "is passed over"),
 +    ("name", "", "expected text, not ''"), ("variant", None, "expected text, not None"),
 +    ("aspect_ratio", 969, "expected text, not 969; YAML reads an unquoted"), ("transitions", False, "expected text, not False; YAML reads"),
 +])
@@ -507,7 +540,7 @@ index 0000000..067f24b
 +def test_any_text_is_a_choices_form_and_a_folders_name_a_themes():
 +    assert theme_line(THEMES, "variant", "a/b") is None and theme_line(THEMES, "name", "slate-es-de") is None
 diff --git a/tests/test_scan_compare.py b/tests/test_scan_compare.py
-index 1623b99..99846d8 100644
+index 1623b99..ac5f959 100644
 --- a/tests/test_scan_compare.py
 +++ b/tests/test_scan_compare.py
 @@ -1,6 +1,9 @@
@@ -515,8 +548,8 @@ index 1623b99..99846d8 100644
  
 -from reap.appdata import Alternative, BiosFile, Build, Carried, Command, Facts, Input, Native, Place, Scan, Key, Source, StoredScan, System, Written, place_item, key_item, system_item
 +from reap.appdata import (
-+    Alternative, BiosFile, Build, Carried, Command, Facts, Input, Native, Place, Scan, Key, Source, StoredScan, System, Theme, ThemeChoice, Themes, Written, place_item,
-+    key_item, system_item, theme_item,
++    Alternative, BiosFile, Build, Carried, Command, Facts, Input, Native, Place, Scan, Key, Source, StoredScan, System, Theme, ThemeChoice, Themes,
++    ThemeWords, Written, place_item, key_item, system_item, theme_item,
 +)
  from reap.scan.compare import compare, reproduce
  
@@ -528,7 +561,7 @@ index 1623b99..99846d8 100644
 +def test_themes_new_gone_and_changed():
 +    def scan(own, **bundled):
 +        made = make_scan({"speed": ("int", "1")})
-+        themes = Themes("linear", ("themes-list",), own, "https://example.invalid/list.git", bundled)
++        themes = Themes("linear", ("themes-list",), ThemeWords(own, ("systemToSystem",), ("medium",), ("16:9",)), "https://example.invalid/list.git", bundled)
 +        return replace(made, facts=replace(made.facts, themes=themes), where={theme_item(name): f"{name}/capabilities.xml" for name in bundled})
 +
 +    old = scan(("slide",), linear=Theme((ThemeChoice("grid"),), ("dark",)), slate=Theme())
@@ -551,7 +584,7 @@ index 1623b99..99846d8 100644
 
 **Files:** modify `src/reap/scan/apps/esde.py`, `tests/test_scan_esde.py`; generate `src/reap/data/apps/esde.scan.json`
 
-**Consumes:** Task 1's `Themes`, `read_capabilities`, `theme_item`. **Produces:** the places `themes` and `downloaded_themes`, and `themes`, in ES-DE's stored scan
+**Consumes:** Task 1's `Themes`, `ThemeWords`, `read_capabilities`, `theme_item`. **Produces:** the places `themes` and `downloaded_themes`, and `themes`, in ES-DE's stored scan
 
 - [ ] **Step 1:** apply the block's `tests/` files. `uv run --isolated --python 3.13 pytest -q tests/test_scan_esde.py` fails.
 - [ ] **Step 2:** apply `src/reap/scan/apps/esde.py` only. The same command passes.
@@ -562,7 +595,7 @@ index 1623b99..99846d8 100644
 
 `````diff
 diff --git a/src/reap/data/apps/esde.scan.json b/src/reap/data/apps/esde.scan.json
-index b2c04fa..d389e27 100644
+index b2c04fa..c3fe75a 100644
 --- a/src/reap/data/apps/esde.scan.json
 +++ b/src/reap/data/apps/esde.scan.json
 @@ -8,9 +8,11 @@
@@ -578,7 +611,7 @@ index b2c04fa..d389e27 100644
    },
    "input": {"autodetect": "by_guid", "modifier": null},
    "native": null,
-@@ -211,6 +213,17 @@
+@@ -211,6 +213,20 @@
      "zxnext": {"folder": "zxnext", "commands": []},
      "zxspectrum": {"folder": "zxspectrum", "commands": [{"label": "Fuse", "emulator": "RETROARCH", "packages": ["com.retroarch.aarch64", "com.retroarch.ra32", "com.retroarch"], "core": "fuse"}, {"label": "Speccy (Standalone)", "emulator": "SPECCY", "packages": ["com.fms.speccy.deluxe", "com.fms.speccy"]}]}
    },
@@ -586,6 +619,9 @@ index b2c04fa..d389e27 100644
 +    "fallback": "linear-es-de",
 +    "passed_over": ["themes-list", "*disabled"],
 +    "own_transitions": ["builtin-instant", "builtin-slide", "builtin-fade"],
++    "view_changes": ["systemToSystem", "systemToGamelist", "gamelistToGamelist", "gamelistToSystem", "startupToSystem", "startupToGamelist"],
++    "font_sizes": ["medium", "large", "small", "x-large", "x-small"],
++    "aspect_ratios": ["16:9", "16:9_vertical", "16:10", "16:10_vertical", "3:2", "3:2_vertical", "4:3", "4:3_vertical", "5:3", "5:3_vertical", "5:4", "5:4_vertical", "8:7", "8:7_vertical", "19.5:9", "19.5:9_vertical", "20:9", "20:9_vertical", "21:9", "21:9_vertical", "32:9", "32:9_vertical", "1:1"],
 +    "list": "https://gitlab.com/es-de/themes/themes-list.git",
 +    "bundled": {
 +      "linear-es-de": {"variants": [{"name": "textlistWithVideos", "selectable": true}, {"name": "textlistWithoutVideos", "selectable": true}, {"name": "simpleTextlistWithVideos", "selectable": true}, {"name": "simpleTextlistWithoutVideos", "selectable": true}, {"name": "carousel", "selectable": true}, {"name": "simpleCarousel", "selectable": true}], "color_schemes": ["dark", "light", "oled", "nso", "live", "psn"], "font_sizes": ["medium", "large"], "aspect_ratios": ["16:9", "16:10", "4:3", "21:9"], "transitions": [{"name": "instantAndSlide", "selectable": true}, {"name": "instant", "selectable": true}, {"name": "fade", "selectable": true}], "suppressed_transitions": ["builtin-instant", "builtin-slide", "builtin-fade"]},
@@ -597,7 +633,7 @@ index b2c04fa..d389e27 100644
      {"file": "es_settings.xml", "key": ["AlternativeEmulatorPerGame"], "type": "bool", "default": "true"},
      {"file": "es_settings.xml", "key": ["ApplicationLanguage"], "type": "string", "default": "automatic"},
 diff --git a/src/reap/scan/apps/esde.py b/src/reap/scan/apps/esde.py
-index 7af030b..15e1eea 100644
+index 7af030b..9bbba2f 100644
 --- a/src/reap/scan/apps/esde.py
 +++ b/src/reap/scan/apps/esde.py
 @@ -13,7 +13,11 @@ At the release's commit it reads:
@@ -608,7 +644,7 @@ index 7af030b..15e1eea 100644
 +  their emulators' packages;
 +- es-core/src/ThemeData.cpp and utils/FileSystemUtil.cpp, and es-app/src/guis/GuiThemeDownloader.cpp: the folders it
 +  looks for themes in and which of them wins, the theme it falls back to, the folder names it passes over, its own
-+  transitions, the words it reads in a theme's capabilities.xml, and its theme list's address;
++  transitions, font sizes and aspect ratios, the words it reads in a theme's capabilities.xml, and its theme list's address;
 +- themes/<name>/capabilities.xml: what each theme in its source declares.
  
  Facts the code states are checked by their tokens, and a token that has gone is a ScanError naming the file
@@ -619,7 +655,7 @@ index 7af030b..15e1eea 100644
  
 -from reap.appdata import Alternative, Build, Command, Facts, Input, Key, Mover, Place, Scan, System, key_item, place_item, system_item
 +from reap.appdata import (
-+    Alternative, Build, Command, Facts, Input, Key, Mover, Place, Scan, System, Theme, Themes, UnreadableTheme, key_item, place_item,
++    Alternative, Build, Command, Facts, Input, Key, Mover, Place, Scan, System, Theme, Themes, ThemeWords, UnreadableTheme, key_item, place_item,
 +    read_capabilities, system_item, theme_item,
 +)
  from reap.errors import ScanError
@@ -655,7 +691,7 @@ index 7af030b..15e1eea 100644
  
  _TYPES = {"Bool": "bool", "Int": "int", "Float": "float", "String": "string"}
  _MAP = re.compile(r'^\s*m(Bool|Int|Float|String)Map\["([^"]+)"\]\s*=\s*\{(.*)$')
-@@ -86,6 +98,26 @@ _SAVE_TOKENS = (
+@@ -86,6 +98,27 @@ _SAVE_TOKENS = (
      'append_attribute("value")',
      "settingsSkipSaving.cbegin()",
  )
@@ -670,6 +706,7 @@ index 7af030b..15e1eea 100644
 +    r'if \(themeDirName == "([^"]+)" \|\| \(themeDirName\.length\(\) >= (\d+) && '
 +    r'Utils::String::toLower\(themeDirName\.substr\(themeDirName\.length\(\) - \2, \2\)\) == "([^"]+)"\)\) continue;'
 +)
++_ENTRY = re.compile(r'^\s*\{"([^"]+)"(?:, "[^"]*")?\}(?:,|(\};))\s*$')
 +_FALLBACK = re.compile(r'theme = sThemes\.find\("([^"]+)"\);')
 +_LIST_URL = re.compile(r'const std::string repositoryName \{"themes-list"\}; const std::string url \{"(https://[^"]+)"\};')
 +# What parseThemeCapabilities reads of a theme's file, which reap.appdata's read_capabilities reads too.
@@ -682,7 +719,7 @@ index 7af030b..15e1eea 100644
  
  
  def newest(cache: GitCache) -> Release:
-@@ -116,29 +148,30 @@ def scan(tree: Tree) -> Scan:
+@@ -116,29 +149,30 @@ def scan(tree: Tree) -> Scan:
      build, where["build"] = _build(read(CMAKE).splitlines())
      version, where["version"] = _version(read(VERSION).splitlines())
      input, where["input"] = _input(read(INPUT_MANAGER).splitlines())
@@ -718,7 +755,7 @@ index 7af030b..15e1eea 100644
  
  
  # --- keys --------------------------------------------------------------------------------------------
-@@ -359,6 +392,85 @@ def _systems(systems_text: str, rules_text: str, where: dict[str, str]) -> dict[
+@@ -359,6 +393,95 @@ def _systems(systems_text: str, rules_text: str, where: dict[str, str]) -> dict[
      return systems
  
  
@@ -744,14 +781,18 @@ index 7af030b..15e1eea 100644
 +    return found
 +
 +
-+def _listed(lines: list[str], start: str, file: str) -> tuple[str, ...]:
-+    """The quoted texts of a list of them, from the line that starts it to the one that closes it."""
++def _listed(lines: list[str], name: str) -> tuple[str, ...]:
++    """One of ThemeData.cpp's lists of names, an entry to a line: each entry's first text, which is the name in a theme's file."""
++    start = f"ThemeData::{name} {{"
 +    names: list[str] = []
-+    for line in lines[find(lines, start, file, "the source") :]:
-+        names += _QUOTED.findall(strip_comment(line))
-+        if "};" in line:
++    for number, line in enumerate(lines[find(lines, start, THEME_DATA, "the source") :], find(lines, start, THEME_DATA, "the source") + 1):
++        entry = _ENTRY.match(strip_comment(line))
++        if entry is None:
++            raise ScanError(f"{THEME_DATA}:{number}: can't read this entry of {name}")
++        names.append(entry[1])
++        if entry[2]:
 +            return tuple(names)
-+    raise ScanError(f"{file}: the list after {start!r} never ends")
++    raise ScanError(f"{THEME_DATA}: {name} never ends")
 +
 +
 +def _themes(tree: Tree, places: dict[str, Place], where: dict[str, str]) -> Themes:
@@ -784,28 +825,34 @@ index 7af030b..15e1eea 100644
 +    reading = _compiled(data, "ThemeData::ThemeCapability ThemeData::parseThemeCapabilities(const std::string& path)", THEME_DATA)
 +    for token in _CAPABILITIES:
 +        _holds(reading, token, THEME_DATA, "parseThemeCapabilities")
-+    own = _listed(data, "ThemeData::sSupportedTransitionAnimations {", THEME_DATA)
++    ratios = _listed(data, "sSupportedAspectRatios")
++    if "automatic" not in ratios:
++        raise ScanError(f"{THEME_DATA}: sSupportedAspectRatios no longer has automatic")
++    words = ThemeWords(
++        _listed(data, "sSupportedTransitionAnimations"), _listed(data, "sSupportedTransitions"), _listed(data, "sSupportedFontSizes"),
++        tuple(ratio for ratio in ratios if ratio != "automatic"),
++    )
 +    bundled: dict[str, Theme] = {}
 +    for path in tree.paths(THEMES):
 +        name, _, rest = path.removeprefix(THEMES).partition("/")
 +        if rest != "capabilities.xml":
 +            continue
 +        try:
-+            bundled[name] = read_capabilities(tree.read(path), own)
++            bundled[name] = read_capabilities(tree.read(path), words)
 +        except UnreadableTheme as exc:
 +            raise ScanError(f"{path}: {exc}") from exc
 +        where[theme_item(name)] = path
 +    if fallback not in bundled:
 +        raise ScanError(f"{THEMES}{fallback}/capabilities.xml isn't in the source, and ES-DE falls back to that theme")
 +    address = _one(_LIST_URL, downloading, DOWNLOADER, "the theme list's address")[1]
-+    return Themes(fallback, (passed[1], f"*{passed[3]}"), own, address, bundled)
++    return Themes(fallback, (passed[1], f"*{passed[3]}"), words, address, bundled)
 +
 +
  # --- build, version, input ---------------------------------------------------------------------
  
  
 diff --git a/tests/test_scan_esde.py b/tests/test_scan_esde.py
-index 6d99072..803454c 100644
+index 6d99072..9ae6d51 100644
 --- a/tests/test_scan_esde.py
 +++ b/tests/test_scan_esde.py
 @@ -1,6 +1,10 @@
@@ -815,12 +862,12 @@ index 6d99072..803454c 100644
  
 -from reap.appdata import Alternative, Build, Command, Input, Key, Mover, Place, System, key_item, place_item, system_item
 +from reap.appdata import (
-+    Alternative, Build, Command, Input, Key, Mover, Place, System, Theme, ThemeChoice, key_item, place_item, system_item, theme_item,
++    Alternative, Build, Command, Input, Key, Mover, Place, System, Theme, ThemeChoice, ThemeWords, key_item, place_item, system_item, theme_item,
 +)
  from reap.errors import ScanError
  from reap.scan.apps import SCANNERS, esde
  from reap.scan.tree import DictTree
-@@ -279,6 +283,105 @@ RULES_XML = """\
+@@ -279,6 +283,117 @@ RULES_XML = """\
  </ruleList>
  """
  
@@ -829,6 +876,18 @@ index 6d99072..803454c 100644
 +    {"builtin-instant"}, // The one used for "automatic".
 +    {"builtin-slide"},
 +    {"builtin-fade"}};
++
++std::vector<std::string> ThemeData::sSupportedTransitions {
++    {"systemToSystem"},
++    {"systemToGamelist"}};
++
++std::vector<std::pair<std::string, std::string>> ThemeData::sSupportedFontSizes {
++    {"medium", "medium"},
++    {"x-large", "extra large"}};
++
++std::vector<std::pair<std::string, std::string>> ThemeData::sSupportedAspectRatios {
++    {"automatic", "automatic"},
++    {"16:9_vertical", "16:9 vertical"}};
 +
 +void ThemeData::loadFile()
 +{
@@ -926,7 +985,7 @@ index 6d99072..803454c 100644
  FILES = {
      esde.SETTINGS: SETTINGS_CPP,
      esde.VERSION: VERSION_H,
-@@ -291,6 +394,11 @@ FILES = {
+@@ -291,6 +406,11 @@ FILES = {
      esde.INPUT_MANAGER: INPUT_CPP,
      esde.SYSTEMS: SYSTEMS_XML,
      esde.FIND_RULES: RULES_XML,
@@ -938,7 +997,7 @@ index 6d99072..803454c 100644
  }
  
  
-@@ -476,7 +584,7 @@ def test_the_media_and_custom_systems_folders():
+@@ -476,7 +596,7 @@ def test_the_media_and_custom_systems_folders():
      scan = esde.scan(tree())
      assert scan.facts.places["downloaded_media"] == Place("folder", at=(Alternative("data", "downloaded_media"),), moved_by=(Mover("key", CFG, ("MediaDirectory",)),))
      assert scan.facts.places["custom_systems"] == Place("folder", at=(Alternative("data", "custom_systems"),))
@@ -947,7 +1006,7 @@ index 6d99072..803454c 100644
  
  
  def test_a_media_folder_without_its_key_is_a_scanner_problem():
-@@ -568,4 +676,38 @@ def test_where_covers_every_fact():
+@@ -568,4 +688,42 @@ def test_where_covers_every_fact():
      expected |= {place_item(name) for name in scan.facts.places}
      expected |= {key_item(key.file, key.key) for key in scan.facts.keys}
      expected |= {system_item(name) for name in scan.facts.systems}
@@ -961,7 +1020,8 @@ index 6d99072..803454c 100644
 +    assert scan.facts.places["downloaded_themes"] == Place("folder", at=(Alternative("app_external", "themes"),))
 +    themes = scan.facts.themes
 +    assert (themes.fallback, themes.passed_over) == ("linear-es-de", ("themes-list", "*disabled"))
-+    assert themes.own_transitions == ("builtin-instant", "builtin-slide", "builtin-fade")
++    assert themes.words == ThemeWords(
++        ("builtin-instant", "builtin-slide", "builtin-fade"), ("systemToSystem", "systemToGamelist"), ("medium", "x-large"), ("16:9_vertical",))
 +    assert themes.list_ == "https://gitlab.com/es-de/themes/themes-list.git"
 +    assert themes.bundled == {"linear-es-de": Theme((ThemeChoice("carousel"),), ("dark",), suppressed_transitions=("builtin-fade",))}
 +    assert scan.where[place_item("themes")].startswith(f"{esde.THEME_DATA}:") and scan.where[place_item("downloaded_themes")] == f"{esde.DOWNLOADER}:2"
@@ -971,9 +1031,12 @@ index 6d99072..803454c 100644
 +@pytest.mark.parametrize("path, old, new, problem", [
 +    (esde.THEME_DATA, '                                               Utils::FileSystem::getAppDataDirectory() + "/themes",\n', "", "populateThemes no longer has 'themePaths"),
 +    (esde.THEME_DATA, "length() - 8, 8)", "length() - 9, 8)", "can't find the folder names populateThemes passes over"),
++    (esde.THEME_DATA, '"disabled"))', '"disable"))', "compares the last 8 characters of a name with 'disable'"),
 +    (esde.THEME_DATA, 'sThemes.find("linear-es-de")', "sThemes.find(defaultTheme)", "can't find the theme getSystemThemeFile falls back to"),
 +    (esde.THEME_DATA, 'variant.child("selectable")', 'variant.child("hidden")', "parseThemeCapabilities no longer has"),
 +    (esde.THEME_DATA, "defined(APPIMAGE_BUILD)", "defined(SNAP_BUILD)", "#if names SNAP_BUILD"),
++    (esde.THEME_DATA, '{"x-large", "extra large"}', "extraLarge", "can't read this entry of sSupportedFontSizes"),
++    (esde.THEME_DATA, '    {"automatic", "automatic"},\n', "", "sSupportedAspectRatios no longer has automatic"),
 +    (esde.FILE_SYSTEM, "sExternalDataDirectory", "sInternalDataDirectory", "getInternalAppDataDirectory no longer has"),
 +    (esde.DOWNLOADER, "https://gitlab.com/es-de/themes/themes-list.git", "", "can't find the theme list's address"),
 +    ("themes/linear-es-de/capabilities.xml", "</themeCapabilities>", "", "capabilities.xml: not well-formed XML"),
@@ -1000,7 +1063,7 @@ index 6d99072..803454c 100644
 
 `````diff
 diff --git a/src/reap/appdata/__init__.py b/src/reap/appdata/__init__.py
-index f670973..f2d3351 100644
+index 06294d8..9c7c42f 100644
 --- a/src/reap/appdata/__init__.py
 +++ b/src/reap/appdata/__init__.py
 @@ -56,6 +56,7 @@ from reap.appdata.mapping import (
@@ -1278,7 +1341,7 @@ index 0000000..0971333
 
 **Consumes:** `theme_line`, `THEME_CHOICES`, `Mapping.theme`. **Produces:** `run.values["apps"][app]["theme"]`, a map of text with a `name` wherever it holds anything
 
-- [ ] **Step 1:** apply the block's `tests/` files. `uv run --isolated --python 3.13 pytest -q tests/test_validate.py tests/test_merge.py`: the four new tests fail.
+- [ ] **Step 1:** apply the block's `tests/` files. `uv run --isolated --python 3.13 pytest -q tests/test_validate.py tests/test_merge.py`: three of the four new tests fail; the one on raw keys passes already, by Task 3.
 - [ ] **Step 2:** apply the rest. The same command passes.
 - [ ] **Step 3:** both suites pass, then commit: `A config can name ES-DE's theme and its choices`
 
@@ -1460,7 +1523,7 @@ index a8f0bbe..33bf436 100644
 
 **Files:** create `src/reap/settings/theme.py`, `tests/test_settings_theme.py`; modify `src/reap/settings/step.py`
 
-**Consumes:** `ThemeKeys`, `Themes`, `read_capabilities`, `Reads`. **Produces:** `theme_wanted(reads, keys, given) -> ThemeWanted(items, problems)`
+**Consumes:** `ThemeKeys`, `Themes`, `read_capabilities`, `Reads`. **Produces:** `theme_wanted(reads, keys, given) -> ThemeWanted(items, problems)`; `only_planned(files, planned) -> (files, what was left out)`
 
 - [ ] **Step 1:** apply the block's `tests/` files. `uv run --isolated --python 3.13 pytest -q tests/test_settings_theme.py` fails.
 - [ ] **Step 2:** apply the rest. The same command passes.
@@ -1468,22 +1531,24 @@ index a8f0bbe..33bf436 100644
 
 `````diff
 diff --git a/src/reap/settings/step.py b/src/reap/settings/step.py
-index 262a970..49ac37c 100644
+index 262a970..b3139f7 100644
 --- a/src/reap/settings/step.py
 +++ b/src/reap/settings/step.py
 @@ -47,6 +47,7 @@ from reap.settings.scoped import (
  )
  from reap.settings.shaders import begin
  from reap.settings.system_files import _count_files, _loose_notes, _system_files, system_files_to_come
-+from reap.settings.theme import theme_wanted
++from reap.settings.theme import only_planned, theme_wanted
  from reap.settings.wanted import Instruction, KeyChange, Note, Scoped, absolute, app_wanted, arrangement_for, your_folder
  
  sleep = time.sleep  # every wait; tests replace it
-@@ -478,6 +479,11 @@ class SettingsStep:
+@@ -478,6 +479,13 @@ class SettingsStep:
              wanted = [
                  replace(item, label=labels.get(item.ref, item.label)) if isinstance(item, Instruction) else item for item in wanted
              ]
-+            if mapping.theme is not None and (given := (run.values["apps"].get(key) or {}).get("theme")):
++            given = (run.values["apps"].get(key) or {}).get("theme")
++            if mapping.theme is not None and given and not any(within(stored.facts, mapping.theme.file, place) for place in pending):
++                # in a pending place its file waits for a pick, which a note says, and so does a theme in there
 +                theme = theme_wanted(reads, mapping.theme, given)
 +                wanted += theme.items
 +                work.notes += [item.text for item in theme.items if isinstance(item, Note)]
@@ -1491,24 +1556,43 @@ index 262a970..49ac37c 100644
              wanted += _system_files(run, reads, work, yours, rom_folders)
              missing = _own_missing(reads, wanted, pending)
              shown_roms = _plain(whole).removeprefix(f"{_plain(storage)}/") if whole is not None else None
+@@ -678,6 +686,7 @@ class SettingsStep:
+         outcomes = [Outcome(False, problem) for problem in now.problems]
+         if now.waits:
+             outcomes.append(Outcome(True, now.waits, pending=True))
++        now.files, late = only_planned(now.files, planned.files)
+         files = {(file.place, file.scoped) for file in planned.files}  # a scoped place's by each of its files
+         labels = {instruction.label for instruction in planned.instructions}
+         extra = [file for file in now.files if (file.place, file.scoped) not in files]
+@@ -686,7 +695,7 @@ class SettingsStep:
+             extra = [file for file in extra if not (file.created or file.scoped is not None)]
+             outcomes.append(Outcome(True, f"{key}: its per-core and per-system files follow on the next run; run reap again",
+                                     pending=True))
+-        unplanned = [file.shown for file in extra]
++        unplanned = [file.shown for file in extra] + late
+         unplanned += [instruction.text for instruction in now.instructions if instruction.label not in labels]
+         current = {(file.place, file.scoped) for file in now.files}
+         for file in planned.files:  # what the plan listed and is no longer reap's to write: you changed it since
 diff --git a/src/reap/settings/theme.py b/src/reap/settings/theme.py
 new file mode 100644
-index 0000000..65e0a0e
+index 0000000..ed74e0e
 --- /dev/null
 +++ b/src/reap/settings/theme.py
-@@ -0,0 +1,88 @@
+@@ -0,0 +1,99 @@
 +"""The theme a frontend is to use, `apps.<app>.theme` (docs/topics/writing.md#a-frontends-theme), for the settings step: found in the
 +folders the app keeps themes in, its choices checked against what it declares, and its keys wanted only once it is there, since a
 +frontend replaces the name of a theme it can't find. Which keys, folders and file is the mapping's `theme` block's to say."""
 +
 +from __future__ import annotations
 +
-+from dataclasses import dataclass
++from dataclasses import dataclass, replace
 +
 +from reap.appdata import THEME_CHOICES, Theme, ThemeKeys, UnreadableTheme, read_capabilities
 +from reap.errors import DeviceError
-+from reap.settings.files import Reads, _listing
++from reap.settings.files import FileWork, Reads, _listing
 +from reap.settings.wanted import Instruction, KeyChange, Note
++
++_LABEL = "theme."  # what a change to one of the theme's keys is labelled with, before the config's word for it
 +
 +
 +@dataclass(frozen=True)
@@ -1547,7 +1631,7 @@ index 0000000..65e0a0e
 +    if folder is not None:
 +        text = reads.dev.read(f"{folder}/{keys.describes}").decode("utf-8-sig", errors="replace")
 +        try:
-+            return _Found(folder.rsplit("/", 1)[-1], read_capabilities(text, themes.own_transitions))
++            return _Found(folder.rsplit("/", 1)[-1], read_capabilities(text, themes.words))
 +        except UnreadableTheme as exc:
 +            raise UnreadableTheme(f"{folder}/{keys.describes}: {exc}") from exc
 +    if name.casefold() == themes.fallback.casefold():
@@ -1577,26 +1661,36 @@ index 0000000..65e0a0e
 +        name = given["name"]
 +        get = Instruction("theme", f"theme: {keys.by_hand}: download {name}", repeats=True)
 +        return ThemeWanted([get, Note(f"{app}: its theme's settings wait for {name} to be on the device")], [])
-+    wanted = ThemeWanted([KeyChange(keys.file, keys.name, found.name, "theme.name", why=line)], [])
++    wanted = ThemeWanted([KeyChange(keys.file, keys.name, found.name, f"{_LABEL}name", why=line)], [])
 +    for choice in [choice for choice in THEME_CHOICES if choice in given]:
-+        takes = found.theme.takes(choice, reads.facts.themes.own_transitions)
++        takes = found.theme.takes(choice, reads.facts.themes.words)
 +        if given[choice] in takes:
-+            wanted.items.append(KeyChange(keys.file, keys.choices[choice], given[choice], f"theme.{choice}", why=line))
++            wanted.items.append(KeyChange(keys.file, keys.choices[choice], given[choice], f"{_LABEL}{choice}", why=line))
 +        else:
 +            wanted.problems.append(_no_such(app, found, choice, given[choice], takes))
 +    return wanted
++
++
++def only_planned(files: list[FileWork], planned: list[FileWork]) -> tuple[list[FileWork], list[str]]:
++    """`files` without each of the theme's keys that `plan` didn't list, and what those are: a theme can arrive, or be updated, between
++    the two, and you see every change before it is made."""
++    listed = {(change.file, change.key) for file in planned for change in file.changes}
++    late = [change for file in files for change in file.changes if change.label.startswith(_LABEL) and (change.file, change.key) not in listed]
++    kept = [replace(file, changes=[change for change in file.changes if change not in late]) for file in files]
++    return [file for file in kept if file.changes], [f"{change.file} {'/'.join(change.key)}" for change in late]
 diff --git a/tests/test_settings_theme.py b/tests/test_settings_theme.py
 new file mode 100644
-index 0000000..33d0710
+index 0000000..c32126e
 --- /dev/null
 +++ b/tests/test_settings_theme.py
-@@ -0,0 +1,166 @@
+@@ -0,0 +1,191 @@
 +"""ES-DE's theme from `apps.esde.theme` to its settings file, on a simulated device (docs/topics/writing.md#a-frontends-theme)."""
 +
 +import pytest
 +
 +from reap.errors import DeviceError
 +from reap.run import Outcome
++from reap.settings.step import SettingsStep
 +from tests.test_settings_formats import ES
 +from tests.test_settings_step import (
 +    ES_SETTINGS, ESDE, MANAGE, STORAGE, TREE, bench, install, key_of, nova_device, planned, set_lines,
@@ -1631,8 +1725,8 @@ index 0000000..33d0710
 +    return dev
 +
 +
-+def themed(tmp_path, dev, theme, outcome="unchanged"):
-+    b = bench(tmp_path, dev, [planned(tmp_path, "esde", ESDE, outcome=outcome, target_sdk=34, permissions=(MANAGE,))],
++def themed(tmp_path, dev, theme, outcome="unchanged", step=None):
++    b = bench(tmp_path, dev, [planned(tmp_path, "esde", ESDE, outcome=outcome, target_sdk=34, permissions=(MANAGE,))], step=step,
 +              config=f"apps: {{obtainium: {{install: false}}, esde: {{theme: {theme}}}}}\n")
 +    b.plan = b.step.plan(b.run, b.earlier)
 +    return b
@@ -1688,6 +1782,25 @@ index 0000000..33d0710
 +    del opened.remote_files[path]
 +    assert b.step.apply(b.run, b.plan, b.earlier) == [Outcome(False, f"esde: {GET}: not in the plan; run plan again")]
 +    assert opened.remote_files[ES_SETTINGS] == ES
++
++
++@pytest.mark.parametrize("more, written", [("", []), (", settings: {controls: {layout: nintendo}}", [Outcome(True, "esde: wrote 1 key in es_settings.xml")])])
++def test_a_theme_that_comes_between_plan_and_apply_waits_for_a_plan_that_shows_it(tmp_path, opened, more, written):
++    b = themed(tmp_path, opened, "{name: made-up-es-de, variant: list}" + more)
++    opened.remote_files[f"{DOWNLOADED}/made-up-es-de/capabilities.xml"] = MADE_UP
++    unplanned = [Outcome(False, f"esde: es_settings.xml {key}: not in the plan; run plan again") for key in ("Theme", "ThemeVariant")]
++    assert b.step.apply(b.run, b.plan, b.earlier) == [*unplanned, *written]
++    assert b"made-up-es-de" not in opened.remote_files[ES_SETTINGS]
++
++
++def test_a_theme_in_a_data_folder_still_to_be_picked_isnt_asked_for_again(tmp_path, opened):
++    opened.remote_files[f"{BY_HAND}/made-up-es-de/capabilities.xml"] = MADE_UP
++    moved, theme = f"{STORAGE}/Emulators/ES-DE", "{name: made-up-es-de, variant: list}, data_folder: Emulators/ES-DE"
++    b = themed(tmp_path, opened, theme, step=SettingsStep(move_files=True))
++    b.step.apply(b.run, b.plan, b.earlier)
++    assert f"{moved}/themes/made-up-es-de/capabilities.xml" in opened.remote_files
++    again = b.step.plan(b.run, b.earlier)  # its files are there, and ES-DE hasn't been given the folder
++    assert [each.text for each in again.asked] == [f"pick {moved} as esde's data folder"] and WAITS not in again.notes
 +
 +
 +@pytest.mark.parametrize("theme, key, problem", [
@@ -1748,6 +1861,11 @@ index 0000000..33d0710
 +    opened.on(f"ls -A1 {DOWNLOADED}", refuse)
 +    b = themed(tmp_path, opened, "{name: made-up-es-de}")
 +    assert b.plan.problems == ["esde: its theme's settings aren't written, since reap can't tell what the theme has: NOVA0001: ls: Permission denied"]
++
++
++def test_a_themes_folder_that_isnt_there_isnt_listed(tmp_path, opened):  # a device refuses `ls` on one
++    themed(tmp_path, opened, "{name: made-up-es-de}")
++    assert not [command for command in opened.commands if command.startswith("ls -A1 ")]
 +
 +
 +def test_before_es_de_was_ever_opened(tmp_path):
