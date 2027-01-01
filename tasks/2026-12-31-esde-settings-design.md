@@ -1,8 +1,8 @@
 # ES-DE settings: design
 
-## Status: In progress
-Started: 2026-12-31 17:13 CST · Updated: 2026-12-31 20:23 CST
-The user answered the five decisions, each as recommended; approval of the design as a whole is asked next.
+## Status: Done
+Started: 2026-12-31 17:13 CST · Updated: 2026-12-31 20:26 CST
+The design is approved and handed to the orchestration session; nothing is built. Piece 1 (secrets by name) is first.
 
 ## Goal
 
@@ -63,11 +63,12 @@ Mine, in writing the design; the user's five are in the design view and not made
 - 2026-12-31 20:23 CST: the user answered the five decisions on cards: named secrets with the three sources, an `accounts` block,
   reap downloads and copies the theme, a change made in ES-DE is left, and all four groups of other settings. Recorded in
   the design view, "The user's answers".
+- 2026-12-31 20:26 CST: the user approved the design as a whole on a card: "Approved". The orchestration session is told the branch, the
+  commit and the first piece.
 
 ## Open / blocked
 
-- The user's approval of the design as a whole.
-- After approval: one message to the orchestration session with the branch, the commit and the first piece (piece 1).
+- Nothing for this task. The seven pieces each get a plan of their own; their leftovers are in `tasks/backlog.md`.
 
 ## Review of this task's two documents (2026-12-31)
 

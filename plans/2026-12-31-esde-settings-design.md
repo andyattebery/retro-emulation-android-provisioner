@@ -2,7 +2,7 @@
 
 **Status:** proposed 2026-12-31, after one independent review ([its findings](#the-reviews-findings-and-what-became-of-each)).
 Nothing is built. The user made its five decisions on 2026-12-31 ([The user's answers](#the-users-answers-2026-12-31)); each took the
-recommended answer. Approval of the design as a whole is asked next.
+recommended answer. The user approved it for building on 2026-12-31 (20:26 CST): "Approved". Nothing is built yet.
 **Facts behind it:** `tasks/2026-12-31-esde-settings-research.md` (reap's code and stored scan, ES-DE's source at v3.5.0
 by file and line, ES-DE's theme list). "Research 3" below points at its section 3.
 **Another design builds on piece 1:** Obtainium's settings (`plans/2026-12-31-obtainium-settings-design.md`, on its own
