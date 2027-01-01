@@ -1,8 +1,8 @@
 # ES-DE: what you change on the device stays (piece 4)
 
-## Status: In progress
-Started: 2027-01-01 10:43 CST · Updated: 2027-01-01 11:46 CST
-Built, reviewed twice and fixed; the join with `main` is next. No handheld has shown it (check 82).
+## Status: Done
+Started: 2027-01-01 10:43 CST · Updated: 2027-01-01 11:50 CST
+Built, reviewed and fixed on `claude/quirky-lalande-19aa5e`; the orchestration session merges it. No handheld has shown it (check 82).
 
 ## Goal
 
@@ -50,6 +50,25 @@ Branch `claude/quirky-lalande-19aa5e`.
   5. sentences in the docs that said too much, and check 82's menu, which fitted two items. Mended.
   It ran an `apply` cut, refused or lost at each of its device calls (600 runs), and random sequences of its own over two cards and two folders: none wrote over a change.
   After the fixes 40 lines broken one at a time, all but one noticed, which has a test since; my random sequences again, none bad.
+- 2027-01-01 11:50 CST: both suites: 4297 passed, 1 skipped. **Core options as before:** the same 180 random sequences of option edits, changes on the device and failed writes (873 applies) through the code of
+  `542f923` and this branch's give the same lines, notes, outcomes, records, files and device commands, byte for byte; their own tests changed only in an import.
+- 2027-01-01 11:50 CST: **`reap plan` and `apply` through the real command line** on the simulated handheld, made-up values, on the branch and on the join:
+
+  | the device, the config | `plan` | `apply` | afterwards |
+  |---|---|---|---|
+  | region `eu`, the config `us`; `StartupSystem` right; nothing on record | `set 'eu' -> 'us'`, `record StartupSystem`; exit 2 | writes one, records both; exit 0 | nothing to do |
+  | region changed to `jp` in ES-DE | the note, nothing to do; exit 0 | nothing to do | still `jp`, the note again |
+  | the config changed to `wor` | `set 'jp' -> 'wor'`; exit 2 | writes it; exit 0 | nothing to do, no note |
+  | `InputSwapButtons` changed, which nobody typed | the note names reap's built-in value; exit 0 | nothing to do | |
+  | `MediaDirectory`, `Debug`, the account's user name and a system's emulator, each changed on the device | each listed, the secret as `(another) -> (secret)` | writes all four | only notes; none of the three keys is in `kept` |
+  | the theme's folder gone, `Theme` back at `linear-es-de` | `record … (off the record until the theme is back)`, the download by hand; exit 2 | takes them off; exit 2 | the download alone |
+  | the theme there again | `set Theme`, `record ThemeVariant`; exit 2 | writes and records; exit 0 | nothing to do |
+  | gone again, and in the workspace's `themes/` | `copy theme`, `set Theme`, `record ThemeVariant` | all three; exit 0 | nothing to do |
+  | another variant chosen in ES-DE | the note; exit 0 | nothing to do | still that variant |
+
+  The four outside keys' runs exit 1 for a DuckStation the made-up pack hasn't got, which is no matter of this piece.
+- 2027-01-01 11:50 CST: joined with `main` at `1c0e13a` (piece 6 in it) in a scratch copy, not merged here: 4363 passed, 1 skipped on both, each of the ten apps' scans reproduced, and the same command-line runs. The settled files
+  and a note are in the shared notes folder, `esde-kept-merge`.
 
 ### Backlog lines on these files (the pre-flight's list, by first line at `ca5f8dd`)
 
@@ -60,3 +79,15 @@ Branch `claude/quirky-lalande-19aa5e`.
   1099, 1103, 1107, 1122, 1129, 1141.
 
 ## Open / blocked
+
+- On a handheld, and not done here: check 82 in `docs/topics/devices.md`: that ES-DE saves a change where reap reads it, and changes no key reap wrote by itself.
+- Not known, and only read or reasoned: whether Android keeps ES-DE's grant on a folder it left (nothing rests on it now), and when ES-DE saves its settings as it is closed.
+- Leftovers are in `tasks/backlog.md`: six lines under "From what you change in ES-DE stays", and three older ones changed.
+
+## Summary of the finished work
+
+- **Names:** `kept_on_device` in the mapping, `kept` in `state.json`, `KeptFile` and `KeptKeys` in the code; `settings/kept.py`, older, is about leftovers of a stopped run, and the new module is `on_record.py` so the two
+  aren't mixed up.
+- **Structure:** one rule (`decide`) and one record (`OptionsRecord`) serve core options and a file's keys. No code names ES-DE.
+- **Leftovers:** none in the code. The plan's diffs are as built; the reviews' fixes are the four commits after them.
+- **Goal:** each part of row 4 of the design is built, and nothing of another piece.
