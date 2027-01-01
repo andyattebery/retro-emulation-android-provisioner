@@ -13,8 +13,16 @@ class Workspace:
         return self.root / "config.yaml"
 
     @property
+    def secrets_path(self) -> Path:
+        return self.root / "secrets.yaml"
+
+    @property
     def var(self) -> Path:
         return self.root / "var"
+
+    def staging(self, serial: str) -> Path:
+        """Where a settings file for one device is while it's on its way there (reap.device.staged)."""
+        return self.var / "tmp" / serial
 
     @property
     def cache(self) -> Path:

@@ -318,7 +318,7 @@ with what the app has, and says only this:
   show it. There are two such files: one on the computer, in `var/tmp/<serial>/`, which only you can read, and `<file>.reap-tmp` beside
   the app's own. Each is removed when its step is over, however it ended.
 - **What a stopped run leaves:** a device unplugged at the wrong moment keeps `<file>.reap-tmp`, and a reap that was killed can
-  leave either. `plan` looks for both, beside each file of an app that has a secret key, and lists them; `apply` removes them first:
+  leave either. `plan` looks for both, beside each file that can hold a secret, and lists them; `apply` removes them first:
 
   ```
     remove           esde           es_settings.xml.reap-tmp, a copy that a stopped run left
@@ -1472,7 +1472,8 @@ These add to the rules in [install.md](install.md#safety-rules):
   device since the plan; run plan again`. It is read once more with the app closed, and written only over the bytes it
   was decided on ([RetroArch's shader presets](#retroarchs-shader-presets));
 - it deletes no file on the device except its own temporary copies (`<file>.reap-tmp`: a settings file's is removed
-  whether or not it could be copied into the file, and one a lost device kept is removed by the next `apply`; a system file's takes the file's name,
+  whether or not it could be copied into the file, and one a lost device kept is removed by the next `apply`, or, beside a file that
+  can't hold a [secret](#secrets), written over when reap next writes that file; a system file's takes the file's name,
   or is removed when the copy fails, and stays for the next copy to write over when the device is lost), and the files it
   moves with `--move-files`, never over a file already there and never out of a folder something else uses ([Moving files when
   a folder changes](#moving-files-when-a-folder-changes)). It writes into an app's file rather than replacing it, so the file

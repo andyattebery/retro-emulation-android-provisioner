@@ -281,10 +281,11 @@ retroachievements_name: example
 
 - A name takes letters, digits, `_`, `-` and `.`.
 - Every value is the text as you typed it: `0123` and `yes` need no quotes. A value does need them where YAML itself does: one
-  that holds ` #` or `: `, or that starts with a mark such as `*`, `&`, `!`, `@` or `%`.
+  that holds ` #` or `: `, or that starts with a mark such as `*`, `&`, `!`, `@` or `%`. reap refuses what it can see is cut short,
+  but ` #` starts a comment, so `a #b` without quotes is `a`.
 - A list, a map, a name twice, or a name with nothing after it is refused, by its line.
 - **Where the workspace is in git, git has to ignore the file.** Otherwise reap refuses to read it, and names the line to add to
-  `.gitignore`. A file git already tracks is refused too, whatever `.gitignore` says. Where `git` isn't installed, reap can't ask
+  `.gitignore`. A file git already tracks is refused too, whatever `.gitignore` says, and a link goes by the file it leads to. Where `git` isn't installed, reap can't ask
   and reads the file.
 
 **A command** is split into words as a shell splits a line, with `~` for your home folder, and started with no shell: `|`, `$VAR`
@@ -297,8 +298,9 @@ needs it. `config show` looks up nothing, and nor does any other command, but `r
 command ([cli.md](cli.md#commands)).
 
 **A secret that can't be looked up,** or that comes out empty, is a problem that names the key and where reap looked. That key isn't
-written, and the rest are. An empty value is never written: it would clear the one in the app. So is a value the app's file can't hold
-a problem, which names the key and the rule it breaks, and one that holds a control character.
+written, and the rest are. An empty value is never written: it would clear the one in the app. A value the app's file can't hold, or one with a control
+character in it, is a problem too, which names the key and the rule it breaks. A key reap can only say it can't write, such as
+melonDS's `ra_token`, is looked up nowhere.
 
 Where a secret goes from there, and what `plan` says of it, is in [writing.md](writing.md#secrets).
 

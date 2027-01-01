@@ -182,7 +182,7 @@ def test_a_key_written_twice_is_an_error(tmp_path):
     (tmp_path / "config.yaml").write_text(
         "systems:\n  nintendo_snes: {enabled: true}\nsystems:\n  nintendo_ds: {enabled: true}\n", encoding="utf-8"
     )
-    with pytest.raises(ConfigError, match="`systems` appears twice"):
+    with pytest.raises(ConfigError, match=r"config\.yaml: not valid YAML: a key appears twice in the same map: line 3, column 1$"):
         load_user(tmp_path / "config.yaml", IDS)
 
 
@@ -190,6 +190,19 @@ def test_a_key_that_is_a_list_is_a_config_error(tmp_path):
     (tmp_path / "config.yaml").write_text("? [systems, apps]\n: 1\n", encoding="utf-8")
     with pytest.raises(ConfigError, match="not valid YAML"):
         load_user(tmp_path / "config.yaml", IDS)
+
+
+@pytest.mark.parametrize("line, place", [
+    ("x: *hunter2", "line 2, column 4"), ("x: hunter2: y", "line 2, column 11"), ("x: !hunter2 y", "line 2, column 4"), ("x: '\\hunter2", "line 3, column 1"),
+    ('x: "\\hunter2"', "line 2, column 6"), ("x: !!int hunter2", "line 2, column 4"), ("x: 2026-02-30", "line 2, column 4"),
+    ("x: hunter2\x07", "line 2, column 11"), ("hunter2: 1\nhunter2: 2", "line 3, column 1"), ("? [hunter2]\n: 1", "line 2, column 3"),
+])
+def test_a_yaml_error_gives_the_place_and_never_the_line(tmp_path, line, place):
+    (tmp_path / "config.yaml").write_text(f"a: 1\n{line}\n", encoding="utf-8")
+    with pytest.raises(ConfigError) as info:
+        load_user(tmp_path / "config.yaml", IDS)
+    message = str(info.value)
+    assert "config.yaml: not valid YAML: " in message and message.endswith(place) and "hunter2" not in message
 
 
 def test_a_config_that_cannot_be_read_is_a_config_error(tmp_path):
