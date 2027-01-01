@@ -169,7 +169,7 @@ KEYS = (
     Key("gamelist.xml", ("alternativeEmulator", "label"), "enum", values_from="systems"),
     Key("controls.ini", ("ControlMapping", "Cross"), "binding"),
     Key("ppsspp.ini", ("General", "EnableCheats"), "bool", "False", per_game=True),
-    Key(CFG, ("video_driver",), "enum", "3", values=(("0", "gl"), ("3", "vulkan")), written_as="{value} ({label})"),
+    Key(CFG, ("video_driver",), "enum", "3", values=(("0", "gl"), ("3", "vulkan")), written_as="{value} ({label})", held_as="int"),
     Key(CFG, ("recent{n}",), "string", list_=ListRule(0, None)),
     Key(CFG, ("bios_dir",), "picker_uri", label="DS BIOS directory"),
 )
@@ -294,6 +294,20 @@ def test_written_as_needs_values_and_names_the_value():
         Key(CFG, ("a",), "enum", values=(("1", "x"),), written_as="({label})")
     key = Key(CFG, ("a",), "enum", values=(("1", "x"),), written_as="{value} ({label})")
     assert list(key_json(key)) == ["file", "key", "type", "values", "written_as"]
+
+
+def test_held_as_is_the_type_an_enums_values_are_held_in():
+    for wrong in ({"type": "int"}, {"type": "enum", "values": (("1", None),), "held_as": "string"}, {"type": "enum", "values": (("1", None), ("auto", None))}):
+        with pytest.raises(ValueError, match="held_as"):
+            Key(CFG, ("a",), **{"held_as": "int", **wrong})
+    assert key_json(Key(CFG, ("a",), "enum", values=(("1", None),), held_as="int"))["held_as"] == "int"
+
+
+def test_scale_is_for_a_number_the_app_shows_by_a_name():
+    for wrong in ({"type": "string"}, {"label": None}, {"scale": 1}, {"scale": 1.5}):
+        with pytest.raises(ValueError, match="scale"):
+            Key(CFG, ("a",), **{"type": "int", "label": "Minutes", "scale": 60, **wrong})
+    assert key_json(Key(CFG, ("a",), "int", label="Minutes", scale=60))["scale"] == 60
 
 
 def test_a_menu_path_is_the_titles_above_a_key_with_a_label():

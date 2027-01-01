@@ -110,6 +110,7 @@ from reap.appdata.scan import (
     dump_stored,
     find_key,
     input_json,
+    is_private,
     key_item,
     key_json,
     load_stored,

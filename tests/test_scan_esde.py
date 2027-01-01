@@ -8,6 +8,7 @@ from reap.appdata import (
 from reap.errors import ScanError
 from reap.scan.apps import SCANNERS, esde
 from reap.scan.tree import DictTree
+from tests.esde_tree import GUI_MENU_CPP, MENU_FILES
 
 CFG = esde.CFG
 GAMELIST = esde.GAMELIST
@@ -53,6 +54,13 @@ void Settings::setDefaults()
     mIntMap["ScraperRetryOnErrorCount"] = {3, 3};
     mStringMap["DefaultSortOrder"] = {"name, ascending", "name, ascending"};
     mIntMap["ScreensaverTimer"] = {5 * 60 * 1000, 5 * 60 * 1000}; // 5 minutes.
+    mStringMap["StartupSystem"] = {"", ""};
+    mIntMap["ScreenRotate"] = {0, 0};
+    mIntMap["ScraperFilter"] = {0, 0};
+    mBoolMap["DebugMode"] = {false, false};
+    mBoolMap["Debug"] = {false, false};
+    mBoolMap["ImporterGamesOnly"] = {false, false};
+    mStringMap["MediaViewerHelpPrompts"] = {"top", "top"};
     mIntMap["ScreenWidth"] = {0, 0};
     mStringMap["MediaDirectory"] = {"", ""};
     mStringMap["UIMode_passkey"] = {"uuddlrlrba", "uuddlrlrba"};
@@ -109,6 +117,10 @@ VERSION_H = """\
 """
 
 CMAKE = """\
+option(APPLICATION_UPDATER "Set to OFF to build without the application updater" ON)
+if(AUR_BUILD OR FLATPAK_BUILD OR RETRODECK OR HAIKU OR IOS OR CMAKE_SYSTEM_NAME MATCHES FreeBSD)
+    set(APPLICATION_UPDATER OFF)
+endif()
 if(ANDROID)
     add_compile_definitions(ANDROID_VERSION_CODE=${ANDROID_VERSION_CODE})
     add_compile_definitions(ANDROID_APPLICATION_ID="org.es_de.frontend")
@@ -424,6 +436,7 @@ FILES = {
     esde.DOWNLOADER: DOWNLOADER_CPP,
     "themes/linear-es-de/capabilities.xml": LINEAR,
     "themes/linear-es-de/theme.xml": "<theme/>",
+    **MENU_FILES,
 }
 
 
@@ -466,11 +479,32 @@ def test_newest_is_the_highest_vnnn_tag():
 
 def test_keys_come_with_types_and_plain_defaults():
     keys = keys_of(esde.scan(tree()))
-    assert keys["Scraper"] == Key(CFG, ("Scraper",), "string", "screenscraper")
-    assert keys["ScraperUseAccountScreenScraper"] == Key(CFG, ("ScraperUseAccountScreenScraper",), "bool", "true")
-    assert keys["ScraperRetryOnErrorCount"] == Key(CFG, ("ScraperRetryOnErrorCount",), "int", "3")
-    assert keys["DefaultSortOrder"].default == "name, ascending"
-    assert keys["MediaDirectory"] == Key(CFG, ("MediaDirectory",), "string", "")
+    assert keys["KeyboardQuitShortcut"] == Key(CFG, ("KeyboardQuitShortcut",), "string", "AltF4")  # no menu of the made-up ones has it
+    said = {name: (key.type, key.default) for name, key in keys.items()}
+    assert (said["ScraperUseAccountScreenScraper"], said["ScraperRetryOnErrorCount"], said["MediaDirectory"]) == (("bool", "true"), ("int", "3"), ("string", ""))
+
+
+def test_a_key_a_menu_sets_has_its_name_its_menu_and_its_choices_held_as_the_type_it_has():
+    scan = esde.scan(tree())
+    keys = keys_of(scan)
+    assert keys["ScreenRotate"] == Key(
+        CFG, ("ScreenRotate",), "enum", "0", values=(("0", "DISABLED"), ("90", "90 DEGREES")), held_as="int",
+        label="ROTATE SCREEN (REQUIRES RESTART)", menu_path=("UI SETTINGS",))
+    assert (keys["AudioDriver"].type, keys["AudioDriver"].held_as) == ("enum", None)
+    assert (keys["StartupSystem"].type, keys["StartupSystem"].values, keys["StartupSystem"].label) == ("string", None, "SYSTEM ON STARTUP")
+    assert (keys["ScreensaverTimer"].type, keys["ScreensaverTimer"].scale, keys["ScraperRetryOnErrorCount"].scale) == ("int", 60000, None)
+    assert keys["ScraperUsernameScreenScraper"].secret and keys["ScraperFilter"].label == "SCRAPE THESE GAMES"
+    assert re.fullmatch(rf"{re.escape(esde.SETTINGS)}:\d+, {re.escape(GUI_MENU_CPP)}:\d+", scan.where[key_item(CFG, ("ScreenRotate",))])
+
+
+def test_an_updater_switched_off_in_a_build_reap_doesnt_know_is_a_scanner_problem():  # its menu row is read as an Android build has it
+    for condition in ("if(ANDROID OR AUR_BUILD OR", "if(UNIX OR"):  # Android is UNIX to CMake
+        with pytest.raises(ScanError, match=r"CMakeLists\.txt:3: the updater is off in a build"):
+            esde.scan(edit(esde.CMAKE, "if(AUR_BUILD OR", condition))
+    with pytest.raises(ScanError, match="the updater's option no longer has"):
+        esde.scan(edit(esde.CMAKE, "updater\" ON)", "updater\" OFF)"))
+    with pytest.raises(ScanError, match=r"CMakeLists\.txt:6: the updater is off in a build"):
+        esde.scan(edit(esde.CMAKE, "    set(APPLICATION_UPDATER OFF)\nendif()\n", "    set(APPLICATION_UPDATER OFF)\nendif()\nif(ANDROID)\n    set(APPLICATION_UPDATER OFF)\nendif()\n"))
 
 
 def test_an_arithmetic_default_is_the_number_the_app_writes():
@@ -492,6 +526,13 @@ def test_only_the_android_build_s_keys_are_read():
         "ScraperRetryOnErrorCount",
         "DefaultSortOrder",
         "ScreensaverTimer",
+        "StartupSystem",
+        "ScreenRotate",
+        "ScraperFilter",
+        "DebugMode",
+        "Debug",
+        "ImporterGamesOnly",
+        "MediaViewerHelpPrompts",
         "ScreenWidth",
         "MediaDirectory",
         "UIMode_passkey",
@@ -505,8 +546,8 @@ def test_only_the_android_build_s_keys_are_read():
 
 
 def test_an_unknown_macro_is_a_scanner_problem():
-    read = edit(esde.SETTINGS, "#if defined(__APPLE__)", "#if defined(__HAIKU__)")
-    with pytest.raises(ScanError, match=r"Settings\.cpp:\d+: #if names __HAIKU__"):
+    read = edit(esde.SETTINGS, "#if defined(__APPLE__)", "#if defined(__NEWOS__)")
+    with pytest.raises(ScanError, match=r"Settings\.cpp:\d+: #if names __NEWOS__"):
         esde.scan(read)
 
 
@@ -690,7 +731,7 @@ def test_build_version_and_input():
     assert scan.facts.build == Build("org.es_de.frontend", None, None)
     assert scan.facts.version == "3.5.0"
     assert scan.facts.input == Input("by_guid", None)
-    assert scan.where["build"] == f"{esde.CMAKE}:3"
+    assert scan.where["build"] == f"{esde.CMAKE}:7"
     assert scan.where["version"] == f"{esde.VERSION}:4"
     assert scan.where["input"].startswith(f"{esde.INPUT_MANAGER}:")
 

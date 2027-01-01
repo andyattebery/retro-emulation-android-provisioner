@@ -513,6 +513,30 @@ Rules:
   files RetroArch reads, `global_core_options` and `game_specific_options`, count in the run that writes them.
 - **Taking a raw key out of the config** leaves the app as it is, unless a setting goes to that key.
 
+### Finding a key
+
+`reap config keys <app>` lists the keys of an app reap has a stored scan of, a line for each: its file, its key path with `/` between the parts (a part that holds one itself is in quotes: `GCPad1/'Buttons/A'`), its menu and
+name on screen, and what it takes. A word after the app keeps the keys whose file, path, menu or name holds it, in any case:
+
+```
+$ reap config keys esde region
+esde: 2 of its 204 keys have 'region'; a key goes under apps.esde.raw.<file>
+
+es_settings.xml  ScraperRegion          SCRAPER > OTHER SETTINGS: REGION                                 eu (EUROPE, default), jp (JAPAN), us (USA), …
+es_settings.xml  ScraperRegionFallback  SCRAPER > OTHER SETTINGS: ENABLE FALLBACK TO ADDITIONAL REGIONS  true (default), false
+```
+
+- **A choice is shown as you'd type it,** with the app's name for it where that is another. `'no'` keeps its quotes, since YAML reads a bare `no` as false.
+- **A key with no choices shows the kind of value it takes:** text, a whole number, a path on the device. So does a list the app makes as it runs, such as ES-DE's start-up
+  system, and a slider, whose range isn't in the scan. Where the app's screen shows another unit than its file holds, the line says so: ES-DE's `ScreensaverTimer` takes
+  60000 for each minute.
+- **A key the app reads and never saves says so:** what you write there may last only until the app next saves ([writing.md](writing.md#the-file-route)).
+- **A file reap can't write is named in the last lines,** one in the app's own storage, as ARMSX2's settings are. A key with a name on screen is then yours to set in the app, and `plan` lists it; one
+  without says that reap can't set it.
+- **A key `raw` refuses says so,** with what to set instead, and a secret says the forms it takes. A secret's default isn't shown.
+- **What the scan hasn't got is said in the last lines:** how many of the app's keys have a name on screen, a menu and choices there. Only ES-DE's, ARMSX2's and
+  hakuX's scans have menus, and RetroArch's has neither names nor choices.
+
 ## A core's options
 
 A RetroArch core has options of its own, such as the Game Boy core's palettes. You name them for the core, or for one system on it:

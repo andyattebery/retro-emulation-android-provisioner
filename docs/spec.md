@@ -9,7 +9,8 @@ only summarises. How the code is organised is in [architecture.md](architecture.
 partly built, and so is copying your library (feature 15). Updated 2026-12-31.
 
 - **Declaring settings (12) is built:** `settings.json`, the default scheme, validation of settings, overrides, an app's own
-  keys, secrets by name, an account, ES-DE's theme, a core's options and `data_folder`, `reap config show` and `reap config options`.
+  keys, secrets by name, an account, ES-DE's theme, a core's options and `data_folder`, `reap config show`,
+  `reap config options` and `reap config keys`.
 - **Knowing each app's keys (13) is built for nine apps:** RetroArch, ES-DE, PPSSPP, melonDS, WatermelonDS, hakuX, ARMSX2,
   Dolphin and Flycast each have a scanner, a stored scan and a mapping. DuckStation and NetherSX2, with no public source,
   have a mapping that says every setting is by hand. Obtainium, which is no emulator, has a scanner and a stored scan too, and
@@ -262,7 +263,8 @@ checked, and on which device.
     configures every app reap has a mapping for. A setting with no default, such as whether the on-screen controls are
     drawn, is left to each app until you set it.
   - Each app, core and system can override the settings for itself (folders only per app). An app also takes its
-    own keys, which beat a setting that writes the same key.
+    own keys, which beat a setting that writes the same key. `reap config keys <app>` lists them, each with its choices, the app's name for it
+    and its menu, as far as the app's scan has them, and takes a word to look for. A value that isn't one of a key's choices is refused when the config loads.
   - A secret key, such as an app's password or Obtainium's GitHub token, takes the name of a secret and never the value: `secret:<name>` for an
     entry of `secrets.yaml`, `env:<NAME>` for an environment variable, `command:<command line>` for what a password manager's own
     command prints, or `none`. A value typed there is refused. `secrets.yaml` is beside `config.yaml`, and where your workspace
@@ -461,7 +463,7 @@ checked, and on which device.
 
 ## Commands
 
-`reap devices`, `reap config show`, `reap plan`, `reap apply`, `reap by-hand`, `reap pack`, `reap doctor`. See
+`reap devices`, `reap config show`, `reap config options`, `reap config keys`, `reap plan`, `reap apply`, `reap by-hand`, `reap pack`, `reap doctor`. See
 [cli.md](topics/cli.md). Maintainers also have `reap-scan` ([scanning.md](topics/scanning.md)).
 
 ## Maintenance
@@ -478,7 +480,7 @@ where the check points.
   what it decided. It reads the whole source only when a scanner problem says the release reshaped
   something the scanner relied on.
 - **What a scanner promises:** every key in the files it parses, and, where the app's storage mechanism
-  leaves a mark in source (Android's SharedPreferences), that no other file the release builds bears
+  leaves a mark in source (Android's SharedPreferences, or the calls that set one of ES-DE's keys), that no other file the release builds bears
   that mark: a file that does, and that the scanner neither parses nor lists as unread with a reason, is
   a scanner problem naming it. Each scanner states what it knows it doesn't read. A
   mechanism with no mark (an app's own files written through plain file APIs) is the residual: a key

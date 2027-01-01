@@ -383,7 +383,7 @@ secret:retroachievements  config.yaml top level` ([Secrets](#secrets)). So does 
 | `apps.<app>.install` | bool | `false` (`true` for Obtainium) | Install even when no enabled system uses this app. |
 | `apps.<app>.hold` | bool | `false` | Never upgrade this app. |
 | `apps.<app>.settings` | the keys of `settings` | none | Settings for this app only ([settings.md](settings.md#overrides-for-one-app-core-or-system)). |
-| `apps.<app>.raw` | map: file, then key path | none | The app's own keys ([settings.md](settings.md#an-apps-own-keys)). A secret one takes `secret:<name>`, `env:<NAME>`, `command:<command line>` or `none` ([Secrets](#secrets)). |
+| `apps.<app>.raw` | map: file, then key path | none | The app's own keys ([settings.md](settings.md#an-apps-own-keys)). `reap config keys <app>` lists them. A secret one takes `secret:<name>`, `env:<NAME>`, `command:<command line>` or `none` ([Secrets](#secrets)). |
 | `apps.esde.theme.name` | a theme's folder name | none: ES-DE keeps its own | The theme ES-DE uses ([settings.md](settings.md#es-des-theme)). |
 | `apps.esde.theme.<choice>` | a name the theme declares | none: ES-DE keeps its own | `<choice>` is `variant`, `color_scheme`, `font_size`, `aspect_ratio` or `transitions`; the last two also take `automatic` ([settings.md](settings.md#es-des-theme)). |
 | `apps.<app>.data_folder` | path, relative to `device.storage` unless it starts with `/` | none | The app's own data folder, for an app that lets it move ([settings.md](settings.md#an-apps-data-folder)). |

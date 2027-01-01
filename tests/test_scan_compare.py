@@ -186,6 +186,16 @@ def test_changed_written_as_per_game_and_keeps_foreign_are_reported():
     assert report.changed == ['key a.cfg speed: type "int" -> "enum", values null -> [{"value": "1", "label": "one"}], written_as null -> "{value} ({label})" (Config.cpp:16)']
 
 
+def test_a_choice_held_otherwise_and_a_number_shown_in_another_unit_are_reported():
+    def scan(**more):
+        keys = (Key("a.cfg", ("speed",), "enum", "1", values=(("1", None),), held_as=more.get("held_as")), Key("a.cfg", ("timer",), "int", label="After", scale=more.get("scale")))
+        return Scan(Facts(BUILD, "1.0", {"a.cfg": FILE}, None, keys))
+
+    stored = StoredScan("app", Source("https://example.invalid/app.git", "v1", "c1c1c1c1"), scan().facts)
+    assert compare("app", "v2", "c2c2c2c2", stored, scan(held_as="int", scale=1000), set()).changed == [
+        'key a.cfg speed: held_as null -> "int"', "key a.cfg timer: scale null -> 1000"]
+
+
 def test_a_changed_takes_is_reported():
     game = Place("file", format="ini", keys_from="a.cfg", takes="all", scope="game", layering="stack", at=(Alternative("app_external", "{game_id}.cfg"),))
     where = {key_item("a.cfg", ("speed",)): "Config.cpp:15", place_item("a.cfg"): "Paths.java:3", place_item("game"): "Paths.java:4", "build": "b:1", "version": "v:1"}

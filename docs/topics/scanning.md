@@ -98,10 +98,14 @@ there ([install.md](install.md#storage-access)).
 - **`written_as`,** for an enum the app writes with more than its value: a template over `{value}` and
   `{label}`, such as PPSSPP's `{value} ({label})`, which writes `3 (VULKAN)` and reads the value back from
   the leading number. The encoder writes the template; `values` keep the number.
+- **`held_as`,** for an enum in a file that names each value's type, `es_settings_xml`: `int`, where the app holds the choice as a whole number,
+  as ES-DE does its `ScreenRotate`. reap adds the key in that type's element. Left out for text.
+- **`scale`,** for a number the app's screen shows in another unit than its file holds: how many of the file's make one on the screen. `60000` for ES-DE's
+  `ScreensaverTimer`, set in minutes and kept in milliseconds. Only ES-DE's scanner gives it.
 - **`label`:** the app's own name for the key, where the source has one. Instructions use it.
 - **`menu_path`:** where in the app a key with a `label` is: the titles above it, from the settings' own down, such as
-  `["All Settings", "Renderer", "Display & Resolution"]`. Only ARMSX2's and hakuX's scanners give it; melonDS's and
-  WatermelonDS's, which read preference screens, don't.
+  `["All Settings", "Renderer", "Display & Resolution"]`. For ES-DE it's the entries you open from its main menu,
+  `["SCRAPER", "OTHER SETTINGS"]`. Only ES-DE's, ARMSX2's and hakuX's scanners give it; melonDS's and WatermelonDS's, which read preference screens, don't.
 - **`secret`:** `true` for a password, a token, a stream key or a user name, or for an address the app puts one in. reap never prints its value, and a config names it
   instead of holding it ([configuration.md](configuration.md#secrets)).
 - **`saved`:** `false` for a key the app reads from its file but never writes back. What a value written to
@@ -420,6 +424,38 @@ a device with the same reader. It passes over what ES-DE does: an entry with no 
 `all`, a font size or an aspect ratio it doesn't know, and a transition profile that animates no change of view or has the name of one of
 ES-DE's own. An empty file is a theme with no choices. The scanner checks that ES-DE still reads the file by
 those words.
+
+### ES-DE's menus
+
+ES-DE's settings are in `Settings.cpp`, which has each key's type and default. What a key is called, what it can be and where it is are in its menus, seven C++ files:
+`GuiMenu.cpp`, `GuiScraperMenu.cpp`, `GuiCollectionSystemsOptions.cpp`, `GuiScreensaverOptions.cpp`, `GuiMediaViewerOptions.cpp`,
+`GuiSystemStatusOptions.cpp` and `GuiGameImporter.cpp`. The reader (`reap.scan.apps.esdemenus`) takes the lines an Android build compiles, and for each key a menu sets finds:
+
+- **the control it is set from:** a list, a switch, a slider or a line of text. The code that saves the menu sets the key from the control, and that ties the two. A switch also has to
+  start from the same key, as it is;
+- **its `label`:** the text of the control's row, as the source has it, which is what a screen in US English shows;
+- **its `values`,** for a list: each choice's value and name. The file keeps the chosen value, or, for `ScraperFilter`, its number in the list. The default has to be one of them. The
+  sort orders are read from `FileSorts.cpp`, less the last two, which the menu leaves out;
+- **its `menu_path`:** the entries from the main menu down to the function that builds the control's menu.
+
+A list ES-DE makes as it runs has no `values`. The scanner names those keys: the theme's seven, the automatic and custom collections, the start-up system and the system the importer
+imports to. A key no menu sets, such as `ScraperConnectionTimeout`, keeps its type and default alone.
+
+**What stops the scan:**
+
+- a list with a choice the reader can't read, one that is there only sometimes, or a list used in a way that may add one, unless the scanner names its key; and a named list that has become one
+  it can read;
+- a saved value that may not be the choice itself, or a key with choices that the menus also set to something else;
+- a key set from something it can't tie to a control, two controls for one key, and a switch that starts from another key;
+- a control with no row, a row with a name that sets no key or two, and a row in a menu nothing opens, or that is opened two ways;
+- a default that isn't among the choices, a choice of a whole-number key that isn't one, and a key `Settings.cpp` doesn't have;
+- code where the reader doesn't look: in a menu's header, outside its class's methods, in a macro or in a file included inside a method.
+
+What it can't see: another source file that changes a menu's control, ES-DE's own controls doing something new with what they are given, and a choice the menu shows and then doesn't
+save.
+
+**Its sweep:** every C++ file under `es-app/src` and `es-core/src` that names `setBool`, `setInt`, `setFloat` or `setString`, the only way ES-DE sets a key, is one of the seven, or is
+listed in the scanner as no menu with the reason. A method in `Settings.h` the scanner doesn't know stops the scan too. A listed file that makes one of ES-DE's controls, or has a row or a save function, is a scanner problem all the same.
 
 ### `<app>.yaml`: the mapping
 
@@ -937,7 +973,7 @@ For each app:
 4. **Compare:**
    - **Newest against stored:**
      - a key or a place is New or Gone;
-     - a key's type, default, values, `values_from`, `written_as`, label, `menu_path`, `secret`, `saved`,
+     - a key's type, default, values, `values_from`, `written_as`, `held_as`, `scale`, label, `menu_path`, `secret`, `saved`,
        `per_game` or `list` Changed;
      - a place's kind, format, purpose, `keeps_foreign`, `made`, `at`, `moved_by`, marker, `holds`, scope,
        `keys_from`, `takes`, layering, `carries`, `written` or `read` Changed;
@@ -1459,7 +1495,7 @@ already in the cache, fails, so the commit is fetched again on every run.
 ## Keeping up with releases
 
 The scanners are the nightly run's eyes ([spec.md](../spec.md#maintenance)). The run is specified and not
-yet built; the sweep is built, in the Android readers, and so are two more, for Dolphin and for Obtainium.
+yet built; the sweep is built, in the Android readers, and so are three more, for Dolphin, for Obtainium and for [ES-DE's menus](#es-des-menus).
 
 **The nightly run** calls `reap-scan apps scan` for every app and reads the exit code and the report. It
 opens one issue per app and release, titled with the app and the release, holding the report, when:
@@ -1479,6 +1515,8 @@ not duplicated. `reap-scan models` isn't part of the run: it needs a device.
 | Scanner problem naming a getter or setter in a file the scanner reads only for its preferences opener | reads each file it names: each becomes a code file of the `Spec`; an unread entry doesn't clear it |
 | Scanner problem naming `settings.gradle.kts` or a source set: an `include` call the sweep can't read, an `includeBuild`, no `include` call, an included module with no source set, or a source set named neither built nor unbuilt | reads the build files at the release: names the set in the `Spec`'s `built` or `unbuilt` list, or fixes the sweep's include reading |
 | Scanner problem naming a row, a part, a title or a setting of a settings screen (ARMSX2, hakuX) | reads it at that line, and teaches the scanner its shape, or lists it with the reason: a row it can't read, a part in another file or a setting with no row in `LEFT`; ARMSX2's setting of more than one value in `SEVERAL`, which leaves its key out; hakuX's choice whose values alone can't be read in `NO_VALUES`, so that its key keeps the label; a part that shows no setting and no title in `PLAIN` (ARMSX2) or `PARTS` (hakuX). For a row that may not be there, it finds out when it is: one that waits for another setting goes in `SOMETIMES` (ARMSX2), hakuX's goes in `LEFT`, and any other of ARMSX2's has to be taught to the scanner |
+| Scanner problem naming a file that sets a key and is neither a menu the scanner parses nor listed as none (ES-DE) | reads the file: a menu joins the files the reader parses, and any other is listed with its reason |
+| Scanner problem naming a key, a control, a choice or a row of ES-DE's menus | reads the menu at that line, and teaches the reader its shape. A list ES-DE now makes as it runs joins the ones named in the scanner, and one it no longer makes so leaves them |
 | Scanner problem saying a property isn't one key read and written as it is (hakuX) | reads its getter and setter: where the screen shows something other than what the file holds, the row goes in `LEFT`, or the scanner learns the change |
 | Scanner problem about an app's binds file (hakuX, melonDS, WatermelonDS): its name or folder, the inputs, a default bind, an input's name on the screen, or a line saying what the app has where there is no file | reads that code at the release, and teaches the scanner its new shape. Where an input no longer starts as the same binds on any pad, its key loses its default. Then it checks the `slots` and `where` of the app's `binds` block |
 | Scanner problem about an app's settings copy (ARMSX2): its name or folder, the keys it carries, any change to a function that writes it, or a setting the app no longer gives its own default | reads that code at the release, and teaches the scanner its new shape. Where the app no longer writes the copy, the place goes |
