@@ -7,13 +7,13 @@ one app's files and the rest of its work, is what the step, `scoped` and `moving
 from __future__ import annotations
 
 import shlex
-import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from reap.appdata import Facts, Key, Mapping, find_key, same_value
 from reap.device.adb import DeviceLike, MissingFile
+from reap.device.staged import staged
 from reap.errors import DeviceError
 from reap.library.step import ArtworkFolder
 from reap.run import Asked
@@ -30,6 +30,11 @@ def shown_name(place: str, path: str, scoped: Scoped | None, whole: bool = False
     if scoped is None:
         return path.rsplit("/", 1)[-1] if whole else place
     return "/".join(path.split("/")[-2:])
+
+
+def held_secret(current: str | None) -> str:
+    """All reap says, or keeps, of what an app has for a secret that isn't yours: never the value (writing.md#secrets)."""
+    return "(absent)" if current is None else "(another)" if current else "(empty)"
 
 
 @dataclass(frozen=True)
@@ -60,7 +65,7 @@ class Recorded:
 @dataclass
 class FileWork:
     """One of an app's files with keys to change. `old` holds each changed key's value in the file now (None: absent),
-    for `plan`'s lines, and `secret` the changed keys whose values never print; `present` is whether the file is
+    for `plan`'s lines, and `secret` the changed keys whose values never print: `old` holds `held_secret` for one; `present` is whether the file is
     there. `scoped` names which of a scoped place's files it is: one that isn't there is created. `whole` is the file's
     every byte, for a file that is written whole and never key by key (a shader preset): its changes are then what
     `plan` lists, and `was` the bytes of the file the decision to write was made on, None for one that wasn't there.
@@ -91,7 +96,7 @@ class FileWork:
         for change in self.changes:
             old = self.old.get(change.key)
             was = "(absent)" if old is None else repr(old)
-            was, now = ("(secret)", "(secret)") if change.key in self.secret else (was, repr(change.value))
+            was, now = (old, "(secret)") if change.key in self.secret else (was, repr(change.value))
             why = f"   ({change.why})" if change.why is not None else ""
             shown = f"{self.shown} (new)" if self.options is not None and self.created else self.shown
             got.append(f"  {'set':<16} {app:<14} {shown:<24} {'/'.join(change.key):<30} {was} -> {now}{why}")
@@ -144,7 +149,7 @@ class AppWork:
     maps a core options file to its options that are as wanted already and aren't on record so: `plan` lists it and `apply` records
     them. `in_effect` maps each options file's path to the options in effect for it, each with whether you typed it for that file, and `right`
     holds the paths of those that need nothing written: all is as the config wants. `arriving` holds the system files your library is
-    about to bring, which count as there, and those that are late, which don't."""
+    about to bring, which count as there, and those that are late, which don't. `left` are the copies a stopped run left beside the app's files."""
 
     key: str
     package: str
@@ -178,6 +183,7 @@ class AppWork:
     in_effect: dict[str, dict[str, bool]] = field(default_factory=dict)
     right: set[str] = field(default_factory=set)
     arriving: Arriving = field(default_factory=Arriving)
+    left: list[str] = field(default_factory=list)
 
 
 def _lost(dev: DeviceLike) -> bool:
@@ -210,6 +216,7 @@ class Reads:
         self._exists: dict[str, bool] = {}
         self._located: dict[tuple, Located] = {}
         self._docs: dict[tuple[str, Scoped | None], Document | None] = {}
+        self.scoped_files: dict[str, str] = {}  # each scoped place's file read so far: its path, and its place
 
     def exists(self, path: str) -> bool:
         if path not in self._exists:
@@ -244,6 +251,8 @@ class Reads:
         shown = shown_name(file, path, scoped)
         try:
             self._docs[(file, scoped)] = parse(self.facts.places[file].format, self.dev.read(path))
+            if scoped is not None:
+                self.scoped_files[path] = file
         except MissingFile:  # not there, or there and unreadable: only the first is absent
             if self.exists(path):
                 self.problems[shown] = f"{self.app}: {shown} is at {path}, but reap can't read it"
@@ -287,11 +296,12 @@ def _first_lines(dev: DeviceLike, file: FileWork) -> bytes:
 
 
 def rewrite(
-    dev: DeviceLike, file: FileWork, facts: Facts, original: Path, tmp: Path, writing: Callable[[], None] = lambda: None
+    dev: DeviceLike, file: FileWork, facts: Facts, original: Path, tmp: Path, keep: Callable[[bytes], bytes],
+    writing: Callable[[], None] = lambda: None,
 ) -> str | None:
-    """The file read again and kept at `original` the first time (reap never overwrites an original), its managed keys
-    changed, or, for a file written `whole`, its every byte replaced, pushed beside the old one as `<path>.reap-tmp`,
-    copied into the old one and the copy removed, then read back. A file written whole is written only over the bytes
+    """The file read again and kept at `original` the first time, as `keep` gives it (reap never overwrites an original), its managed keys
+    changed, or, for a file written `whole`, its every byte replaced, pushed by way of `tmp` beside the old one as `<path>.reap-tmp`,
+    copied into the old one and read back, and the copy removed whether or not that worked (reap.device.staged). A file written whole is written only over the bytes
     it was decided on (`was`); another is a FormatError, and the file is left. A scoped file that wasn't there when the
     work was planned, and still isn't, starts empty, or a core options file as another (`_first_lines`), and is created,
     with no original to keep; one that appeared since (closing the app can write it) is read like any other. `writing` is
@@ -307,32 +317,22 @@ def rewrite(
     doc = parse(file.format, data)
     if not created and not original.exists():
         original.parent.mkdir(parents=True, exist_ok=True)
-        original.write_bytes(data)
+        original.write_bytes(keep(data))
     if file.whole is None:
         for change in file.changes:  # a place that takes another file's keys has no stored keys of its own: no key_type
             stored = find_key(facts, file.place, change.key)
             doc.set(change.key, change.value, key_type=stored.type if stored is not None else None)
     pushed = file.whole if file.whole is not None else doc.render()
-    tmp.mkdir(parents=True, exist_ok=True)
-    # Closed before the push and removed after it: Windows can't reopen a file that is deleted on close.
-    with tempfile.NamedTemporaryFile(dir=tmp, delete=False) as handle:
-        handle.write(pushed)
-    local = Path(handle.name)
-    staged = f"{file.path}.reap-tmp"
-    try:
-        dev.push(local, staged)
-    finally:
-        local.unlink(missing_ok=True)
     # Copied into the file, not moved over it: cp writes into the file that is there, which keeps the app's owner and
     # mode, where a file adb creates belongs to the shell user and the app can't write it back (devices.md, open
     # check 13). No -f: with it, cp deletes a file it can't open for writing and makes a new one, the shell user's;
     # without it, that file fails. A file read above is there; a created scoped file isn't, and cp makes it: it is the
     # shell user's, and whether the app can save over it is the device step's check. The app is closed, so it never
     # reads half a file.
-    writing()
-    dev.shell(f"cp {shlex.quote(staged)} {shlex.quote(file.path)}")
-    dev.shell(f"rm -f {shlex.quote(staged)}")
-    data = dev.read(file.path)
+    with staged(dev, pushed, file.path, tmp) as copy:
+        writing()
+        dev.shell(f"cp {shlex.quote(copy)} {shlex.quote(file.path)}")
+        data = dev.read(file.path)
     if data == pushed:
         return None
     if file.whole is not None:

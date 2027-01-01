@@ -817,6 +817,7 @@ def test_secrets_are_matched_by_whole_suffix():
     assert s[(CFG, ("cheevos_password",))].secret is True
     assert s[(CFG, ("video_smooth",))].secret is False
     assert retroarch.is_secret("netplay_password") and retroarch.is_secret("twitch_stream_key")
+    assert retroarch.is_secret("video_stream_url")  # the service's address with the stream key at its end
     assert not retroarch.is_secret("netplay_show_passworded")
 
 

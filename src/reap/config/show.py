@@ -65,19 +65,15 @@ def _unused(path: tuple[str, ...], resolved: Resolved) -> bool:
 
 def render(
     resolved: Resolved,
-    secret: set[tuple[str, ...]] | frozenset[tuple[str, ...]] = frozenset(),
     answers: Mapping[tuple[str, ...], str] = MappingProxyType({}),
     unused: Collection[tuple[str, ...]] = (),
 ) -> str:
-    """One row per leaf, and one for each block of a model's facts: its path, its value, and the tier that set it. A path in
-    `secret` (a raw key the stored scan marks secret: reap.config.settings.secret_paths) shows (secret) in place of
-    its value. `answers` is what a value reap works out comes to (reap.settings.rules.answers), shown after it. `unused` is the
+    """One row per leaf, and one for each block of a model's facts: its path, its value, and the tier that set it. A
+    secret shows as your config has it, which is its name. `answers` is what a value reap works out comes to (reap.settings.rules.answers), shown after it. `unused` is the
     systems' options that do nothing (reap.config.options.unused_options)."""
     rows = []
     for path, value in _leaves(resolved.values):
-        if path in secret:
-            text = "(secret)"
-        elif path in MODEL_ROWS:
+        if path in MODEL_ROWS:
             text = MODEL_ROWS[path](value)
         else:
             text = _text(value) + (" (unused)" if path in unused or _unused(path, resolved) else "")

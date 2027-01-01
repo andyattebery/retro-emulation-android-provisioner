@@ -30,6 +30,10 @@ class LibraryError(ReapError):
     """Your copy tool couldn't be started, or its answer isn't a report reap can go by."""
 
 
+class SecretError(ReapError):
+    """A secret your config names can't be looked up. Its text never holds the secret, nor text of a file or a command that may."""
+
+
 class CacheError(ReapError):
     """A file in reap's download cache can't be read or written."""
 

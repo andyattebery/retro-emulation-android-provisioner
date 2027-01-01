@@ -19,7 +19,7 @@
 | `reap apply [-d DEVICE \| --all] [--yes] [--reimport] [--reinstall-cores] [--move-files] [--no-library]` | Prints the plan, asks for confirmation, then carries it out, printing what each step did as it ends ([install.md](install.md#order-of-an-apply)). |
 | `reap by-hand [-d DEVICE \| --all] [--no-library]` | Lists everything there is for you to do on the device, by app. It changes nothing on the device, and doesn't record what it lists ([writing.md](writing.md#what-is-yours-to-do)). It works out the same plan as `reap plan`, so it takes as long. |
 | `reap pack [-d DEVICE] [--resolve]` | Shows the pack release for the device and its number of entries. With `--resolve`, it resolves every app the device needs to its APK URL and version, without installing anything ([pack.md](pack.md)). |
-| `reap doctor` | Checks `adb` (present, version), connected and authorized devices, access to the GitHub API and the libretro buildbot, the GitHub rate limit remaining, the workspace (`config.yaml` parses, `extra-apks/` exists), and that your copy tool starts, when your config names one ([library.md](library.md#reap-doctor)). |
+| `reap doctor` | Checks `adb` (present, version), connected and authorized devices, access to the GitHub API and the libretro buildbot, the GitHub rate limit remaining, the workspace (`config.yaml` parses, `extra-apks/` exists), your [secrets](configuration.md#secrets) (`secrets.yaml` can be read and has each name your config uses, each environment variable is set, and each command's program is there; it runs none of them), and that your copy tool starts, when your config names one ([library.md](library.md#reap-doctor)). |
 
 `apply` options:
 
@@ -67,7 +67,8 @@ The workspace is the folder reap works in. It is the current directory unless yo
 | path | what | committed? |
 |---|---|---|
 | `config.yaml` | your config ([configuration.md](configuration.md)). Optional: without it a device gets the systems its chipset's profile picks ([defaults.md](defaults.md#chipset-profiles)), and one with no such profile gets only Obtainium and any extra APKs | your choice |
+| `secrets.yaml` | the secrets your config names ([configuration.md](configuration.md#secrets)). Optional | never: reap refuses to read it where git doesn't ignore it |
 | `extra-apks/` | APKs you supply ([install.md](install.md#extra-apks)) | never |
 | `var/` | cache and per-device state ([install.md](install.md#state-and-cache)) | never |
 
-If you keep your workspace in git, add `extra-apks/` and `var/` to `.gitignore`.
+If you keep your workspace in git, add `secrets.yaml`, `extra-apks/` and `var/` to `.gitignore`.

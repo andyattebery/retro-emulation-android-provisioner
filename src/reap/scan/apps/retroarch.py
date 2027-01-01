@@ -101,7 +101,7 @@ _KIND = re.compile(r"(?:config_(?:set|get)_|CONFIG_GET_|SETTING_)(int|uint|uint6
 _FUNCTION = re.compile(r"^[A-Za-z_][\w \t\*]*?\b(\w+)\s*\([^;]*$")
 _DEFINE = re.compile(r"^\s*#\s*define\s+(DEFAULT_\w+)\s+(.+?)\s*$")
 _LITERAL = re.compile(r'^(true|false|-?\d+(?:\.\d+)?f?|"[^"]*")$')
-_SECRET = re.compile(r"_(password|token|stream_key|username)$")
+_SECRET = re.compile(r"_(password|token|stream_key|stream_url|username)$")
 _MAKE_SET = re.compile(r"^(?:(?:export|override)\s+)*(\w+)\s*(:=|\+=|\?=|=)\s*(.*)$")
 _MAKE_COMMENT = re.compile(r"(?<!\\)#.*$")
 _MAKE_IF = re.compile(r"^(ifeq|ifneq)\s*\(\s*\$\((\w+)\)\s*,([^,()$]*)\)$")
@@ -155,7 +155,8 @@ def newest(cache: GitCache) -> Release:
 
 
 def is_secret(key: str) -> bool:
-    """A password, token, stream key or user name, matched by whole suffix: netplay_show_passworded isn't one."""
+    """A password, token, stream key or user name, matched by whole suffix: netplay_show_passworded isn't one. So is the address of a stream:
+    RetroArch makes it from the service's own and the stream key, and saves it (recording_driver_update_streaming_url)."""
     return _SECRET.search(key) is not None
 
 

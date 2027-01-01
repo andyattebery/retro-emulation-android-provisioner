@@ -4,10 +4,12 @@ them over the settings that write the same keys. Nothing here names an app."""
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from typing import Any
 
-from reap.appdata import Facts, Key, StoredScan, find_key, raw_text, same_value, text
+from reap.appdata import Facts, Key, StoredScan, check_raw_value, find_key, raw_text, same_value, text
+from reap.config.secrets import NONE
+from reap.errors import SecretError
 from reap.settings.wanted import Instruction, KeyChange, Note
 
 
@@ -20,6 +22,41 @@ def _keys(level: dict, facts: Facts, file: str, prefix: tuple[str, ...] = ()) ->
             yield path, key, value
         elif isinstance(value, dict):
             yield from _keys(value, facts, file, path)
+
+
+def with_secrets(
+    app: str, raw: dict[str, dict] | None, stored: StoredScan | None, look_up: Callable[[str], str]
+) -> tuple[dict[str, dict], list[str]]:
+    """`apps.<app>.raw` with each secret its config names looked up, and a problem for each that can't be had or that its file can't hold
+    (docs/topics/configuration.md#secrets), which names the key and never the value. That key is left out, as one that says `none` is."""
+    problems: list[str] = []
+
+    def filled(level: dict, file: str, prefix: tuple[str, ...]) -> dict:
+        got = {}
+        for name, value in level.items():
+            path = (*prefix, name)
+            key = find_key(stored.facts, file, path)
+            if key is None and isinstance(value, dict):
+                got[name] = filled(value, file, path)
+            elif key is None or not key.secret:
+                got[name] = value
+            elif value == NONE:
+                continue
+            elif _is_private(stored.facts, file) and key.label is None:
+                got[name] = value  # a key reap can only say it can't write, so its value is asked of nobody
+            else:
+                try:
+                    found = look_up(value)
+                    why = check_raw_value(key, found, stored.facts.places[file].format)
+                except SecretError as exc:
+                    why = str(exc)
+                if why is None:
+                    got[name] = found
+                else:
+                    problems.append(f"{app}: apps.{app}.raw.{file}.{'.'.join(path)}: {why}")
+        return got
+
+    return {file: filled(level, file, ()) for file, level in (raw or {}).items()}, problems
 
 
 def _is_private(facts: Facts, file: str) -> bool:
@@ -48,7 +85,7 @@ def _by_hand(app: str, file: str, path: tuple[str, ...], key: Key, value: Any, w
 
 
 def raw_wanted(app: str, raw: dict[str, dict] | None, stored: StoredScan | None) -> list[KeyChange | Instruction | Note]:
-    """`apps.<app>.raw`, checked as the config loaded: what each key asks for, in the config's order."""
+    """`apps.<app>.raw`, checked as the config loaded and its secrets looked up (`with_secrets`): what each key asks for, in the config's order."""
     got: list[KeyChange | Instruction | Note] = []
     for file, level in (raw or {}).items():
         for path, key, value in _keys(level, stored.facts, file):

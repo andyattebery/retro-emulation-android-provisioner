@@ -457,9 +457,9 @@ def test_a_refused_copy_fails_that_file_leaves_it_as_it_was_and_the_next_app_is_
     assert b.step.apply(b.run, plan, b.earlier) == REFUSED_CFG
     cmds = b.dev.commands
     copy = cmds.index(f"cp {CFG_PATH}.reap-tmp {CFG_PATH}")
-    assert cmds[copy + 1] == "true" and f"rm -f {CFG_PATH}.reap-tmp" not in cmds  # the probe: the device answers
+    assert cmds[copy + 1 : copy + 3] == [f"rm -f {CFG_PATH}.reap-tmp", "true"]  # its copy goes; the probe: the device answers
     assert b.dev.remote_files[CFG_PATH] == CFG  # neither written nor replaced
-    assert f"{CFG_PATH}.reap-tmp" in b.dev.remote_files  # the copy stays behind (tasks/backlog.md)
+    assert f"{CFG_PATH}.reap-tmp" not in b.dev.remote_files
     assert b"Pause = 10-109:10-99\n" in b.dev.remote_files[f"{system}/controls.ini"]
 
 
@@ -1134,7 +1134,7 @@ def test_a_file_that_cannot_be_parsed_fails_that_file_only(nova, tmp_path):
     nova.earlier["apps"] = StepPlan("apps", data=AppsPlan((*nova.earlier["apps"].data, esde)))
     nova.run.installed = installed_packages(nova.dev)
     plan = nova.step.plan(nova.run, nova.earlier)
-    assert plan.failed and plan.problems == ["esde: es_settings.xml: es_settings_xml: can't follow line 2: <root>"]
+    assert plan.failed and plan.problems == ["esde: es_settings.xml: es_settings_xml: can't follow line 2"]
     assert not any("es_settings.xml" in l for l in plan.lines) and len(set_lines(plan)) == 13  # RetroArch's lines
     assert plan.lines[-1] == "  warning          writing settings closes retroarch: save any game in progress first"
     outcomes = nova.step.apply(nova.run, plan, nova.earlier)
@@ -1229,8 +1229,8 @@ def test_a_lost_device_fails_the_file_and_marks_the_rest_not_attempted(tmp_path)
     def gone(command):
         raise DeviceError(lost)
 
-    b.dev.on("cp ", gone)
-    b.dev.on("true", gone)  # the probe: the device doesn't answer either
+    for command in ("cp ", "rm -f ", "true"):  # the last is the probe: the device doesn't answer either
+        b.dev.on(command, gone)
     outcomes = b.step.apply(b.run, plan, b.earlier)  # returns: the next step's installed_packages stops the device
     assert outcomes == [
         Outcome(False, f"fakeapp: a.ini: {lost}"),
@@ -1238,7 +1238,9 @@ def test_a_lost_device_fails_the_file_and_marks_the_rest_not_attempted(tmp_path)
         Outcome(False, f"fakeapp: {PICK_FAKE_SAVES}: {NOT_ATTEMPTED}"),  # its instruction doesn't vanish
         Outcome(False, f"retroarch: {NOT_ATTEMPTED}"),
     ]
-    assert b.dev.commands[-2:] == [f"cp {FAKE_FILES}/a.ini.reap-tmp {FAKE_FILES}/a.ini", "true"]  # nothing sent after
+    assert b.dev.commands[-3:] == [
+        f"cp {FAKE_FILES}/a.ini.reap-tmp {FAKE_FILES}/a.ini", f"rm -f {FAKE_FILES}/a.ini.reap-tmp", "true",
+    ]  # nothing sent after
     assert b.run.state.listed("fakeapp") == {}
 
 
@@ -1288,7 +1290,7 @@ def test_a_secret_key_prints_as_secret(tmp_path):
     b = fakeapp_bench(tmp_path, secret=True)
     plan = b.step.plan(b.run, b.earlier)
     [layout] = [l for l in set_lines(plan) if key_of(l) == "Input/Layout"]
-    assert layout.endswith(" (secret) -> (secret)") and "'1'" not in layout and "'0'" not in layout
+    assert layout.endswith(" (another) -> (secret)") and "'1'" not in layout and "'0'" not in layout
     assert any(key_of(l) == "Hotkeys/Menu" and l.endswith("'0' -> '99'") for l in set_lines(plan))  # not secret
 
 
@@ -1373,7 +1375,7 @@ def test_rewrite_creates_a_scoped_file_and_keeps_no_original(tmp_path, nova):
     path = f"{STORAGE}/RetroArch/config/Snes9x/Snes9x.cfg"
     file = FileWork("core_override", path, "retroarch_cfg", [KeyChange("core_override", ("input_player1_a_btn",), "97", "bind south", scoped=Scoped(library_name="Snes9x"))], present=False, scoped=Scoped(library_name="Snes9x"))
     sent, read = len(nova.dev.commands), len(nova.dev.reads)
-    assert rewrite(nova.dev, file, Apps().stored("retroarch").facts, tmp_path / "orig", tmp_path / "tmp") is None
+    assert rewrite(nova.dev, file, Apps().stored("retroarch").facts, tmp_path / "orig", tmp_path / "tmp", bytes) is None
     assert nova.dev.remote_files[path] == b'input_player1_a_btn = "97"\n' and not (tmp_path / "orig").exists()
     assert nova.dev.commands[sent:] == [f"cp {path}.reap-tmp {path}", f"rm -f {path}.reap-tmp"]  # cp makes the file
     assert nova.dev.reads[read:] == [path]  # the read-back only
@@ -1381,7 +1383,7 @@ def test_rewrite_creates_a_scoped_file_and_keeps_no_original(tmp_path, nova):
 
 def test_rewrite_reads_a_scoped_file_that_appeared_since_it_was_planned(tmp_path, nova):  # closing the app made it
     nova.dev.remote_files[SNES9X_CFG] = b'video_driver = "gl"\n'
-    assert rewrite(nova.dev, core_file(SNES9X, False), Apps().stored("retroarch").facts, tmp_path / "orig", tmp_path / "tmp") is None
+    assert rewrite(nova.dev, core_file(SNES9X, False), Apps().stored("retroarch").facts, tmp_path / "orig", tmp_path / "tmp", bytes) is None
     assert nova.dev.remote_files[SNES9X_CFG] == b'video_driver = "gl"\ninput_player1_a_btn = "97"\n'
     assert (tmp_path / "orig").read_bytes() == b'video_driver = "gl"\n'  # read like any file: its original kept
 

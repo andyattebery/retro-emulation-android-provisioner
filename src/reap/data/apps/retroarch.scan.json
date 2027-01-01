@@ -5531,7 +5531,7 @@
     {"file": "retroarch.cfg", "key": ["video_stream_port"], "type": "int"},
     {"file": "retroarch.cfg", "key": ["video_stream_quality"], "type": "int"},
     {"file": "retroarch.cfg", "key": ["video_stream_scale_factor"], "type": "int", "default": "1"},
-    {"file": "retroarch.cfg", "key": ["video_stream_url"], "type": "path"},
+    {"file": "retroarch.cfg", "key": ["video_stream_url"], "type": "path", "secret": true},
     {"file": "retroarch.cfg", "key": ["video_swap_interval"], "type": "int", "default": "1"},
     {"file": "retroarch.cfg", "key": ["video_threaded"], "type": "bool", "default": "false"},
     {"file": "retroarch.cfg", "key": ["video_use_metal_arg_buffers"], "type": "bool"},

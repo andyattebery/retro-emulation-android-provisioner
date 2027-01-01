@@ -450,8 +450,8 @@ Rules:
   error, with the closest known key suggested, as for every other key
   ([configuration.md](configuration.md#validation)). A value is checked against the key's type, and against
   its values when it's an enum.
-- **Secrets:** a key the stored scan marks `secret`, such as a password, is never printed. `plan` and
-  `reap config show` show `(secret)` in its place.
+- **Secrets:** a key the stored scan marks `secret`, such as a password, takes the name of a secret and never the value:
+  `cheevos_password: secret:retroachievements` ([configuration.md](configuration.md#secrets)). `plan` shows `(secret)` for it.
 - **Written as a setting is:** where adb can write the file, `plan` lists the key old → new; one the app keeps in private
   storage is an instruction ([writing.md](writing.md#an-apps-own-keys)).
 - **A raw key beats a setting that writes the same key,** and `plan` names both. Where the setting's value is yours, `plan`

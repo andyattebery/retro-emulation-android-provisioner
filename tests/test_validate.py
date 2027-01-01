@@ -182,7 +182,7 @@ def test_a_key_written_twice_is_an_error(tmp_path):
     (tmp_path / "config.yaml").write_text(
         "systems:\n  nintendo_snes: {enabled: true}\nsystems:\n  nintendo_ds: {enabled: true}\n", encoding="utf-8"
     )
-    with pytest.raises(ConfigError, match="`systems` appears twice"):
+    with pytest.raises(ConfigError, match=r"config\.yaml: not valid YAML: a key appears twice in the same map: line 3, column 1$"):
         load_user(tmp_path / "config.yaml", IDS)
 
 
@@ -190,6 +190,44 @@ def test_a_key_that_is_a_list_is_a_config_error(tmp_path):
     (tmp_path / "config.yaml").write_text("? [systems, apps]\n: 1\n", encoding="utf-8")
     with pytest.raises(ConfigError, match="not valid YAML"):
         load_user(tmp_path / "config.yaml", IDS)
+
+
+@pytest.mark.parametrize("line, place", [
+    ("x: *hunter2", "line 2, column 4"), ("x: hunter2: y", "line 2, column 11"), ("x: !hunter2 y", "line 2, column 4"), ("x: '\\hunter2", "line 3, column 1"),
+    ('x: "\\hunter2"', "line 2, column 6"), ("x: !!int hunter2", "line 2, column 4"), ("x: 2026-02-30", "line 2, column 4"),
+    ("x: us\n  cheevos_password:hunter2", "line 2, column 4"),
+    ("x: hunter2\x07", "line 2, column 11"), ("hunter2: 1\nhunter2: 2", "line 3, column 1"), ("? [hunter2]\n: 1", "line 2, column 3"),
+])
+def test_a_yaml_error_gives_the_place_and_never_the_line(tmp_path, line, place):
+    (tmp_path / "config.yaml").write_text(f"a: 1\n{line}\n", encoding="utf-8")
+    with pytest.raises(ConfigError) as info:
+        load_user(tmp_path / "config.yaml", IDS)
+    message = str(info.value)
+    assert "config.yaml: not valid YAML: " in message and message.endswith(place) and "hunter2" not in message
+
+
+def test_a_secret_in_a_profile_is_refused_as_at_the_top():
+    message = problems({"profiles": [{"name": "a", "match": {"model": "X"}, "apps": {"esde": {"raw": {"es_settings.xml": {"UIMode_passkey": "hunter2"}}}}}]})
+    assert "es_settings.xml.UIMode_passkey: this key is a secret" in message and "hunter2" not in message
+
+
+@pytest.mark.parametrize("config, says", [
+    ("apps: {retroarch: {raw: {retroarch.cfg: {cheevos_password:hunter2}}}}", "retroarch.cfg: `cheevos_password` needs a colon and a space after it"),
+    ("apps: {retroarch: {raw: {retroarch.cfg: {cheevos_password = hunter2}}}}", "retroarch.cfg: `cheevos_password` needs a colon and a space after it"),
+    ("apps: {retroarch: {raw: {retroarch.cfg: {cheevos_password hunter2}}}}", "an unknown key with nothing after it (did you mean `cheevos_password`?)"),
+    ("apps: {retroarch: {raw: {retroarch.cfg: {cheevos_password, hunter2}}}}", "retroarch.cfg: an unknown key with nothing after it"),
+    ("apps:\n  retroarch:\n    raw:\n      retroarch.cfg:\n        cheevos_password:\n        hunter2: x", "retroarch.cfg: an unknown key"),
+    ("apps: {retroarch: {raw: {cheevos_password:hunter2}}}", "apps.retroarch.raw: `cheevos_password` needs"),
+    ("apps: {retroarch: {cheevos_password:hunter2}}", "apps.retroarch: `cheevos_password` needs"),
+    ("apps: {cheevos_password:hunter2}", "apps: a name with no map after it"), ("apps: {hunter2}", "apps: a name with no map after it"),
+    ("settings: {cheevos_password:hunter2}", "settings: `cheevos_password` needs"), ("cheevos_password:hunter2: x", "top level: `cheevos_password` needs"),
+    ("settings: {folders: {cheevos_password:hunter2}}", "settings.folders: `cheevos_password` needs"),
+])
+def test_a_secret_that_a_slip_makes_a_name_is_not_quoted(tmp_path, config, says):
+    (tmp_path / "config.yaml").write_text(f"{config}\n", encoding="utf-8")
+    with pytest.raises(ConfigError) as info:
+        load_user(tmp_path / "config.yaml", IDS)
+    assert says in str(info.value) and "hunter2" not in str(info.value)
 
 
 def test_a_config_that_cannot_be_read_is_a_config_error(tmp_path):
@@ -364,12 +402,12 @@ def test_a_raw_string_with_a_line_break_is_refused_on_a_line_format():
     ("watermelonds", "controller_config.json", {"PAUSE": "15-,0-"},
      "PAUSE: reap can't write this file, and the app's screens show no such value; set"
      " apps.watermelonds.settings.controls.layout or apps.watermelonds.settings.hotkeys"),
-    ("ppsspp", "ppsspp.ini", {"SystemParam": {"NickName": " x"}},
-     "SystemParam.NickName: a value in an INI file can't start or end with a space"),
+    ("ppsspp", "ppsspp.ini", {"General": {"RemoteISOSubdir": " x"}},
+     "General.RemoteISOSubdir: a value in an INI file can't start or end with a space"),
     ("retroarch", "retroarch.cfg", {"netplay_nickname": 'a"b'},
      "netplay_nickname: a value in this file can't hold a double quote"),
     ("retroarch", "retroarch.cfg", {"input_player1_l2_axis": 6}, "input_player1_l2_axis: expected an axis and its way as text"),
-    ("retroarch", "retroarch.cfg", {"cheevos_password": 1234}, "cheevos_password: expected text; YAML changes"),
+    ("retroarch", "retroarch.cfg", {"cheevos_password": 1234}, "cheevos_password: this key is a secret, so its value can't be in this file"),
     ("retroarch", "retroarch.cfg", {"netplay_nickname": True}, "netplay_nickname: expected text; YAML changes"),
     ("flycast", "pad_map", {"btn_z": "109,109"}, "btn_z: expected an input, such as 109 or 18+, or different ones joined by commas"),
     ("flycast", "pad_map", {"btn_z": "start"}, "btn_z: expected an input, such as 109 or 18+, or different ones joined by commas"),

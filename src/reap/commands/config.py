@@ -7,7 +7,6 @@ from reap.commands.common import add_device_options, load_configs, select
 from reap.config.card import put_on_card
 from reap.config.options import listing, options_of, unused_options
 from reap.config.resolve import resolve
-from reap.config.settings import secret_paths
 from reap.config.show import render
 from reap.config.validate import no_options
 from reap.errors import ConfigError
@@ -47,6 +46,5 @@ def _show(ctx, args) -> int:
             file=ctx.err,
         )
     worked_out = answers(resolved, builtin.settings, builtin.apps)
-    secret, unused = secret_paths(resolved.values, builtin.apps), unused_options(resolved.values, builtin.apps)
-    print(render(resolved, secret, worked_out, unused), file=ctx.out)
+    print(render(resolved, worked_out, unused_options(resolved.values, builtin.apps)), file=ctx.out)
     return 0

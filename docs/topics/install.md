@@ -298,7 +298,8 @@ var/
   devices/<serial>/state.json      what reap did to this device
   devices/<serial>/library.json    what your copy tool last had left to copy, and its speed (library.md)
   devices/<serial>/library.lock    held while a copy runs (library.md)
-  devices/<serial>/originals/<package>/<path>   files as they were before reap first changed them (writing.md)
+  devices/<serial>/originals/<package>/<path>   files as they were before reap first changed them, less their secrets (writing.md)
+  tmp/<serial>/                    a settings file on its way to the device, while it's written (writing.md)
   sources/<host>/<owner>/<repo>    bare git caches for reap-scan, on a maintainer's computer only (scanning.md)
   sources/apks/<sha256>.apk        APKs reap-scan shaders downloaded, with index.json, URL → sha256 (scanning.md)
 ```
@@ -316,7 +317,7 @@ var/
   what Obtainium's list lacked of them ([obtainium.md](obtainium.md#reading-the-list-back));
 - the settings step's four sections: `settings` (the instructions it listed), `places` (where it found
   each place), `presets` (the shader presets it wrote) and `options` (the cores' options it wrote or found right); their fields are in
-  [writing.md](writing.md#what-reap-records).
+  [writing.md](writing.md#what-reap-records). No secret is in it ([writing.md](writing.md#secrets)).
 
 For apps, the device is the source of truth; `state.json` records what reap did. Files are written
 atomically (write a temporary file, then rename it). `var/` belongs to one computer and is never

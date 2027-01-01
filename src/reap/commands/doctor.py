@@ -6,9 +6,11 @@ from dataclasses import dataclass
 
 from reap.commands.common import connected, load_configs, why_unusable
 from reap.config.library import command_words
-from reap.errors import NetError, ReapError
+from reap.config.settings import named_secrets
+from reap.errors import NetError, ReapError, SecretError
 from reap.install.wanted import extra_apk_files
 from reap.library.tool import starts
+from reap.secrets import Secrets
 
 
 @dataclass(frozen=True)
@@ -20,6 +22,25 @@ class Check:
 
 def add_parser(sub) -> None:
     sub.add_parser("doctor", help="check adb, devices, network and the workspace")
+
+
+def _secrets_checks(ctx, builtin, user) -> list[Check]:
+    """One line for the secrets, or one for each that is wrong (docs/topics/configuration.md#secrets). No command is run: it could ask you
+    to unlock something."""
+    secrets = Secrets(ctx.workspace.secrets_path)
+    named = dict.fromkeys(value for tier in (user, *user.get("profiles", [])) for value in named_secrets(tier, builtin.apps).values())
+    wrong = [why for value in named if (why := secrets.missing(value)) is not None]
+    said = "your config names none"
+    if named:
+        said = f"{len(named)} named in your config"
+        if commands := sum(value.startswith("command:") for value in named):
+            said += f", {commands} by a command, which wasn't run"
+    if ctx.workspace.secrets_path.exists():
+        try:
+            said += f"; {len(secrets.named())} in {ctx.workspace.secrets_path}"
+        except SecretError as exc:
+            wrong.append(str(exc))
+    return [Check(False, "secrets", why) for why in dict.fromkeys(wrong)] or [Check(True, "secrets", said)]
 
 
 def local_checks(ctx) -> list[Check]:
@@ -53,6 +74,7 @@ def local_checks(ctx) -> list[Check]:
             checks.append(Check(True, "config", f"{ctx.workspace.config_path} ({len(enabled)} systems enabled by name at top level{picked})"))
         else:
             checks.append(Check(True, "config", "no config.yaml (built-in defaults only)"))
+        checks += _secrets_checks(ctx, builtin, user)
         configured = user.get("extra_apks", {}).get("dir", builtin.defaults["extra_apks"]["dir"])
         folder = ctx.workspace.extra_apks_dir(configured)
         if not folder.is_dir():
