@@ -16,6 +16,8 @@ DOWNLOADED = f"{STORAGE}/Android/data/{ESDE}/files/themes"
 BY_HAND = f"{STORAGE}/ES-DE/themes"
 GET = "theme: Main menu > UI Settings > Theme downloader: download made-up-es-de"
 WAITS = "esde: its theme's settings wait for made-up-es-de to be on the device"
+NOT_LISTED = ("esde: its theme list has no theme made-up-es-de: check the name, which is its folder's, or put that folder in themes/ in your"
+              " workspace")
 LIST = "https://gitlab.com/es-de/themes/themes-list/-/raw/HEAD/themes.json"  # as the stored scan's address comes to
 WITHOUT_IT = '{"themes": [{"name": "Other", "reponame": "other-es-de", "url": "https://github.com/someone/other-es-de.git"}]}'
 MADE_UP = b"""<!-- a made-up theme -->
@@ -80,7 +82,7 @@ def test_a_theme_that_isnt_there_is_yours_to_get_on_every_run_and_none_of_its_ke
     opened.remote_files[f"{DOWNLOADED}/made-up-es-de/theme.xml"] = b"<theme/>"  # a download that was cut short
     for _run in range(2):
         b = themed(tmp_path, opened, "{name: made-up-es-de, variant: list}")
-        assert b.plan.lines == [f"  {'by hand':<16} {'esde':<14} {GET}"] and b.plan.notes == [WAITS] and b.plan.problems == []
+        assert b.plan.lines == [f"  {'by hand':<16} {'esde':<14} {GET}"] and b.plan.notes == [WAITS, NOT_LISTED] and b.plan.problems == []
         assert [(each.text, each.unseen) for each in b.plan.asked] == [(GET, False)]
         assert b.step.apply(b.run, b.plan, b.earlier) == [Outcome(True, f"esde: {GET}", pending=True)]
         assert opened.remote_files[ES_SETTINGS] == ES

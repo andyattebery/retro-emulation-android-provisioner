@@ -400,9 +400,9 @@ systems:
 apps:
   esde:
     theme:
-      name: slate-es-de              # the theme's folder name
-      variant: withVideos            # each of these five is optional
-      color_scheme: dark
+      name: art-book-next-es-de      # the theme's folder name
+      variant: gamelist-list-cover   # each of these five is optional
+      color_scheme: dark-original
       font_size: medium
       aspect_ratio: '16:9'           # quoted: YAML reads a bare 16:9 as 969
       transitions: automatic
@@ -415,9 +415,9 @@ apps:
   - **From ES-DE's own theme list:** name it, and `reap plan` downloads it to your computer, once, for `reap apply` to copy
     ([writing.md](writing.md#a-theme-from-the-frontends-list)). The name is the one of its folder and of its repository, such as `art-book-next-es-de`, not the
     title ES-DE shows. Modern and Slate, `modern-es-de` and `slate-es-de`, are in the list and on a host that reap can't download from: `plan`
-    says to put them in `themes/`.
-  - **In ES-DE:** you download it there. A theme that is in neither place nor in the list is listed as yours to get until its folder is on the device, and nothing of the
-    theme is written ([writing.md](writing.md#a-frontends-theme)).
+    says to put them in `themes/`, or to get them in ES-DE.
+  - **In ES-DE:** you download it there, from the same list. A theme that reap finds in none of the three is listed as yours to get until its folder is on the device, with a note that
+    the list hasn't got it: most often the name is wrong. Nothing of the theme is written meanwhile ([writing.md](writing.md#a-frontends-theme)).
 - **reap never updates or replaces a theme that is on the device.** To have it copy a newer one, remove the folder on the device, and
   for a theme it downloaded also the one in `var/cache/themes/esde/`, and run `reap apply`. ES-DE's downloader doesn't know a theme reap copied, and lists it as not downloaded. Download it there too, and ES-DE takes
   its downloader's copy, and so does reap.

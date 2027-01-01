@@ -7,7 +7,7 @@ from reap.install.apply import NOT_ATTEMPTED
 from reap.run import Outcome
 from tests.test_settings_formats import ES
 from tests.test_settings_step import ES_SETTINGS, STORAGE, nova_device, set_lines
-from tests.test_settings_theme import BY_HAND, DOWNLOADED, GET, MADE_UP, WAITS, changes, opened, themed  # noqa: F401
+from tests.test_settings_theme import BY_HAND, DOWNLOADED, GET, MADE_UP, NOT_LISTED, WAITS, changes, opened, themed  # noqa: F401
 
 GB = 10**9
 NAME = "made-up-es-de"
@@ -292,7 +292,7 @@ def test_a_folder_of_yours_that_is_no_theme_is_said_and_the_theme_stays_yours_to
     folder = put(tmp_path / "themes" / NAME, {name: MADE_UP})
     b = themed(tmp_path, opened, f"{{name: {NAME}}}")
     assert [each.text for each in b.plan.asked] == [GET] and b.plan.problems == []
-    assert b.plan.notes == [WAITS, f"esde: {folder} has no capabilities.xml at its top, so it isn't copied: it is no theme to esde"]
+    assert b.plan.notes == [WAITS, NOT_LISTED, f"esde: {folder} has no capabilities.xml at its top, so it isn't copied: it is no theme to esde"]
 
 
 def test_a_theme_of_yours_reap_cant_follow_is_a_problem_and_isnt_copied(tmp_path, opened):

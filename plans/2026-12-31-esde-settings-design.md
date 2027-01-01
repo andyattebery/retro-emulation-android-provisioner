@@ -2,8 +2,8 @@
 
 **Status:** proposed 2026-12-31, after one independent review ([its findings](#the-reviews-findings-and-what-became-of-each)).
 Pieces 1 (secrets by name, `tasks/2026-12-31-secrets-by-name.md`), 2 (the account, `tasks/2026-12-31-esde-account.md`), 3 (the theme, selected,
-`tasks/2026-12-31-esde-theme-selected.md`), 5 (the theme, copied, `tasks/2026-12-31-esde-theme-copied.md`) and 7 (ES-DE's menus,
-`tasks/2026-12-31-esde-menus-and-config-keys.md`) are built; 4 and 6 aren't. The user made its five decisions on 2026-12-31 ([The user's answers](#the-users-answers-2026-12-31)); each took the
+`tasks/2026-12-31-esde-theme-selected.md`), 5 (the theme, copied, `tasks/2026-12-31-esde-theme-copied.md`), 6 (the theme, fetched,
+`tasks/2027-01-01-esde-theme-fetched.md`) and 7 (ES-DE's menus, `tasks/2026-12-31-esde-menus-and-config-keys.md`) are built; 4 isn't. The user made its five decisions on 2026-12-31 ([The user's answers](#the-users-answers-2026-12-31)); each took the
 recommended answer. The user approved it for building on 2026-12-31 (20:26 CST): "Approved".
 **Facts behind it:** `tasks/2026-12-31-esde-settings-research.md` (reap's code and stored scan, ES-DE's source at v3.5.0
 by file and line, ES-DE's theme list). "Research 3" below points at its section 3.
@@ -517,7 +517,7 @@ Decided here without asking, each small; say if you'd have one otherwise:
 
 ## What it leaves open
 
-- How reap fetches from `git.es-de.org`: piece 6's plan.
+- How reap fetches from `git.es-de.org`: answered by piece 6. It doesn't: the host gives no archive on its web pages, and a theme there is a problem line that says to use `themes/`.
 - Whether ES-DE's menus tie every choice list to its key in a form one reader follows: piece 7's plan reads the five
   files first, and a list it can't tie is a scanner problem, not a guess.
 

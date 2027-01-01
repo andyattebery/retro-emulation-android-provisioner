@@ -103,10 +103,16 @@ def theme_wanted(
                 if source is None:  # a download can be hundreds of MB, so only for a copy that can be made
                     if place_for(reads, keys, listed.name, picking) is None:
                         return ThemeWanted([waiting, *no_theme], [])
-                    source, fetched = lists.download(app, listed, keys.describes, planning)
+                    try:
+                        source, fetched = lists.download(app, listed, keys.describes, planning)
+                    except ThemeError as exc:
+                        raise ThemeError(f"{exc}. Or get it in {app}: {keys.by_hand}") from exc
             if source is not None:
                 path = source / keys.describes
-                found = _Found(source.name, _declared(reads, str(path), path.read_bytes()))
+                try:
+                    found = _Found(source.name, _declared(reads, str(path), path.read_bytes()))
+                except UnreadableTheme as exc:
+                    raise exc if listed is None else UnreadableTheme(f"{exc}; remove that folder, and reap downloads it again") from exc
     except ThemeError as exc:
         return ThemeWanted([*no_theme], [f"{app}: {exc}"])
     except CantCopy as exc:
@@ -115,7 +121,10 @@ def theme_wanted(
         return ThemeWanted([*no_theme], [f"{app}: its theme's settings aren't written, since reap can't tell what the theme has: {exc}"])
     if found is None:
         get = Instruction("theme", f"theme: {keys.by_hand}: download {name}", repeats=True)
-        return ThemeWanted([get, waiting, *no_theme], [])
+        proper = lists.titled(reads.facts.themes.list_, name)
+        said = f"has '{name}' as {proper}, which is the name to write" if proper else (
+            f"has no theme {name}: check the name, which is its folder's, or put that folder in themes/ in your workspace")
+        return ThemeWanted([get, waiting, Note(f"{app}: its theme list {said}"), *no_theme], [])
     wanted = ThemeWanted([KeyChange(keys.file, keys.name, found.name, f"{_LABEL}name", why=line)], [])
     for choice in [choice for choice in THEME_CHOICES if choice in given]:
         takes = found.theme.takes(choice, reads.facts.themes.words)

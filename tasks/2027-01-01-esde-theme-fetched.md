@@ -1,8 +1,8 @@
 # ES-DE's theme, fetched (piece 6)
 
-## Status: In progress
-Started: 2027-01-01 10:44 CST · Updated: 2027-01-01 11:11 CST
-The plan is pre-flighted and being built.
+## Status: Done
+Started: 2027-01-01 10:44 CST · Updated: 2027-01-01 11:21 CST
+Built, reviewed and fixed on `claude/dazzling-dijkstra-ff3c05`; the orchestration session merges it. No handheld has shown it, and it adds no open check of its own.
 
 ## Goal
 
@@ -43,5 +43,40 @@ Branch `claude/dazzling-dijkstra-ff3c05`.
   `found is None` right after `_find`. Each `ThemeWanted(...)` of this piece after that point takes `missing=missing`, and the one for a config with no name `missing=False`.
 - 2027-01-01 11:11 CST: the pre-flight is back: nothing critical, three important faults and eleven minor ones, each checked here. The three and the minor ones that could mislead are fixed in the plan, which lists
   them. 4276 passed, 1 skipped on both Pythons. The five command-line runs give what they gave before. The build starts.
+- ~2027-01-01 11:24 CST: **built** by one Opus agent, two commits (`99c0568`, `54dcc48`), equal to the plan's diffs.
+- 2027-01-01 11:21 CST: a fresh Opus reviewer, given the design and the branch and not this file's reasons, returned nothing critical, two important findings and six minor ones, all fixed after the build:
+  1. a name the list hasn't got, often a title typed for a name, was told only to download it in ES-DE, whose downloader has the same list. The instruction stays as it was, as the brief asks; the note beside it says
+     the list hasn't got the name, or gives the name where a title was typed;
+  2. a theme that can't be downloaded is a problem that now also says where in ES-DE to get it. `settings.md`'s example was Slate, which reap can't download: it is `art-book-next-es-de` now;
+  3. `apply`'s line on a theme that isn't there any more could be untrue; a cached theme with an unreadable `capabilities.xml` says to remove its folder; another run's folder that goes at the wrong moment fails nothing; the
+     docs say that two names differing by case are one on a Mac; a list nested too deep is a problem line and no traceback; untested lines have tests.
+  Both suites: 4280 passed, 1 skipped. 26 lines broken one at a time, all noticed (one only after its test was corrected). `reap-scan apps scan esde --reviewed`: "reproduces the stored scan"; the scan again: "No change". The two ran on
+  a copy of the main checkout's source cache, since on an empty one they fail, as they do without this piece (backlog).
+- 2027-01-01 11:21 CST: **`reap plan`, `apply` and `by-hand` through the real command line** on the simulated device, with a made-up theme of four files and stand-ins for the list and the host:
+
+  | the theme | `plan` | `apply` | afterwards |
+  |---|---|---|---|
+  | only in the list | `fetch theme`, `copy theme`, two keys; exit 2 | copies and writes, asks the network nothing; exit 0 | `plan`: nothing to do, nothing asked |
+  | downloaded before, another handheld, list and host down | `copy theme`, two keys; exit 2 | copies and writes; exit 0 | |
+  | a name the list hasn't got | the by-hand line and the note; exit 2 | the same, pending; exit 2 | `by-hand` lists it; exit 0 |
+  | on `git.es-de.org` | a problem with the `git clone` and ES-DE's menu; exit 1 | the same; exit 1 | no cache folder |
+  | a download cut after 200 bytes | a problem with the host's answer; exit 1 | the same; exit 1, no file left | the next `apply` downloads, copies and writes; exit 0; then quiet |
+
+### Backlog lines on these files (the pre-flight's list, by first line at `3bb749f`)
+
+- **Settled:** 204 (`git.es-de.org`). **Kept, reworded:** 199 (every listed theme's `capabilities.xml`), 526 (updating a theme).
+- **Touch the same spot, and stay:** 196 (keys `plan` didn't list), 202 (checks 80 and 81), 528, 530, 532 (a stopped copy, a pick held back, a lock for each device), 1172 (nested JSON in `doctor`).
+- **Left, in files this piece changes:** ES-DE and its scanner: 46, 122, 299, 534, 705; `settings/step.py`: 124, 127, 129, 135, 146, 214, 382, 394, 496, 573, 576, 592, 598, 600, 602, 612, 812, 826, 923, 1019, 1042, 1091, 1099, 1103,
+  1122, 1129, 1141; `settings/files.py`: 590, 607, 613, 633.
 
 ## Open / blocked
+
+- Not tried: a downloaded theme on a handheld, which is open checks 80 and 81 as for any copied theme; GitLab's archive through the code (a probe got one); Windows as the computer; whether `git.es-de.org`'s API gives an archive.
+- Leftovers are in `tasks/backlog.md`, four lines under "Anyone, when passing".
+
+## Summary of the finished work
+
+- **Names:** `ThemeList`, `find`, `download`, `fetched` and `fetch theme` are the same words in the code and the docs.
+- **Structure:** the list, the hosts and the cache are in `reap.themelist`; `settings/theme.py` only asks it; the copy is piece 5's, with `place_for` taken out of it. No code outside the scanner names ES-DE.
+- **Leftovers:** none in the code. The plan's diffs are as first built; the review's fixes are the commit after them.
+- **Goal:** each part of row 6 is built, and nothing of piece 4.

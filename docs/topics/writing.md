@@ -865,7 +865,7 @@ stored scan ([scanning.md](scanning.md#themes)), and downloaded to your computer
 ```
 
 - **In `plan`,** as an app's APK is: what the theme declares and how large it is are known only from the theme, and `plan` checks your choices by the one and
-  the room by the other. `reap by-hand` works the plan out too, so it downloads as well. Nothing reaches the device before `apply`, which copies what `plan` downloaded and downloads nothing itself: a theme that was there for `plan` and is gone by then fails, with `run plan again`. A message says that the download has begun, since it can take
+  the room by the other. `reap by-hand` works the plan out too, so it downloads as well. Nothing reaches the device before `apply`, which copies what `plan` downloaded and downloads nothing itself: a theme that is needed then and that `plan` didn't download fails, with `run plan again`. A message says that the download has begun, since it can take
   minutes.
 - **Once.** reap takes the head of the repository's default branch, as ES-DE's downloader does, and keeps it in `var/cache/themes/<app>/<theme>/`. A theme that is there is copied from there on
   every later run, with no look at the list or for a newer version, and with no `fetch theme` line. Nor is there one where the theme came and can't be copied: the problem says why. Remove the folder to have it downloaded again.
@@ -881,13 +881,14 @@ stored scan ([scanning.md](scanning.md#themes)), and downloaded to your computer
   | `git.es-de.org` | `modern-es-de` and `slate-es-de`, which only Android builds are offered | not downloaded: it gives no archive of a repository (404), only a `git clone`, which is how ES-DE gets them |
 
   A theme on a host without code is a problem that says to put its folder in `themes/`, with the `git clone` command that does.
-- **A name the list doesn't have** is the instruction it is [without a list](#a-frontends-theme). The list is asked once in a run, and again in the next.
-- **A list or a theme that can't be downloaded** is a problem with the host's answer, such as `HTTP 404`, and none of the theme's keys is listed. It is tried once in a run, for all its devices, and again in the next. The file's other keys are written all the same.
+- **A name the list doesn't have** is [an instruction](#a-frontends-theme), with a note that the list hasn't got it: the name may be wrong, or the theme one that goes in `themes/`. Where
+  the config has the theme's title, such as `Art Book Next`, the note gives its name. The list is asked once in a run, and again in the next.
+- **A list or a theme that can't be downloaded** is a problem with the host's answer, such as `HTTP 404`, and none of the theme's keys is listed. The problem for a theme also says where in ES-DE to get it. It is tried once in a run, for all its devices, and again in the next. The file's other keys are written all the same.
 - **Nothing half there:** the archive and its files are in a folder of this run's own, `var/cache/themes/<app>.part-…/`, until the theme is whole, and get their place by one rename. That folder is
   removed however the download ends. One that a killed run left is removed by the first download a day later. Of two runs that download the same theme at once, the first to end keeps its copy, and both
-  go on with that one.
+  go on with that one. Two files whose names differ only by case are one on a Mac's disk, as they are on a handheld's storage.
 - **What is refused:** an archive that is cut short or can't be unpacked, one with anything beside its one folder, one with a path that leads out of it or holds a `:` or a `\`, one that holds a link, and a
-  theme with no `capabilities.xml` at its top. So is a name in the list that is no folder's. Each is a problem. A folder in `var/cache/themes/` that has lost its `capabilities.xml` is one too, which says to remove it.
+  theme with no `capabilities.xml` at its top. So is a name in the list that is no folder's. Each is a problem. A theme in `var/cache/themes/` that has lost its `capabilities.xml`, or has one that reap can't read, is one too, which says to remove the folder.
 - **Not downloaded in vain:** with a folder of the theme's name in the way on the device, or the theme in the folder you are still to pick for ES-DE, nothing is downloaded.
 
 ### RetroArch's per-core and per-system files

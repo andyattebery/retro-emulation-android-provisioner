@@ -196,13 +196,8 @@ From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-w
 - 2026-12-31 esde theme selected → piece 4 (changes made on the device stay), or whoever next works on `apply`: a key of a planned file that `plan` didn't list
   is written all the same, since `apply` is held to the planned files, not their keys. The theme's keys are held to the listed ones (`settings/theme.py`,
   `only_planned`); whether every key should be. (tasks/2026-12-31-esde-theme-selected.md)
-- 2026-12-31 esde theme selected → piece 6's plan (the theme, fetched), which has the themes at hand: read the `capabilities.xml` of each theme in ES-DE's list with
-  `read_capabilities`. Only the three in ES-DE's source were, and a file ES-DE's parser takes and Python's doesn't (a repeated attribute, a second
-  root) is a problem line today. (src/reap/appdata/themes.py)
 - 2026-12-31 esde theme copied → the first theme copied to a handheld: checks 80 and 81, that ES-DE loads it and `df` prints what reap reads, and that one on a card doesn't
   slow ES-DE; and how long a real theme of some thousand files takes over adb, which nobody has timed. (docs/topics/devices.md, "Open checks")
-- 2026-12-31 esde-settings design → piece 6's plan (the theme, fetched): how reap fetches from `git.es-de.org`, where ES-DE's list keeps Modern and
-  Slate for Android. (plans/2026-12-31-esde-settings-design.md, "The three ways")
 - 2026-12-26 library copy 2 → the first `plan` with a library and a handheld: how long the report takes with a real device's side in it
   and with the library's machine not having read those folders lately (12 s without either, since `c5cf070` there), and that
   the tool's scripts run in its shell. (tasks/2026-12-26-library-copy-2-plan-lists-copies.md)
@@ -524,7 +519,18 @@ From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-w
   Dolphin, Flycast, PPSSPP, melonDS and WatermelonDS hold a token their own login makes, so it is mostly by hand.
   (tasks/2026-12-31-esde-settings-research.md, section 4)
 - 2026-12-31 esde-settings design → anyone, if people ask for it: updating or removing a theme reap copied. reap copies one only where none is
-  there. (plans/2026-12-31-esde-settings-design.md, "Not in these pieces")
+  there, and keeps the version it first downloaded. (plans/2026-12-31-esde-settings-design.md, "Not in these pieces")
+- 2026-12-31 esde theme selected, kept by piece 6 → anyone, if a theme's file can't be read: run `read_capabilities` over the `capabilities.xml` of every theme in ES-DE's list. The
+  three in ES-DE's source and `art-book-next-es-de` were read; piece 6 was to fetch no more than one or two. A file ES-DE's parser takes and Python's doesn't (a repeated attribute, a
+  second root) is a problem line today. (src/reap/appdata/themes.py)
+- 2027-01-01 esde theme fetched → anyone, if people want Modern or Slate by name: `git.es-de.org` gives no archive on its web pages, and whether its API does
+  (`/api/v1/repos/<owner>/<theme>/archive/<branch>.zip`) wasn't tried, since its `robots.txt` asks automated clients to keep out. If it does, it is one line in `_ARCHIVES`; if not, `git clone` where
+  git is installed is the other way. (src/reap/themelist.py; tasks/2027-01-01-esde-theme-fetched.md, "Decisions")
+- 2027-01-01 esde theme fetched → whoever meets it: a theme whose repository holds a link is refused, and downloaded again by each run until it is in `themes/` with the link replaced. None of the themes
+  looked at has one. (src/reap/themelist.py, `_unpack`)
+- 2027-01-01 esde theme fetched → whoever next scans ES-DE, with a fix that stands alone: `reap-scan apps scan esde` fails where `var/sources/` hasn't had ES-DE in it before, with
+  `could not fetch … from promisor remote`. The sweep for a file that sets a key fetches the files under ES-DE's own folders, then has git search every `*.cpp` and `*.h` of the commit, `external/` too. From before this
+  piece; a cache filled by earlier scans hides it. (src/reap/scan/gitcache.py, `lines_holding`; src/reap/scan/apps/esdemenus.py)
 - 2026-12-31 esde theme copied → whoever meets it: a theme's copy that was stopped isn't looked for in a data folder ES-DE has left since, and can be hundreds of MB.
   (src/reap/settings/theme_copy.py, `left_themes`)
 - 2026-12-31 esde theme copied → whoever next works on `--move-files`: where the old data folder can't be listed, its pick is held back, and the theme's line still says to pick it. The

@@ -59,7 +59,7 @@ def test_the_address_in_the_stored_scan_is_of_a_list_reap_can_read(tmp_path):
 def test_a_theme_is_downloaded_once_and_kept(tmp_path):
     made = lists(tmp_path, {LIST: listing(), GITHUB: make_zip(FILES)})
     found = find(made, "Made-Up-ES-DE")
-    assert found == Listed("made-up-es-de", None, "https://github.com/someone/made-up-es-de.git")
+    assert found == Listed("made-up-es-de", None, "https://github.com/someone/made-up-es-de.git", "A Title")
     folder, where = made.download("esde", found, XML, planning=True)
     assert (folder, where) == (tmp_path / "themes" / "esde" / "made-up-es-de", "github.com/someone/made-up-es-de")
     assert under(tmp_path / "themes") == [f"esde/made-up-es-de/{name}" for name in (".gitignore", "art/snes.svg", XML)]
@@ -80,6 +80,7 @@ def test_each_part_of_the_list_and_each_host_reap_has_code_for(tmp_path):
 def test_a_name_the_list_doesnt_have_is_none_and_the_list_is_asked_once(tmp_path):
     made = lists(tmp_path, {LIST: listing()})
     assert find(made, "A Title") is None and find(made, "nowhere") is None  # its titles are for people
+    assert made.titled(ADDRESS, "a title") == "made-up-es-de" and made.titled(ADDRESS, "nowhere") is None
     assert [url for url, _headers in made.web.requests] == [LIST] and not (tmp_path / "themes").exists()
 
 
@@ -88,6 +89,7 @@ def test_a_name_the_list_doesnt_have_is_none_and_the_list_is_asked_once(tmp_path
     (Page(b"<html>sign in</html>"), "the answer is not JSON"),
     (Page(b'{"themes": {}}'), "it isn't a list of themes"),
     (Page(b"[]"), "it isn't a list of themes"),
+    (Page(b"[" * 200_000), "recursion"),
     (Page(b'{"themes": [{"folder": "made-up-es-de", "url": "https://github.com/someone/made-up-es-de.git"}]}'), "it isn't a list of themes"),
     (Page(listing().replace('"themesAndroid": []', '"themesAndroid": {}')), "it isn't a list of themes"),
 ])
@@ -141,6 +143,7 @@ def spoiled():
     (Page(zipped((f"{TOP}/art", b"x"))), "what came has a file and a folder of one name"),
     (Page(zipped((linked(), b"../other.svg"))), "holds a link, 'made-up-es-de-0123abc/art/link.svg'"),
     (Page(zipped(("out.txt", b"x"))), "beside the theme's folder"),
+    (Page(make_zip({XML: b"<themeCapabilities/>"})), f"its archive has '{XML}' beside the theme's folder"),
 ])
 def test_a_download_that_fails_leaves_nothing_and_is_tried_once_in_a_run(tmp_path, page, why):
     made = lists(tmp_path, {LIST: listing(), GITHUB: page})
@@ -187,9 +190,19 @@ def test_two_runs_at_once_both_end_with_a_whole_theme(tmp_path):
     assert under(tmp_path / "themes") == [f"esde/made-up-es-de/{name}" for name in (".gitignore", "art/snes.svg", XML)]
 
 
+def test_a_theme_that_cant_be_given_its_name_is_no_theme(tmp_path, monkeypatch):
+    def refuse(old, new):
+        raise PermissionError(13, "Permission denied")
+
+    monkeypatch.setattr("reap.themelist.os.rename", refuse)
+    with pytest.raises(ThemeError, match="can't be read or written: .*Permission denied"):
+        download(lists(tmp_path, {LIST: listing(), GITHUB: make_zip(FILES)}))
+    assert under(tmp_path) == []
+
+
 def test_only_plan_downloads(tmp_path):
     made = lists(tmp_path, {LIST: listing()})
-    with pytest.raises(ThemeError, match="isn't now; run plan again"):
+    with pytest.raises(ThemeError, match="the plan didn't download it; run plan again"):
         made.download("esde", find(made), XML, planning=False)
     assert len(made.web.requests) == 1
 

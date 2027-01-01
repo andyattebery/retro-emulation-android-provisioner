@@ -7,11 +7,12 @@ from tests.apkbuild import make_zip
 from tests.fakenet import FakeWeb, Page
 from tests.test_settings_formats import ES
 from tests.test_settings_step import ES_SETTINGS, STORAGE
-from tests.test_settings_theme import BY_HAND, DOWNLOADED, GET, LIST, MADE_UP, WAITS, changes, opened, themed  # noqa: F401
+from tests.test_settings_theme import BY_HAND, DOWNLOADED, GET, LIST, NOT_LISTED, MADE_UP, WAITS, changes, opened, themed  # noqa: F401
 from tests.test_settings_theme_copy import COPIED, FILES, LINE, NAME, put, under
 from tests.test_themelist import GITHUB, ON_ES_DE, listing
 
 FETCH = f"  {'fetch theme':<16} {'esde':<14} {NAME} from esde's theme list (github.com/someone/{NAME}), downloaded to this computer"
+IN_ESDE = ". Or get it in esde: Main menu > UI Settings > Theme downloader"
 WROTE = Outcome(True, "esde: wrote 2 keys in es_settings.xml")
 
 
@@ -69,6 +70,10 @@ def test_a_folder_of_yours_that_is_no_theme_is_said_beside_what_else_is_wrong(tm
     said = f"esde: {tmp_path / 'themes' / NAME} has no capabilities.xml at its top, so it isn't copied: it is no theme to esde"
     b = themed(tmp_path, opened, f"{{name: {NAME}}}", web=FakeWeb({LIST: listing((NAME, ON_ES_DE))}))
     assert len(b.plan.problems) == 1 and b.plan.notes == [said]
+    opened.remote_files[f"{BY_HAND}/{NAME}/theme.xml"] = b"in the way"
+    b = themed(tmp_path, opened, f"{{name: {NAME}}}", web=web())
+    assert "isn't copied" in b.plan.problems[0] and b.plan.notes == [said]
+    del opened.remote_files[f"{BY_HAND}/{NAME}/theme.xml"]
     opened.free = 0
     b = themed(tmp_path, opened, f"{{name: {NAME}}}", web=web())
     assert "not copied" in b.plan.problems[0] and b.plan.notes == [said]
@@ -80,15 +85,15 @@ def test_apply_downloads_nothing_the_plan_didnt(tmp_path, opened):
     b = themed(tmp_path, opened, f"{{name: {NAME}}}", web=net)
     del opened.remote_files[there]
     assert b.step.apply(b.run, b.plan, b.earlier) == [
-        Outcome(False, f"esde: {NAME} was on the device or on this computer when the plan was made, and isn't now; run plan again")]
+        Outcome(False, f"esde: {NAME} isn't on the device or on this computer, and the plan didn't download it; run plan again{IN_ESDE}")]
     assert GITHUB not in [url for url, _headers in net.requests] and opened.remote_files[ES_SETTINGS] == ES
 
 
 @pytest.mark.parametrize("net, problem", [
     (FakeWeb({LIST: Page(status=503)}), f"{NAME} isn't on the device or in themes/, and esde's theme list, which may have it, can't be read: {LIST}: HTTP 503"),
-    (web(Page(status=404)), f"{NAME} can't be downloaded: {GITHUB}: HTTP 404"),
+    (web(Page(status=404)), f"{NAME} can't be downloaded: {GITHUB}: HTTP 404{IN_ESDE}"),
     (FakeWeb({LIST: listing((NAME, ON_ES_DE))}), f"{NAME} can't be downloaded: it is on git.es-de.org, which reap can't download from. Put its folder"
-     f" in themes/ in your workspace, as this does there: git clone {ON_ES_DE} themes/{NAME}"),
+     f" in themes/ in your workspace, as this does there: git clone {ON_ES_DE} themes/{NAME}{IN_ESDE}"),
 ])
 def test_one_that_cant_be_had_is_a_problem_and_the_rest_of_the_file_is_written(tmp_path, opened, net, problem):
     b = themed(tmp_path, opened, f"{{name: {NAME}, variant: list}}, settings: {{controls: {{layout: nintendo}}}}", web=net)
@@ -102,6 +107,19 @@ def test_one_that_cant_be_had_is_a_problem_and_the_rest_of_the_file_is_written(t
 def test_a_name_the_list_hasnt_got_is_yours_to_get(tmp_path, opened):
     b = themed(tmp_path, opened, "{name: nowhere-es-de}", web=web())
     assert [each.text for each in b.plan.asked] == [GET.replace(NAME, "nowhere-es-de")] and b.plan.problems == []
+    assert NOT_LISTED.replace(NAME, "nowhere-es-de") in b.plan.notes
+    b = themed(tmp_path, opened, "{name: a title}", web=web())
+    assert f"esde: its theme list has 'a title' as {NAME}, which is the name to write" in b.plan.notes
+
+
+def test_a_downloaded_theme_whose_file_cant_be_read_says_how_to_get_it_again(tmp_path, opened):
+    net = web(make_zip({f"{NAME}-0123abc/capabilities.xml": b"<themeCapabilities>"}))
+    for _run in range(2):
+        [problem] = themed(tmp_path, opened, f"{{name: {NAME}}}", web=net).plan.problems
+        assert "not well-formed XML" in problem and problem.endswith("; remove that folder, and reap downloads it again")
+    put(tmp_path / "themes" / NAME, {"capabilities.xml": b"<themeCapabilities>"})  # one of yours isn't reap's to get
+    [problem] = themed(tmp_path, opened, f"{{name: {NAME}}}", web=net).plan.problems
+    assert "not well-formed XML" in problem and "remove" not in problem
 
 
 def test_nothing_is_downloaded_for_a_copy_that_cant_be_made(tmp_path, opened):

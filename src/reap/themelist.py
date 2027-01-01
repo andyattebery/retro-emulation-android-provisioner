@@ -13,6 +13,7 @@ import tempfile
 import time
 import zipfile
 from collections.abc import Callable
+from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from urllib.parse import quote
@@ -40,11 +41,12 @@ _LIST_FILES: dict[str, Callable[[str, str], str]] = {
 @dataclass(frozen=True)
 class Listed:
     """A theme that is in a frontend's list: its folder's `name`; the `folder` of the copy kept on this computer, or None where there is none yet; and
-    the `address` of its repository, empty for one that is kept."""
+    the `address` of its repository and the `title` the list shows people, both empty for one that is kept."""
 
     name: str
     folder: Path | None
     address: str = ""
+    title: str = ""
 
 
 def _repository(address: str) -> tuple[str, str]:
@@ -71,7 +73,7 @@ def _unpack(archive: Path, into: Path) -> None:
             if path.is_absolute() or ".." in path.parts or "\\" in entry.filename or ":" in entry.filename:
                 raise ThemeError(f"its archive has a path that reap won't follow, {entry.filename!r}")
             if stat.S_ISLNK(entry.external_attr >> 16):
-                raise ThemeError(f"its archive holds a link, {entry.filename!r}, which a device can't")
+                raise ThemeError(f"its archive holds a link, {entry.filename!r}, which a device can't hold")
             tops.update(path.parts[:1])
             if len(tops) > 1 or (len(path.parts) < 2 and not entry.is_dir()):
                 raise ThemeError(f"its archive has {entry.filename!r} beside the theme's folder, which no repository's has")
@@ -111,12 +113,18 @@ class ThemeList:
         if address not in self._lists:
             try:
                 self._lists[address] = self._read(address)
-            except (ThemeError, NetError) as exc:
+            except (ThemeError, NetError, RecursionError) as exc:  # the last for JSON nested too deep
                 self._lists[address] = str(exc)
         listed = self._lists[address]
         if isinstance(listed, str):
             raise ThemeError(f"{name} isn't on the device or in themes/, and {app}'s theme list, which may have it, can't be read: {listed}")
         return listed.get(name.casefold())
+
+    def titled(self, address: str, title: str) -> str | None:
+        """The name of the theme that the list at `address`, which `find` has looked in, shows people as `title`, in any case."""
+        listed = self._lists.get(address)
+        themes = listed.values() if isinstance(listed, dict) else ()
+        return next((each.name for each in themes if each.title.casefold() == title.casefold()), None)
 
     def _read(self, address: str) -> dict[str, Listed]:
         """The themes of a list, by name in small letters. An entry with no name or no address is passed over, as the frontend does."""
@@ -130,7 +138,7 @@ class ThemeList:
         for entry in (entry for part in parts if isinstance(part, list) for entry in part if isinstance(entry, dict)):
             name, where = entry.get("reponame"), entry.get("url")
             if isinstance(name, str) and isinstance(where, str):
-                got.setdefault(name.casefold(), Listed(name, None, where))
+                got.setdefault(name.casefold(), Listed(name, None, where, str(entry.get("name") or "")))
         if not got or not all(isinstance(part, list) for part in parts):
             raise ThemeError(f"{url}: it isn't a list of themes that reap can follow")
         return got
@@ -141,7 +149,7 @@ class ThemeList:
         key = (app, listed.name)
         if key not in self._failed:
             if not planning:
-                raise ThemeError(f"{listed.name} was on the device or on this computer when the plan was made, and isn't now; run plan again")
+                raise ThemeError(f"{listed.name} isn't on the device or on this computer, and the plan didn't download it; run plan again")
             try:
                 return self._download(app, listed, describes)
             except (ThemeError, NetError) as exc:
@@ -161,8 +169,9 @@ class ThemeList:
         url, folder = _ARCHIVES[host](path), self._folder / app / name
         folder.parent.mkdir(parents=True, exist_ok=True)
         for left in self._folder.glob(f"{app}.part-*"):
-            if time.time() - left.stat().st_mtime > _LEFT_BEHIND:
-                shutil.rmtree(left, ignore_errors=True)
+            with suppress(OSError):  # another run's, which can end at any moment
+                if time.time() - left.stat().st_mtime > _LEFT_BEHIND:
+                    shutil.rmtree(left)
         self._say(f"downloading the theme {name} from {host}, which can take minutes")
         part = Path(tempfile.mkdtemp(prefix=f"{app}.part-", dir=self._folder))  # this run's own: another may be downloading too
         try:
