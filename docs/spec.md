@@ -6,10 +6,10 @@ change it here first and then in its topic doc. Every fact lives in exactly one 
 only summarises. How the code is organised is in [architecture.md](architecture.md).
 
 **Status:** revision 1 covers installation (features 1–11). Revision 2, app settings (features 12–14), is specified and
-partly built, and so is copying your library (feature 15). Updated 2026-12-27.
+partly built, and so is copying your library (feature 15). Updated 2026-12-31.
 
 - **Declaring settings (12) is built:** `settings.json`, the default scheme, validation of settings, overrides, an app's own
-  keys, a core's options and `data_folder`, `reap config show` and `reap config options`.
+  keys, ES-DE's theme, a core's options and `data_folder`, `reap config show` and `reap config options`.
 - **Knowing each app's keys (13) is built for nine apps:** RetroArch, ES-DE, PPSSPP, melonDS, WatermelonDS, hakuX, ARMSX2,
   Dolphin and Flycast each have a scanner, a stored scan and a mapping. DuckStation and NetherSX2, with no public source,
   have a mapping that says every setting is by hand. Also built are the cores' facts (`reap-scan cores`), the folder table
@@ -23,6 +23,7 @@ partly built, and so is copying your library (feature 15). Updated 2026-12-27.
   - the controller mode, and the controller binds and hotkeys, with the key or the file that ties an app's buttons to the pad;
   - the folders: one to pick, such as a ROM folder for each enabled system, stays listed until the app holds it;
   - RetroArch's per-core and per-system files, and ES-DE's emulator for each enabled system;
+  - ES-DE's theme and its choices, for a theme that is on the device;
   - a core's own options, for the core or for one system on it, in RetroArch's options files; one you changed on the device since
     is left;
   - the resolution of the Nintendo 64, Jaguar and Saturn cores, which reaches each as one of its own options;
@@ -269,6 +270,8 @@ checked, and on which device.
     looks, or says where in the app to bring them in. `plan` warns when an app's mapping says a system can't work
     without one and none is there.
   - An app that lets you move its own data folder takes `data_folder`, for example `Emulators/PPSSPP`.
+  - ES-DE's theme is `apps.esde.theme`: the theme's name, and its variant, colour scheme, font size, aspect ratio and
+    transitions, each by the name the theme itself gives it.
   - When a folder changes, `plan` warns about files left in the old folder, and
     `reap apply --move-files` moves them, but nothing out of a ROM folder it knows, nor, with `folders.roms: none`, out of
     one that may hold your games.
@@ -288,6 +291,7 @@ checked, and on which device.
   - one scheme across every emulator, so muscle memory carries over;
   - the defaults make a near-empty config useful;
   - a misspelt key fails before anything reaches a device;
+  - a theme's choices are in no list but the theme's own, so they are checked on the device, against the theme that is there;
   - a system's option for a core it no longer runs on is unused and not an error, because the waterfall has no unset: a line a
     lower tier set would otherwise fail every switch of the system's core.
 - **Details:** [settings.md](topics/settings.md), [configuration.md](topics/configuration.md)
@@ -306,7 +310,7 @@ checked, and on which device.
       the launcher; and the files the app looks for in each BIOS folder;
     - a settings copy, where the app keeps one: which of its keys the copy carries, and when the app writes it;
     - for a frontend such as ES-DE, the systems it lists, each with its folder under the ROM folder and the
-      commands that launch it.
+      commands that launch it, and its themes: where it looks for them, and what each one in its source declares.
 
     reap ships that stored scan. It keeps the facts and the commit they came from, which is enough to
     compare the next release. An app with no public source is to get the same scan from a device
@@ -360,6 +364,8 @@ checked, and on which device.
     each layered over the one below it; each enabled system's emulator goes into ES-DE's file for that
     system. Such a file that isn't there is created, holding only the keys whose wanted value differs from
     what applies without the file. `plan` says why beside a value reap worked out.
+  - ES-DE's theme is written once its folder is on the device, each choice checked against what that theme declares. Until then
+    the theme is yours to download in ES-DE: one instruction, listed until it is there.
   - A folder that only the app's own picker can grant is an instruction. It stays listed until the app holds the folder,
     where reap can read the pick back. reap creates each folder it moves a place to first, before the pick or the key that
     moves it. An app that takes its ROM folder by a pick, or by hand, is asked for each enabled system's own, such as
@@ -387,6 +393,8 @@ checked, and on which device.
   - you see every change first;
   - a second `plan` lists nothing but what is left for you to do;
   - the person who holds the device may not be the one who ran reap, so what is theirs can be asked for again;
+  - ES-DE replaces the name of a theme it can't find with its own default, so a name written too early would be undone and
+    listed again on every run;
   - a core's options are what you try out in RetroArch's menu while a game runs, so what you settled on there stays;
   - a changed file can be put back.
 - **Details:** [writing.md](topics/writing.md)

@@ -1,6 +1,9 @@
 from dataclasses import replace
 
-from reap.appdata import Alternative, BiosFile, Build, Carried, Command, Facts, Input, Native, Place, Scan, Key, Source, StoredScan, System, Written, place_item, key_item, system_item
+from reap.appdata import (
+    Alternative, BiosFile, Build, Carried, Command, Facts, Input, Native, Place, Scan, Key, Source, StoredScan, System, Theme, ThemeChoice, Themes,
+    ThemeWords, Written, place_item, key_item, system_item, theme_item,
+)
 from reap.scan.compare import compare, reproduce
 
 FILE = Place("file", format="ini", keys_from="own", at=(Alternative("app_external", "a.cfg"),))
@@ -132,6 +135,23 @@ def test_systems_new_gone_and_changed():
         'system n64: {"folder": "n64", "commands": [{"label": "A"}]} -> {"folder": "n64", "commands": [{"label": "B"}]} (es_systems.xml:7)'
     ]
     assert not report.failed
+
+
+def test_themes_new_gone_and_changed():
+    def scan(own, **bundled):
+        made = make_scan({"speed": ("int", "1")})
+        themes = Themes("linear", ("themes-list",), ThemeWords(own, ("systemToSystem",), ("medium",), ("16:9",)), "https://example.invalid/list.git", bundled)
+        return replace(made, facts=replace(made.facts, themes=themes), where={theme_item(name): f"{name}/capabilities.xml" for name in bundled})
+
+    old = scan(("slide",), linear=Theme((ThemeChoice("grid"),), ("dark",)), slate=Theme())
+    stored = StoredScan("app", STORED.source, old.facts)
+    assert compare("app", "v2", "c2c2c2c2", stored, old, set()).render().endswith("No change.")
+    report = compare("app", "v2", "c2c2c2c2", stored, scan(("slide", "fade"), linear=Theme((ThemeChoice("grid"),), ("dark", "light")), modern=Theme()), set())
+    assert report.new == ["theme modern (modern/capabilities.xml)"] and report.gone == ["theme slate (was in v1)"] and not report.failed
+    assert report.changed == [
+        'themes: own_transitions ["slide"] -> ["slide", "fade"]',
+        'theme linear: color_schemes ["dark"] -> ["dark", "light"] (linear/capabilities.xml)',
+    ]
 
 
 def test_the_counts_line_mentions_systems():

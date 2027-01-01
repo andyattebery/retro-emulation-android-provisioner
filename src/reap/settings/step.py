@@ -47,6 +47,7 @@ from reap.settings.scoped import (
 )
 from reap.settings.shaders import begin
 from reap.settings.system_files import _count_files, _loose_notes, _system_files, system_files_to_come
+from reap.settings.theme import only_planned, theme_wanted
 from reap.settings.wanted import Instruction, KeyChange, Note, Scoped, absolute, app_wanted, arrangement_for, your_folder
 
 sleep = time.sleep  # every wait; tests replace it
@@ -478,6 +479,13 @@ class SettingsStep:
             wanted = [
                 replace(item, label=labels.get(item.ref, item.label)) if isinstance(item, Instruction) else item for item in wanted
             ]
+            given = (run.values["apps"].get(key) or {}).get("theme")
+            if mapping.theme is not None and given and not any(within(stored.facts, mapping.theme.file, place) for place in pending):
+                # in a pending place its file waits for a pick, which a note says, and so does a theme in there
+                theme = theme_wanted(reads, mapping.theme, given)
+                wanted += theme.items
+                work.notes += [item.text for item in theme.items if isinstance(item, Note)]
+                work.problems += theme.problems
             wanted += _system_files(run, reads, work, yours, rom_folders)
             missing = _own_missing(reads, wanted, pending)
             shown_roms = _plain(whole).removeprefix(f"{_plain(storage)}/") if whole is not None else None
@@ -678,6 +686,7 @@ class SettingsStep:
         outcomes = [Outcome(False, problem) for problem in now.problems]
         if now.waits:
             outcomes.append(Outcome(True, now.waits, pending=True))
+        now.files, late = only_planned(now.files, planned.files)
         files = {(file.place, file.scoped) for file in planned.files}  # a scoped place's by each of its files
         labels = {instruction.label for instruction in planned.instructions}
         extra = [file for file in now.files if (file.place, file.scoped) not in files]
@@ -686,7 +695,7 @@ class SettingsStep:
             extra = [file for file in extra if not (file.created or file.scoped is not None)]
             outcomes.append(Outcome(True, f"{key}: its per-core and per-system files follow on the next run; run reap again",
                                     pending=True))
-        unplanned = [file.shown for file in extra]
+        unplanned = [file.shown for file in extra] + late
         unplanned += [instruction.text for instruction in now.instructions if instruction.label not in labels]
         current = {(file.place, file.scoped) for file in now.files}
         for file in planned.files:  # what the plan listed and is no longer reap's to write: you changed it since

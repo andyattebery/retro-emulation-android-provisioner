@@ -10,6 +10,7 @@ from typing import Any, Callable, Collection, Iterable
 from reap.appdata import (
     NO_SHADER,
     CARD_REFUSED,
+    THEME_CHOICES,
     Apps,
     CoreOption,
     Setting,
@@ -28,6 +29,7 @@ from reap.appdata import (
     resolve_preset,
     screen_from,
     shader_name,
+    theme_line,
 )
 from reap.config.library import KINDS, STORAGES, command_words, library_of
 from reap.config.match import match_tier
@@ -51,11 +53,12 @@ GONE_KEYS = {("pack", "variant"): "the pack has shipped one file since v8.0.0; r
 ENTRY_KEYS = {
     "chipsets": ("description", "soc_models"),
     "systems": ("enabled", "emulator", "core", "settings", "options", "library"),
-    "apps": ("pack_id", "package", "source", "install", "hold", "settings", "raw", "data_folder"),
+    "apps": ("pack_id", "package", "source", "install", "hold", "settings", "raw", "data_folder", "theme"),
     "cores": ("builds", "settings", "options"),
 }
 LIBRARY_KEYS = ("command", "copy", "artwork", "keep_free")
 SYSTEM_LIBRARY_KEYS = ("set",)
+THEME_LINES = ("name", *THEME_CHOICES)  # what `apps.<app>.theme` holds
 SHADER_KEYS = ("presets", "parameters")  # what a look in the table of shader names holds
 NO_SET = "none"  # the `system_set` that turns nothing on
 BUILD_KEYS = ("id", "min_gles")
@@ -254,6 +257,8 @@ def _check_entries(kind, value, path, problems, *, user, system_ids, settings, a
                 _check_options(val, f"{here}.options", problems, core=name if kind == "cores" else None, apps=apps)
             elif key == "data_folder":
                 _check_data_folder(val, here, name, problems, apps)
+            elif key == "theme":
+                _check_theme(val, f"{here}.theme", name, problems, apps)
             elif key == "library":
                 _check_system_library(val, f"{here}.library", problems)
 
@@ -532,6 +537,25 @@ def _check_data_folder(value, here, app, problems, apps) -> None:
                 problems.add(f"{path}: {refusal.why}")
 
 
+def _check_theme(value, path, app, problems, apps) -> None:
+    """A tier's `apps.<app>.theme`, for an app whose mapping has a theme block (docs/topics/settings.md#es-des-theme): its name and its
+    choices by their form. Whether the theme is there and has them is for the settings step to see on the device."""
+    try:
+        mapping = apps.mapping(app)
+    except ConfigError:  # one that doesn't load is that app's problem in `plan`
+        return
+    if mapping is None or mapping.theme is None:
+        problems.add(f"{path}: `{app}` has no theme that reap can set")
+    elif not isinstance(value, dict):
+        problems.add(f"{path}: expected a map, such as {{name: {apps.stored(app).facts.themes.fallback}}}")
+    else:
+        for key, val in value.items():
+            if key not in THEME_LINES:
+                problems.unknown(path, key, THEME_LINES)
+            elif (message := theme_line(apps.stored(app).facts.themes, key, val)) is not None:
+                problems.add(f"{path}.{key}: {message}")
+
+
 def _check_profiles(value, path, problems, *, user, system_ids, system_sets, settings, apps) -> None:
     if not isinstance(value, list):
         problems.add(f"{path}: expected a list of profiles")
@@ -695,6 +719,8 @@ def validate_resolved(
             problems.add(f"apps.{key}: needs a pack_id, a source, or a package (for an app that comes only from extra-apks/)")
         elif "package" not in spec and not is_package_name(str(spec.get("pack_id", ""))):
             problems.add(f"apps.{key}: `pack_id` {spec.get('pack_id')!r} is not a package name, so `package` is required")
+        if spec.get("theme") and "name" not in spec["theme"]:
+            problems.add(f"apps.{key}.theme: needs a `name`; a choice is one that theme has")
     for setting in settings.values():
         if not (setting.device_wide or setting.group == "folders" or setting.input is not None):
             continue  # no value means reap doesn't manage it

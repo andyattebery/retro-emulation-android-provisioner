@@ -91,6 +91,8 @@ match the device, which is circular.
 - **A look in `shaders:`** merges as a map, so a tier can give one number of it. A tier that gives the look `presets`
   starts it afresh: what the tiers below gave that name is dropped. Otherwise `shaders: {crt: {presets: [crt/crt-royale]}}`
   would keep the built-in numbers, which that preset doesn't have ([settings.md](settings.md#shaders)).
+- **`apps.esde.theme`** merges as a map, so a tier can give one choice of it. A tier that names another theme than the tiers below starts
+  it afresh: their choices are the other theme's ([settings.md](settings.md#es-des-theme)).
 
 So setting `systems.nintendo_snes.enabled: true` keeps the `emulator` and `core` that the lower tiers
 chose. To undo a lower tier's value, set your own value. There is no "unset". A setting that should do
@@ -214,9 +216,13 @@ reap validates each tier and each device's merged result before doing anything:
     for an axis, whose sign it drops: `'+6'`.
   - A bind in Flycast's file for the pad is an input as Flycast names it, `109` or `18+`, or different ones joined by commas;
     anything else is refused, since Flycast or reap couldn't read the file again.
-  - Five kinds of key are refused ([settings.md](settings.md#an-apps-own-keys)): one that moves a folder reap has a setting
-    for, the switch a look goes with, a button an app's by-hand layout names, and any key of a binds file only the app writes,
+  - Six kinds of key are refused ([settings.md](settings.md#an-apps-own-keys)): one that moves a folder reap has a setting
+    for, the switch a look goes with, a theme's name or choice, a button an app's by-hand layout names, and any key of a binds file only the app writes,
     each with what to set instead; and one that names a folder or file only a pick grants.
+- **A theme:** `apps.<app>.theme` is for an app whose mapping has a `theme` block, which is ES-DE alone
+  ([settings.md](settings.md#es-des-theme)). In each tier it holds only `name`, `variant`, `color_scheme`, `font_size`, `aspect_ratio` and
+  `transitions`, each text, so quote an aspect ratio; `name` is a folder's name, not a path, and not one the app passes over. Once the
+  tiers merge, a choice needs a `name`. Whether the theme has the choice is checked on the device, in `plan`.
 - **A core's options:** `cores.<core>.options` is checked in each tier against the core's stored options, and
   `systems.<system>.options`, once the tiers merge, against those of the core the system then runs on
   ([settings.md](settings.md#a-cores-options)). So a mistake in a system's options, in a profile that matches no connected device, shows only
@@ -304,6 +310,8 @@ A raw key that the app's stored scan marks `secret` shows `(secret)` instead of 
 | `apps.<app>.hold` | bool | `false` | Never upgrade this app. |
 | `apps.<app>.settings` | the keys of `settings` | none | Settings for this app only ([settings.md](settings.md#overrides-for-one-app-core-or-system)). |
 | `apps.<app>.raw` | map: file, then key path | none | The app's own keys ([settings.md](settings.md#an-apps-own-keys)). |
+| `apps.esde.theme.name` | a theme's folder name | none: ES-DE keeps its own | The theme ES-DE uses ([settings.md](settings.md#es-des-theme)). |
+| `apps.esde.theme.<choice>` | a name the theme declares | none: ES-DE keeps its own | `<choice>` is `variant`, `color_scheme`, `font_size`, `aspect_ratio` or `transitions`; the last two also take `automatic` ([settings.md](settings.md#es-des-theme)). |
 | `apps.<app>.data_folder` | path, relative to `device.storage` unless it starts with `/` | none | The app's own data folder, for an app that lets it move ([settings.md](settings.md#an-apps-data-folder)). |
 | `cores.<core>.builds` | list of `{id, min_gles}` | `[{id: <core>}]` | Buildbot builds, in order of preference ([retroarch.md](retroarch.md#build-choice)). |
 | `cores.<core>.settings` | the keys of `settings` | none | Settings for this core only. |

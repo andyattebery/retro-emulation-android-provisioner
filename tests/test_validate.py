@@ -534,3 +534,34 @@ def test_games_to_copy_need_a_rom_folder():
         resolved({"command": "copy-library"})
     resolved({"command": "copy-library", "copy": ["system_files"]})
     resolved({"copy": ["games"]})  # with no command nothing is copied
+
+
+def test_a_theme_is_a_name_and_its_choices_for_an_app_that_takes_one():
+    fine = {"name": "slate-es-de", "variant": "withVideos", "aspect_ratio": "16:9", "transitions": "automatic"}
+    validate_layer({"apps": {"esde": {"theme": fine}}}, "config.yaml", user=True, system_ids=IDS)
+    message = problems({"apps": {
+        "esde": {"theme": {"name": "themes/slate-es-de", "varient": "x", "aspect_ratio": 969}}, "ppsspp": {"theme": fine}, "duckstation": {"theme": fine}}})
+    assert "apps.esde.theme.name: expected the name of the theme's folder, such as linear-es-de, not a path" in message
+    assert "apps.esde.theme: unknown key `varient` (did you mean `variant`?)" in message
+    assert "apps.esde.theme.aspect_ratio: expected text, not 969; YAML reads an unquoted" in message and "4:3 as a number), so quote it" in message
+    for app in ("ppsspp", "duckstation"):
+        assert f"apps.{app}.theme: `{app}` has no theme that reap can set" in message
+    assert "apps.esde.theme: expected a map, such as {name: linear-es-de}" in problems({"apps": {"esde": {"theme": "slate-es-de"}}})
+
+
+def test_a_themes_keys_are_refused_under_raw_with_where_they_go():
+    message = problems({"apps": {"esde": {"raw": {"es_settings.xml": {"Theme": "slate-es-de", "ThemeVariant": "withVideos"}}}}})
+    assert "apps.esde.raw.es_settings.xml.Theme: reap writes this key once" in message and "set apps.esde.theme.name" in message
+    assert "set apps.esde.theme.variant" in message
+    validate_layer({"apps": {"esde": {"raw": {"es_settings.xml": {"ThemeLanguage": "en_US", "ThemeVariantTriggers": False}}}}},
+                   "config.yaml", user=True, system_ids=IDS)
+
+
+def test_a_themes_choice_needs_its_name_once_the_tiers_have_merged(tmp_path):
+    def resolved(theme):
+        validate_resolved({"apps": {"esde": {"package": "org.es_de.frontend", "theme": theme}}}, "config for S1", settings={})
+
+    resolved({})
+    resolved({"name": "slate-es-de"})
+    with pytest.raises(ConfigError, match="apps.esde.theme: needs a `name`; a choice is one that theme has"):
+        resolved({"variant": "withVideos"})
