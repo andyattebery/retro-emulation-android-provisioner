@@ -1,7 +1,7 @@
 # ES-DE's menus read, and `reap config keys` (piece 7)
 
 ## Status: Done
-Started: ~2026-12-31 23:17 CST · Updated: 2027-01-01 00:17 CST
+Started: ~2026-12-31 23:17 CST · Updated: 2027-01-01 00:24 CST
 Built, reviewed and fixed on `claude/epic-davinci-119896`; joined with `main` in a scratch copy; the orchestration session merges it. The design has no device check for this piece, and nothing of it was seen on a handheld.
 
 ## Goal
@@ -86,6 +86,10 @@ screen and menu; a menu file it doesn't parse stops the scan; a raw key's wrong 
   | a config with `ScraperRegion: usa`, `ScreenRotate: 45`, `ScraperLanguage: no` and `Theme: x` | all four refused when the config loads, exit 1: the first three with the choices, the third with a hint to quote it, the theme with `apps.esde.theme.name` |
 - 2027-01-01 00:17 CST: **joined with `main` at `aebf72e`** (Obtainium's token, and pieces 2 and 5) in a scratch copy. Three files conflict, docs and the design alone; the settled ones are in the
   shared notes folder, `esde-menus-merge`. Joined: 4090 passed, 1 skipped on both Pythons, and `apps scan --reviewed` reproduces each of the nine stored scans.
+- 2027-01-01 00:24 CST: **joined again, with `main` at `25f3bd4`** (Obtainium's scanner in it), in a scratch copy; this takes the place of the join before. Four files conflict: `docs/architecture.md`,
+  `docs/spec.md`, `docs/topics/scanning.md` and the design. One clash git doesn't see: reap has Obtainium's keys and sets none of them, and `reap config keys obtainium` sent you to
+  `apps.obtainium.raw`, which the config refuses. In the join the command says so, with a test; it needs `Mapping.sets_nothing`, which only `main` has, so the change is in the settled files and not
+  in this branch. Joined: 4217 passed, 1 skipped on both Pythons, and `apps scan --reviewed` reproduces each of the ten stored scans.
 
 ## Open / blocked
 
