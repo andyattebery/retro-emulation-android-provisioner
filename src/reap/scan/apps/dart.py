@@ -15,7 +15,7 @@ from reap.errors import ScanError
 
 _OPEN, _CLOSE = "([{", ")]}"
 _SKIPPED = re.compile(r"\s+|//[^\n]*")
-_TOKEN = re.compile(r"[A-Za-z_$][\w$]*|0[xX][0-9a-fA-F]+|\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|=>|\?\?=|\?\?|\?\.|\.\.\.|\.\.|&&|\|\||[=!<>]=|[^\s\w]")
+_TOKEN = re.compile(r"[A-Za-z_$][\w$]*|0[xX][0-9a-fA-F]+|\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|=>|\?\?=|\?\?|\?\.|\.\.\.|\.\.|&&|\|\||[=!<>]=|\S")
 _QUOTE = re.compile(r"""r?('{3}|"{3}|'|")""")
 _COMMENT = re.compile(r"/\*|\*/")
 _PLAIN = re.compile(r"""(['"])([^'"\\$]*)\1""")
@@ -126,9 +126,13 @@ class Source:
     def text(self, start: int, end: int) -> str:
         return " ".join(self.tokens[start:end])
 
+    def peek(self, index: int) -> str:
+        """The token at `index`, or "" past the last one."""
+        return self.tokens[index] if index < len(self.tokens) else ""
+
     def find(self, code: str, start: int = 0, end: int | None = None) -> list[int]:
         """Where each run of tokens that `code` makes starts, between two indices."""
-        wanted = _cut(code)
+        wanted = tokens(code)
         last = (len(self.tokens) if end is None else end) - len(wanted)
         return [index for index in range(start, last + 1) if self.tokens[index] == wanted[0] and self.tokens[index : index + len(wanted)] == wanted]
 
@@ -186,7 +190,7 @@ class Source:
     def same(self, name: str, code: str, what: str) -> tuple[int, int]:
         """The body of `name`, which has to be `code`, token for token. A difference is a ScanError at its first line."""
         start, end = self.body(name, what)
-        wanted = _cut(code)
+        wanted = tokens(code)
         for index, token in enumerate(wanted):
             if start + index >= end or self.tokens[start + index] != token:
                 is_ = self.text(start + index, min(start + index + 8, end)) or "its end"
@@ -218,25 +222,75 @@ class Source:
         return found[0]
 
     def condition(self, index: int) -> int | None:
-        """Where an `if`, a `for` or a `?` is that decides whether the element at `index` is in the lists around it, up to the
-        statement they are in; None where it always is."""
+        """Where it is decided that the widget at `index` isn't always in what its function gives back: an `if`, a `for`, a `?` or a
+        switch around it, a return before its own, or a statement that only keeps it. None where the function always gives it
+        back. Whether the widgets around it show it is for `around`."""
         while index > 0:
             before = self.tokens[index - 1]
-            if before in (";", "{"):
-                return None
-            if before in (",", "(", "["):  # the element starts here: on to the bracket it is in
-                while self.tokens[index - 1] not in _OPEN:
-                    index = self._pairs[index - 1] if self.tokens[index - 1] in _CLOSE else index - 1
-                if self.tokens[index - 1] == "{":
-                    return None
-                index -= 1
-                continue
-            index = self._pairs[index - 1] if before in _CLOSE else index - 1
-            if self.tokens[index] in ("if", "for", "?"):
+            if before in (",", "(", "["):
+                opened = self._opener(index)
+                if self.tokens[opened] == "{":  # a switch's arms, or a map or a set
+                    return opened
+                index = opened
+            elif before == "=>":
+                outside = self._function(index - 1)
+                if outside is None or outside < 0:
+                    return None if outside is None else index - 1
+                index = outside
+            elif before in (";", "{"):
                 return index
-            if self.tokens[index] == "return":  # after a block it is a statement of its own, and after a ) it has a condition
-                return index - 1 if self.tokens[index - 1] == ")" else None
+            else:
+                index = self._pairs[index - 1] if before in _CLOSE else index - 1
+                if self.tokens[index] in ("if", "for", "?"):
+                    return index
+                if self.tokens[index] == "return":
+                    opened = self._opener(index)
+                    if self.tokens[index - 1] not in (";", "{", "}") or "return" in self.tokens[opened:index]:
+                        return index
+                    outside = self._function(opened)
+                    if outside is None or outside < 0:
+                        return None if outside is None else opened
+                    index = outside
         return None
+
+    def around(self, index: int, outer: int = 0) -> list[str]:
+        """What each call is named that the token at `index` is given to, from the one nearest to it out to the function it is in, or
+        to the token at `outer`."""
+        names = []
+        while True:
+            opened = self._opener(index)
+            if opened <= outer:
+                return names
+            if self.tokens[opened] == "{":
+                outside = self._function(opened)
+                if outside is None or outside < 0:
+                    return names
+                index = outside
+                continue
+            if self.tokens[opened] == "(":
+                names.append(self.tokens[opened - 1])
+            index = opened
+
+    def _opener(self, index: int) -> int:
+        """The bracket that the token at `index` is in, or -1."""
+        index -= 1
+        while index >= 0 and self.tokens[index] not in _OPEN:
+            index = (self._pairs[index] if self.tokens[index] in _CLOSE else index) - 1
+        return index
+
+    def _function(self, body: int) -> int | None:
+        """Whose body starts with the { or the => at `body`: None for a function with a name or a getter, where one without a
+        name starts, and -1 for what is no function: a condition's block, a loop's, a switch's arm."""
+        end = body - 1
+        while self.tokens[end] in ("async", "sync", "*"):
+            end -= 1
+        if self.tokens[end] != ")":
+            return None if self.tokens[end - 1] == "get" else -1
+        start = self._pairs[end]
+        named = self.tokens[start - 1]
+        if named in ("if", "for", "while", "switch", "catch"):
+            return -1
+        return None if re.fullmatch(r"\w+|>", named) and named not in ("return", "await") else start
 
     def string(self, start: int, end: int) -> str | None:
         """The text that is all there is between two indices, as the app has it; None for anything else, one with an escape
@@ -250,6 +304,6 @@ class Source:
         return self.string(found[0], found[0] + 1) if len(found) == 1 and self.tokens[found[0] + 1] == ";" else None
 
 
-def _cut(code: str) -> list[str]:
+def tokens(code: str) -> list[str]:
     """Code a scanner looks for, which may open a bracket it doesn't close."""
     return [token for token, _line in cut(code, "the code looked for")]

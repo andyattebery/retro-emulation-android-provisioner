@@ -10,7 +10,8 @@ nothing a user of `reap plan` sees changes.
 
 **Tech stack:** Python 3.11 and 3.13, pytest; `git` for the scan. No new dependency.
 
-**Status:** pre-flighted; see [Pre-flight](#pre-flight).
+**Status:** built. An independent review then had the scanner compare more of the source whole, so `dart.py`, `obtainium.py` and their tests in the repository are
+stricter than the code below, which is as it was pre-flighted ([Pre-flight](#pre-flight)). The task file says what the review found.
 
 ## Global constraints
 

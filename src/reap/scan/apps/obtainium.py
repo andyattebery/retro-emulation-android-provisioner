@@ -8,7 +8,7 @@ Files read:
 - lib/providers/settings_provider.dart: nearly every setting. Each call on the preferences names its key as a text, or is in
   one of the helpers in HELPERS, which are compared whole, since each key's type and default rest on what they do;
 - lib/app_sources/: the fields each source has on the Source-specific screen, the tokens among them, and the three keys two
-  sources keep for themselves;
+  sources keep for themselves. That the screen writes each field to the settings, and that the sources read it there;
 - lib/providers/apps_provider_import_export.dart: what the import takes, and which settings the export calls secret;
 - lib/pages/ and lib/utils/nav_helper.dart: the way to the import and what it says at the end, with the words from
   assets/translations/en.json;
@@ -21,8 +21,9 @@ Android code that opens preferences.
 
 Keys go by the app's own names, as its import has them. In the preferences file Flutter's plugin puts `flutter.` before each.
 
-The functions the import goes through (IMPORT, APPLY, IMPORT_DATA) are compared whole, token for token, because a pin can't
-tell a call that is made from one that a new condition skips. Spacing, comments and the formatter's commas never count.
+The functions the facts rest on most (SAME) are compared whole, token for token, because a pin can't tell a call that is made
+from one that a new condition skips: how a setting is read and written, the import from its tap to its message, and where the
+app list is. Spacing, comments and the formatter's commas never count.
 
 The release is the one reap installs: Obtainium isn't in the pack, so it's the one the built-in source picks."""
 
@@ -36,7 +37,7 @@ from pathlib import Path
 from reap.appdata import Alternative, Build, Carried, Facts, Key, Place, Read, Scan, key_item, place_item
 from reap.errors import ScanError
 from reap.net import Http
-from reap.scan.apps.dart import Argument, Source
+from reap.scan.apps.dart import Argument, Source, tokens
 from reap.scan.gitcache import GitCache
 from reap.scan.release import Release, source_release
 from reap.scan.tree import Tree
@@ -64,6 +65,7 @@ COPY = "import"
 BEYOND = (
     "what its plugins keep beside its settings in the preferences file, the language easy_localization saves among them",
     "the type a setting has in the preferences file: Flutter's plugin keeps a decimal and a list as text",
+    "a value Obtainium sets by itself where you set none, as it starts or where it moves an older version's setting",
     "the default of searchDeselected, which Obtainium works out from its sources as it runs",
     "the label and the screen of each setting",
     "the settings of one app's entry, which are in its file in app_data, and may hold a token of its own",
@@ -93,18 +95,54 @@ HELPERS = {
 }
 _GETS = {
     "_getBool": "bool", "_getInt": "int", "_getDouble": "float", "_getString": "string", "getSettingString": "string", "getSettingBool": "bool",
-    "getString": "string", "getStringList": "string_set",
+    "getBool": "bool", "getInt": "int", "getDouble": "float", "getString": "string", "getStringList": "string_set",
 }
 _SETS = {
     "setBool": "bool", "setInt": "int", "setDouble": "float", "setString": "string", "setStringList": "string_set",
     "setSettingString": "string", "setSettingBool": "bool",
 }
+# What a file outside the provider may call: names only it has. An app's own settings have a getString too.
+_PUBLIC = tuple(name for name in HELPERS if not name.startswith("_"))
 _LITERAL = {"bool": r"true|false", "int": r"\d+", "float": r"\d+\.\d+"}
-# Outside the settings provider, the calls that take whatever key a screen's field or an imported file has.
-COMPUTED = {
-    (SETTINGS_PAGE, "item . key"), (SETTINGS_PAGE, "key"), (APP_SOURCE, "e . key"), (TRANSFER, "key"),
-}
 NO_DEFAULT = frozenset({"searchDeselected"})  # saved, with a default no source line gives
+# Secret though the export has them: AppGallery's session, whose signature Obtainium's requests to it carry.
+SECRETS = frozenset({"huaweiAppGallery-session"})
+
+# The Source-specific screen writes each field it shows, and a source reads its own, but for an app whose entry has one.
+FORM = """
+    final settingsProvider = context.read<SettingsProvider>();
+    final allSourceConfigItems = context.read<SourceProvider>().sources.expand((e) => e.sourceConfigSettingFormItems).map((e) => e.clone()).toList();
+    for (var item in allSourceConfigItems) {
+      if (item is GeneratedFormSwitch) { item.value = settingsProvider.getSettingBool(item.key); }
+      else { item.value = settingsProvider.getSettingString(item.key); }
+    }
+    return GeneratedForm(
+      tileMode: true,
+      items: allSourceConfigItems.map((e) => [e]).toList(),
+      onValueChanges: (values, valid, isBuilding) {
+        if (valid && !isBuilding) {
+          values.forEach((key, value) {
+            final formItem = allSourceConfigItems.where((i) => i.key == key).firstOrNull;
+            if (formItem is GeneratedFormSwitch) { settingsProvider.setSettingBool(key, value == true); }
+            else { settingsProvider.setSettingString(key, value ?? ''); }
+          });
+        }
+      },
+    );"""
+VALUES = """
+    final Map<String, String> results = {};
+    for (var e in sourceConfigSettingFormItems) {
+      var val = hostChanged && !hostIdenticalDespiteAnyChange
+          ? (additionalSettings[e.key] ?? (e is GeneratedFormSwitch ? false : ''))
+          : (additionalSettings[e.key] is String && (additionalSettings[e.key] as String).isNotEmpty)
+          ? additionalSettings[e.key]
+          : (e is GeneratedFormSwitch ? settingsProvider.getSettingBool(e.key).toString() : settingsProvider.getSettingString(e.key));
+      if (val != null) {
+        if (e is GeneratedFormSwitch) { val = val.toString(); }
+        results[e.key] = val;
+      }
+    }
+    return results;"""
 
 # The import: what it takes of a file with no schemaVersion, as the pack's and reap's have none, and what it does with it.
 IMPORT = """
@@ -152,6 +190,26 @@ APPLY = """
       else if (value is String) { settingsProvider.setSettingString(key, value); }
     });"""
 UNDER = "settings"  # where a file has the settings, in IMPORT
+# From the tap to the file's text, whatever file it is.
+PICK = """
+    final settingsProvider = context.read<SettingsProvider>();
+    settingsProvider.selectionClick();
+    final PlatformFile? file;
+    try { file = await FilePicker.pickFile(); } catch (e) { if (context.mounted) _showImportError(e, context); return; }
+    if (file == null) { if (context.mounted) showMessage(tr('cancelled'), context); return; }
+    if (mounted) { setState(() { importInProgress = true; }); }
+    try {
+      final String data;
+      if (file.path != null) { data = await File(file.path!).readAsString(); }
+      else {
+        final bytesData = await file.readAsBytes();
+        if (bytesData.isEmpty) { throw ObtainiumError(tr('noFilePickerAvailable')); }
+        data = utf8.decode(bytesData);
+      }
+      if (!context.mounted) return;
+      await _importData(context, data);
+    } catch (e) { if (context.mounted) _showImportError(e, context); }
+    finally { if (mounted) { setState(() { importInProgress = false; }); } }"""
 # From the file's text to the message: it asks before it writes over an app it has, and says what it took.
 IMPORT_DATA = """
     final appsProvider = context.read<AppsProvider>();
@@ -176,21 +234,83 @@ IMPORT_DATA = """
       context,
     );"""
 
-# What reap.obtainium.applist goes by, each in one function: (file, function, code).
+# After an import the categories get what the apps in the list have, and are written again.
+CATEGORIES = """
+    final cats = Map<String, int>.from(settingsProvider.categories);
+    apps.forEach((key, value) {
+      for (var c in value.app.categories) { if (!cats.containsKey(c)) { cats[c] = generateRandomLightColor().toARGB32(); } }
+    });
+    settingsProvider.setCategories(cats, appsProvider: this);"""
+OPEN_SETTINGS = """
+    Navigator.of(context).push(
+      MaterialPageRoute(traversalEdgeBehavior: traversalEdgeBehaviorFor(context), builder: (_) => const SettingsPage()),
+    );"""
+STORAGE = """
+    try {
+      final extDir = await getExternalStorageDirectory();
+      if (extDir != null) {
+        if (!extDir.existsSync()) { extDir.createSync(recursive: true); }
+        return extDir;
+      }
+    } catch (_) {}
+    return await getApplicationDocumentsDirectory();"""
+APPS_DIR = """
+    final cached = cachedAppsDir;
+    if (cached != null && cached.existsSync()) return cached;
+    cachedAppsDir = null;
+    final Directory appsDir = Directory('${(await getAppStorageDir()).path}/<folder>');
+    try { if (!appsDir.existsSync()) { appsDir.createSync(recursive: true); } }
+    catch (_) {
+      final fallbackDir = Directory('${(await getApplicationDocumentsDirectory()).path}/<folder>');
+      if (!fallbackDir.existsSync()) { fallbackDir.createSync(recursive: true); }
+      return cachedAppsDir = fallbackDir;
+    }
+    return cachedAppsDir = appsDir;"""
+PLACEHOLDER = "return RegExp(r'^[0-9]+$').hasMatch(app.id) || RegExp(r'^[0-9a-f]{12}$').hasMatch(app.id);"
+# The functions compared whole, and what a difference in each is about.
+SAME = (
+    *((SETTINGS, name, code, "how a setting is read and written") for name, code in HELPERS.items()),
+    (SETTINGS_PAGE, "_buildSourceSpecificForm", FORM, "where the sources' own settings are kept"),
+    (APP_SOURCE, "getSourceConfigValues", VALUES, "where the sources' own settings are kept"),
+    (TRANSFER, "import", IMPORT, "what the import takes"),
+    (TRANSFER, "_applyImportedSettings", APPLY, "what the import takes"),
+    (IMPORT_PAGE, "_runObtainiumImport", PICK, "how the import starts"),
+    (IMPORT_PAGE, "_importData", IMPORT_DATA, "how the import ends"),
+    (LIFECYCLE, "addMissingCategories", CATEGORIES, "what the import changes beside its settings"),
+    (NAVIGATION, "pushSettingsPage", OPEN_SETTINGS, "the way to the import"),
+    (PROVIDER, "getAppStorageDir", STORAGE, "the app list"),
+    (APP, "isTempId", PLACEHOLDER, "the app list"),
+)
+
+# What else reap.obtainium.applist goes by, each in one function: (file, function, code).
 APP_LIST = (
     (LIFECYCLE, "_writeAppJson", "'${(await getAppsDir()).path}/${app.id}.json'"),
     (LIFECYCLE, "_writeAppJson", "jsonEncode(app.toJson())"),
-    (APP, "toJson", "'id': id"),
-    (APP, "toJson", "'url': url"),
-    (APP, "toJson", "'overrideSource': overrideSource"),
-    (APP, "toJson", "'additionalSettings': jsonEncode(additionalSettings)"),
-    (APP, "isTempId", "return RegExp(r'^[0-9]+$').hasMatch(app.id) || RegExp(r'^[0-9a-f]{12}$').hasMatch(app.id);"),
     (LIFECYCLE, "reconcileInstallStatus", "app = autoDisableVersionDetection(app);"),
     (APP, "autoDisableVersionDetection", "setInstalledVersionMatch(settings, InstalledVersionMatch.off);"),
     (APP, "setInstalledVersionMatch", "settings[versionDetectionSetting] = match != InstalledVersionMatch.off;"),
 )
+# The widgets around what is tapped: each shows what it is given, and asks for no tap of its own.
+HOME_AROUND = frozenset({"CustomAppBar", "CustomScrollView", "Scrollbar", "RefreshIndicator", "GestureDetector", "Scaffold", "PopScope"})
+ROW_AROUND = frozenset({"shapeCardTiles", "Column"})
+TILE_AROUND = frozenset({"ConnectedCard", "Column"})
+PAGE = ("Column", "_pushPage", "_settingsRow")  # from the import out to its row
+# The names reap reads in an app's file, each with what toJson puts there.
+ENTRY = {"id": "id", "url": "url", "overrideSource": "overrideSource", "additionalSettings": "jsonEncode ( additionalSettings )"}
 _FOLDER = re.compile(r"'\$\{\(await getAppStorageDir\(\)\)\.path\}/([\w-]+)'")
 _EXPORTS = re.compile(r"removeWhere \( \( (?:\w+|\w+ , \w+) \) => \w+ \. endsWith \( '([^']+)' \) \)")
+# All the export does with an entry's settings and with the app's, around the one ending it leaves out.
+EXPORT = (
+    "final additionalSettings = jsonDecode(json['additionalSettings'] as String) as Map<String, dynamic>;"
+    " additionalSettings.removeWhere((key, _) => key.endsWith('{suffix}')); json['additionalSettings'] = jsonEncode(additionalSettings);",
+    "final settingsValueKeys = settingsProvider.prefs?.getKeys().toSet();"
+    " if (shouldExportSettings < 2) {{ settingsValueKeys?.removeWhere((k) => k.endsWith('{suffix}')); }}"
+    " settingsMap = Map<String, Object?>.fromEntries("
+    "(settingsValueKeys?.map((key) => MapEntry(key, settingsProvider.prefs?.get(key))).toList()) ?? []);",
+)
+# A getter of a switch or a number that has a default: nothing but the setting decides what it gives.
+_READ = r"_get\w+ \( '[^']+' \) \?\? [\w.]+"
+_GETTER = re.compile(rf"(?:return )?{_READ}(?: ;)?|final stored = {_READ} ; return stored < 0 \? 0(?:\.0)? : stored ;")
 _VERSION = re.compile(r"^version: (\d+(?:\.\d+)+)\+\d+$", re.MULTILINE)
 
 
@@ -203,8 +323,11 @@ def scan(tree: Tree) -> Scan:
     tree.fetch([*FILES, *(path for path in tree.paths(SOURCES) if path.endswith(".dart"))])
     where: dict[str, str] = {}
     files = {path: Source(tree.read(path), path) for path in FILES if path.endswith(".dart")}
+    compared: dict[str, list[tuple[int, int]]] = {}
+    for path, name, code, what in SAME:
+        compared.setdefault(path, []).append(files[path].same(name, code, what))
     suffix = _secret_suffix(files[TRANSFER])
-    keys = _keys(tree, files, suffix, where)
+    keys = _keys(tree, files, compared, suffix, where)
     places = {
         PREFS: Place("file", format="preferences", keys_from="own", at=(Alternative("private", f"shared_prefs/{PREFS}"),)),
         COPY: _import(files, _english(tree.read(ENGLISH)), where),
@@ -225,22 +348,26 @@ class _Setting:
     at: str
     gets: set[str] = field(default_factory=set)
     sets: set[str] = field(default_factory=set)
+    stored: set[str] = field(default_factory=set)  # what each write gives it, as the source has it
     defaults: set[str] = field(default_factory=set)
     values: tuple[tuple[str, str | None], ...] | None = None
 
 
-def _keys(tree: Tree, files: dict[str, Source], suffix: str, where: dict[str, str]) -> tuple[Key, ...]:
+def _keys(tree: Tree, files: dict[str, Source], compared: dict[str, list[tuple[int, int]]], suffix: str, where: dict[str, str]) -> tuple[Key, ...]:
+    """Every setting. In the functions compared whole, a call may take whatever key a screen's field or an imported file has."""
     found: dict[str, _Setting] = {}
-    _provider(files[SETTINGS], found)
-    _sweep(tree, files, found)
+    _provider(files[SETTINGS], found, compared[SETTINGS])
+    _sweep(tree, files, found, compared)
     passwords = _fields(tree, files[APP_SOURCE], found)
     for name in sorted(passwords):
         if not name.endswith(suffix):
             raise ScanError(f"{found[name].at}: {name} is a password field, but the export leaves out only what ends in {suffix}")
+    if gone := SECRETS - found.keys():
+        raise ScanError(f"{SOURCES}: no setting is called {_or(gone)} any more, and what replaced it may be a secret")
     keys = []
     for name, setting in found.items():
         where[key_item(PREFS, (name,))] = setting.at
-        keys.append(_key(name, setting, name.endswith(suffix)))
+        keys.append(_key(name, setting, name.endswith(suffix) or name in SECRETS))
     return tuple(keys)
 
 
@@ -261,26 +388,34 @@ def _or(words: set[str]) -> str:
     return " or ".join(sorted(words)) or "nothing"
 
 
-def _provider(source: Source, found: dict[str, _Setting]) -> None:
+def _within(index: int, ranges: list[tuple[int, int]]) -> bool:
+    return any(start <= index < end for start, end in ranges)
+
+
+def _provider(source: Source, found: dict[str, _Setting], helpers: list[tuple[int, int]]) -> None:
     """Every key the settings provider names."""
-    what = "how a setting is read and written"
-    skipped = [source.same(name, code, what) for name, code in HELPERS.items()]
-    for index in [*_calls(source), *source.find("_bgGuardMode("), *source.find("_setBgGuardMode(")]:
-        if not any(start <= index < end for start, end in skipped) and not source.declares(index):
-            _call(source, index, found, None)
+    if (part := next((index for index in source.find("part") if source.peek(index + 1)[:1] in ("'", '"')), None)) is not None:
+        raise ScanError(f"{source.at(part)}: a part of the settings in another file, which this scanner doesn't read")
+    for index, token in enumerate(source.tokens):
+        if not _within(index, helpers) and (token in HELPERS or token in _GETS or token in _SETS):
+            called = source.peek(index + 1) == "("
+            if called and source.declares(index) or token == "_get" and source.tokens[index - 1] == "?" and source.peek(index + 1) == "<":
+                continue
+            if not called:
+                raise ScanError(f"{source.at(index)}: {token} used in a way this scanner doesn't read: {source.text(index, index + 4)}")
+            _call(source, index, found)
     _prefs(source)
     enums = {source.tokens[index + 1]: _members(source, index) for index in source.find("enum") if source.tokens[index + 2] == "{"}
     for name in _getters(source):
-        _choice(source, name, enums, found)
+        if not _choice(source, name, enums, found):
+            start, end = source.body(name, "a setting's getter")
+            text = source.text(start, end)
+            if re.search(r"(?:_getBool|_getInt|_getDouble) \( '[^']+' \) \?\?", text) and not _GETTER.fullmatch(text):
+                raise ScanError(f"{source.at(start)}: {name} gives more than its setting and a default: {text}")
     _colour(source, found)
 
 
-def _calls(source: Source) -> list[int]:
-    """Where each call that reads or writes a setting has its name."""
-    return [index for index, token in enumerate(source.tokens[:-1]) if (token in _GETS or token in _SETS) and source.tokens[index + 1] == "("]
-
-
-def _call(source: Source, index: int, found: dict[str, _Setting], computed: set[tuple[str, str]] | None) -> None:
+def _call(source: Source, index: int, found: dict[str, _Setting]) -> None:
     """A call's key, its type and its default."""
     method, arguments = source.tokens[index], source.arguments(index + 1)
     if not arguments:
@@ -289,32 +424,33 @@ def _call(source: Source, index: int, found: dict[str, _Setting], computed: set[
     for argument, type in ((arguments[0], "string"), (arguments[1], "bool")) if method == "_bgGuardMode" else ((arguments[0], None),):
         name = source.string(argument.start, argument.end) or source.constant(source.text(argument.start, argument.end))
         if name is None:
-            if computed is not None and (source.path, source.text(argument.start, argument.end)) in computed:
-                continue
             raise ScanError(f"{source.at(index)}: {method} takes the key {source.text(argument.start, argument.end)}, which this scanner can't tell")
         setting = found.setdefault(name, _Setting(source.at(index)))
         if method in _SETS or method == "_setBgGuardMode":
             setting.sets.add(_SETS.get(method, "string"))
+            setting.stored.add(source.text(arguments[1].start, arguments[1].end))
             continue
         setting.gets.add(type or _GETS[method])
         if not guard:
-            default = _default(source, index, _GETS[method])
+            default = _default(source, index, _GETS[method], name)
             if default is not None:
                 setting.defaults.add(default)
 
 
-def _default(source: Source, index: int, type: str) -> str | None:
-    """What a read comes to where nothing is set: the value after its ??, or what a comparison takes a missing one for."""
+def _default(source: Source, index: int, type: str, name: str) -> str | None:
+    """What a read comes to where nothing is set: the value after its ??, or what a comparison takes a missing one for. None
+    where it says neither. A ?? with something else after it is a scanner problem."""
     after = source.close(index + 1) + 1
-    sign, value = source.tokens[after], source.tokens[after + 1]
+    sign, value = source.peek(after), source.peek(after + 1)
     if source.tokens[index] == "getSettingBool":
         return "false"
     if sign == "??":
-        if re.fullmatch(_LITERAL.get(type, "(?!)"), value) and source.tokens[after + 2] in (";", ")"):
-            return value
-        if type == "string" and source.tokens[after + 2] == ";":
-            return source.string(after + 1, after + 2) or None  # an empty text is no text to getSettingString
-        return None
+        text = source.string(after + 1, after + 2)
+        if source.peek(after + 2) in (";", ")", ",") and (text is not None if type == "string" else re.fullmatch(_LITERAL.get(type, "(?!)"), value)):
+            return (text or None) if type == "string" else value  # an empty text is no text to getSettingString
+        if name in NO_DEFAULT:
+            return None
+        raise ScanError(f"{source.at(index)}: no default this scanner can read for {name}")
     if type == "bool" and sign in ("==", "!=") and value in ("true", "false"):
         return "false" if value == "true" else "true"
     return None
@@ -348,9 +484,9 @@ def _members(source: Source, index: int) -> list[str]:
     return [source.tokens[item.start] for item in items]
 
 
-def _choice(source: Source, getter: str, enums: dict[str, list[str]], found: dict[str, _Setting]) -> None:
-    """A getter that holds what is stored against a list: an enum's names, or two texts it names itself. The key is the one it
-    reads as `stored`, and the default is what its last return comes to."""
+def _choice(source: Source, getter: str, enums: dict[str, list[str]], found: dict[str, _Setting]) -> bool:
+    """Whether a getter holds what is stored against a list, an enum's names or texts it names itself, which are then the
+    setting's values. The key is the one it reads as `stored`, and the default is what its last return comes to."""
     start, end = source.body(getter, "a setting's getter")
     guards = source.find("_bgGuardMode(", start, end)
     if guards:
@@ -361,19 +497,20 @@ def _choice(source: Source, getter: str, enums: dict[str, list[str]], found: dic
         if not stored:
             if source.find(".values", start, end):
                 raise ScanError(f"{source.at(start)}: {getter} goes by an enum, but not by what it has stored, which this scanner doesn't read")
-            return
+            return False
         call = next(index for index in range(stored[0], end) if source.tokens[index] == "(") - 1
-        name = source.string(call + 2, call + 3)
+        name = source.string(call + 2, call + 3) or source.constant(source.tokens[call + 2])
     used = {source.tokens[index] for index in range(start, end - 2) if source.tokens[index + 1 : index + 3] == [".", "values"]}
     last = start + max((index for index, token in enumerate(source.tokens[start:end]) if token == "return"), default=0) + 1
     setting = found.get(name or "")
     if setting is None:
         raise ScanError(f"{source.at(start)}: {getter} reads what it has stored by a key this scanner can't tell")
     if not used:
-        if setting.gets == {"string"}:
-            setting.values, default = _texts(source, getter, last, end)
-            setting.defaults = {default}
-        return  # a number with a floor (updateInterval)
+        if setting.gets != {"string"}:
+            return False  # a number with a floor (updateInterval)
+        setting.values, default = _texts(source, getter, last, end)
+        setting.defaults = {default}
+        return True
     if len(used) != 1 or not used <= enums.keys():
         raise ScanError(f"{source.at(start)}: {getter} goes by {_or(used)}, not by one enum of this file")
     kind = used.pop()
@@ -382,8 +519,13 @@ def _choice(source: Source, getter: str, enums: dict[str, list[str]], found: dic
     if chosen is None or chosen[1] not in names:
         raise ScanError(f"{source.at(last)}: {getter}'s default isn't one this scanner can read: {source.text(last, end)}")
     by_number = "int" in setting.gets
+    if by_number and not (source.find(f"return {kind}.values[stored];", start, end) and all(re.fullmatch(r"\w+ \. index", each) for each in setting.stored)):
+        raise ScanError(f"{source.at(start)}: {getter} isn't stored as its place in {kind}: {_or(setting.stored)}")
+    if not by_number and not re.search(rf"{kind} \. values \. any \( \( (\w+) \) => \1 \. name == stored \)", source.text(start, end)):
+        raise ScanError(f"{source.at(start)}: {getter} isn't stored by its name in {kind}")
     values = tuple((str(number), name) if by_number else (name, None) for number, name in enumerate(names))
     setting.values, setting.defaults = values, {str(names.index(chosen[1])) if by_number else chosen[1]}
+    return True
 
 
 def _texts(source: Source, getter: str, start: int, end: int) -> tuple[tuple[tuple[str, None], ...], str]:
@@ -406,40 +548,40 @@ def _colour(source: Source, found: dict[str, _Setting]) -> None:
     found["themeColor"].defaults.add(str(int(number, 16)))
 
 
-def _sweep(tree: Tree, files: dict[str, Source], found: dict[str, _Setting]) -> None:
-    """The keys the rest of lib/ names, in every file that reaches the settings."""
-    calls = [f"{method}(" for method in (*_GETS, *_SETS)]
-    marked = {path for path, _line in tree.lines_holding(["SharedPreferences", "prefs", *calls], (".dart",)) if path.startswith("lib/")}
+def _sweep(tree: Tree, files: dict[str, Source], found: dict[str, _Setting], compared: dict[str, list[tuple[int, int]]]) -> None:
+    """The keys the rest of lib/ names, in every file that reaches the settings: from an extension of the provider too, which
+    names nothing before a call."""
+    marked = {path for path, _line in tree.lines_holding(["SharedPreferences", "prefs", *_PUBLIC], (".dart",)) if path.startswith("lib/")}
     for path in sorted(marked - {SETTINGS}):
         source = files[path] if path in files else Source(tree.read(path), path)
         for index, token in enumerate(source.tokens):
             if token.startswith("SharedPreferences"):
                 raise ScanError(f"{source.at(index)}: the preferences are opened outside {SETTINGS}")
-            if token == "prefs" and source.tokens[index - 1] in (".", "?.") and source.tokens[index + 1] != "==":
-                method = source.tokens[index + 2] if source.tokens[index + 1] in (".", "?.") else None
-                if method not in _GETS and method not in _SETS and (path, method) not in ((TRANSFER, "get"), (TRANSFER, "getKeys")):
+            if token == "prefs" and source.peek(index + 1) != "==":
+                method = source.peek(index + 2) if source.peek(index + 1) in (".", "?.") else None
+                if method not in _GETS and method not in _SETS and method != "remove" and (path, method) not in ((TRANSFER, "get"), (TRANSFER, "getKeys")):
                     raise ScanError(f"{source.at(index)}: a use of the preferences this scanner doesn't read: {source.text(index, index + 4)}")
-        for index in _calls(source):
-            if source.tokens[index - 1] in (".", "?.") and _on_settings(source, index):
-                _call(source, index, found, COMPUTED)
+            if (token in _PUBLIC or token in (*_GETS, *_SETS) and index > 1 and source.tokens[index - 2] == "prefs") and not _within(index, compared.get(path, [])):
+                if source.peek(index + 1) != "(":
+                    raise ScanError(f"{source.at(index)}: {token} used in a way this scanner doesn't read: {source.text(index, index + 4)}")
+                _call(source, index, found)
     opened = [path for path, _line in tree.lines_holding(["SharedPreferences"], (".kt", ".java")) if path.startswith("android/app/src/")]
     if opened:
         raise ScanError(f"{opened[0]}: Android code that opens preferences, which this scanner doesn't read")
 
 
-def _on_settings(source: Source, index: int) -> bool:
-    """Whether a call is on the preferences or by a name only the settings provider has: an app's own settings have a
-    getString too."""
-    return source.tokens[index] in HELPERS or source.tokens[index - 2] == "prefs"
-
-
 def _fields(tree: Tree, base: Source, found: dict[str, _Setting]) -> set[str]:
-    """The keys of the Source-specific screen's fields, and which of them are passwords. Its screen reads and writes each."""
+    """The keys of the Source-specific screen's fields, and which of them are passwords. Its screen reads and writes each (FORM)."""
     what, getter = "the sources' own settings", "sourceConfigSettingFormItems"
     passwords: set[str] = set()
     base.same(getter, "[]", what)
-    for path in sorted({path for path, _line in tree.lines_holding([f"get {getter}"], (".dart",)) if path.startswith("lib/")} - {APP_SOURCE}):
+    for path in sorted({path for path, _line in tree.lines_holding([getter], (".dart",)) if path.startswith("lib/")} - {APP_SOURCE}):
         source = Source(tree.read(path), path)
+        named = [index for index in source.find(getter) if source.tokens[index - 1] not in (".", "?.")]
+        if not named:
+            continue  # it only asks the sources for theirs
+        if len(named) != 1 or source.tokens[named[0] - 1] != "get":
+            raise ScanError(f"{source.at(named[-1])}: {what} are given by something else than a getter, which this scanner doesn't read")
         start, end = source.body(getter, what)
         if source.tokens[start] != "[" or source.close(start) != end - 1:
             raise ScanError(f"{source.at(start)}: {what} are more than a list, which this scanner doesn't read")
@@ -482,6 +624,8 @@ def _secret_suffix(source: Source) -> str:
     endings = _EXPORTS.findall(source.text(start, end))
     if len(endings) != 2 or len(set(endings)) != 1:
         raise ScanError(f"{source.at(start)}: what the export leaves out isn't one ending, of an entry's settings and of the app's: {endings}")
+    for code in EXPORT:
+        source.one(code.format(suffix=endings[0]), "what the export leaves out", start, end)
     return endings[0]
 
 
@@ -489,44 +633,43 @@ def _secret_suffix(source: Source) -> str:
 
 
 def _import(files: dict[str, Source], english: dict[str, object], where: dict[str, str]) -> Place:
-    """The file the import takes: the settings in it, each replacing its own and no other, and how it is asked for."""
-    what = "what the import takes"
-    files[TRANSFER].same("import", IMPORT, what)
-    files[TRANSFER].same("_applyImportedSettings", APPLY, what)
+    """The file the import takes: the settings in it, each replacing its own, and how it is asked for. SAME has what the import
+    does, and that it writes the categories again after (CATEGORIES)."""
     page = files[IMPORT_PAGE]
-    data, _end = page.same("_importData", IMPORT_DATA, "how the import ends")
-    start, end = page.body("_runObtainiumImport", "how the import starts")
-    page.one("file = await FilePicker.pickFile();", "how the import starts", start, end)
-    page.one("await _importData(context, data);", "how the import starts", start, end)
-    where[place_item(COPY)] = page.at(data)
+    where[place_item(COPY)] = page.at(page.body("_runObtainiumImport", "how the import starts")[0])
     return Place("file", format="json", keys_from="carried", at=(Alternative("none"),), carries=(Carried(PREFS, (UNDER,)),),
                  read=Read("asked", _steps(files, english), _says(english), _word(english, "continue")))
 
 
 def _steps(files: dict[str, Source], english: dict[str, object]) -> tuple[str, ...]:
     """What to tap, from the app list on: the button that opens the settings, the row whose page has the import, the import."""
-    what = "the way to the import"
-    nav = files[NAVIGATION]
-    nav.one("SettingsPage()", what, *nav.body("pushSettingsPage", what))
+    what, settings = "the way to the import", files[SETTINGS_PAGE]
+    section = settings.one("ImportSection()", what)
+    page = settings.around(section)
+    if page[: len(PAGE)] != list(PAGE) or settings.condition(section) is not None:
+        raise ScanError(f"{settings.at(section)}: {what}: the import isn't always straight on the page its row opens: it is in {', '.join(page)}")
     return (
-        _word(english, _tapped(files[HOME], "IconButton(", "onPressed", "NavHelper.pushSettingsPage(", "tooltip", what)),
-        _word(english, _tapped(files[SETTINGS_PAGE], "_settingsRow(", "onTap", "ImportSection()", "title", what)),
-        _word(english, _tapped(files[IMPORT_PAGE], "ActionListTile(", "onTap", "_runObtainiumImport(", "label", what)),
+        _word(english, _tapped(files[HOME], "IconButton(", "onPressed", "() { NavHelper.pushSettingsPage(context); }", "tooltip", HOME_AROUND, what)),
+        _word(english, _tapped(settings, "_settingsRow(", "onTap", None, "title", ROW_AROUND, what, section)),
+        _word(english, _tapped(files[IMPORT_PAGE], "ActionListTile(", "onTap", "importInProgress ? null : () => _runObtainiumImport(context)", "label", TILE_AROUND, what)),
     )
 
 
-def _tapped(source: Source, widget: str, action: str, does: str, label: str, what: str) -> str:
-    """The name of the words on the one `widget` whose `action` does something: one that is always there."""
+def _tapped(source: Source, widget: str, action: str, does: str | None, label: str, around: frozenset[str], what: str, holds: int = -1) -> str:
+    """The name of the words on the one `widget` whose `action` is the code `does`, or has the token at `holds` in it. It is always
+    there, and nothing but the widgets in `around` is around it: another might hide it, or want a tap of its own."""
     found = []
     for index in source.find(widget):
-        tapped = [each for each in source.arguments(index + 1) if each.name == action]
-        if tapped and source.find(does, tapped[0].start, tapped[0].end):
-            found.append(index)
+        for each in source.arguments(index + 1):
+            if each.name == action and (source.tokens[each.start : each.end] == tokens(does) if does else each.start <= holds < each.end):
+                found.append(index)
     if len(found) != 1:
-        raise ScanError(f"{source.path}: {what}: {len(found)} of its {widget}…) lead to {does}…), not one")
+        raise ScanError(f"{source.path}: {what}: {len(found)} of its {widget}…) lead to it, not one")
     hidden = source.condition(found[0])
     if hidden is not None:
-        raise ScanError(f"{source.at(hidden)}: {what}: what leads to {does}…) isn't always shown")
+        raise ScanError(f"{source.at(hidden)}: {what}: its {widget}…) isn't always shown")
+    if others := [name for name in source.around(found[0]) if name not in around]:
+        raise ScanError(f"{source.at(found[0])}: {what}: its {widget}…) is in {', '.join(others)}, which this scanner doesn't know")
     words = source.argument(found[0] + 1, label, what)
     name = source.string(words.start + 2, words.end - 1) if source.tokens[words.start : words.start + 2] == ["tr", "("] else None
     if name is None:
@@ -571,13 +714,17 @@ def _app_data(files: dict[str, Source], where: dict[str, str]) -> Place:
     what = "the app list"
     for path, name, code in APP_LIST:
         files[path].one(code, what, *files[path].body(name, what))
-    provider, lifecycle = files[PROVIDER], files[LIFECYCLE]
-    start, end = provider.body("getAppStorageDir", what)
-    provider.one("final extDir = await getExternalStorageDirectory(); if (extDir != null) {", what, start, end)
-    provider.one("return extDir;", what, start, end)
+    app = files[APP]
+    start, _end = app.body("toJson", what)
+    written = [app.text(each.start, each.end) for each in app.arguments(start)] if app.tokens[start] == "{" else []
+    for name, value in ENTRY.items():
+        if [each for each in written if each.startswith(f"'{name}' :")] != [f"'{name}' : {value}"]:
+            raise ScanError(f"{app.at(start)}: {what}: toJson doesn't write {name} once, as {value}")
+    lifecycle = files[LIFECYCLE]
     start, end = lifecycle.body("getAppsDir", what)
     for index in range(start, end):
         if match := _FOLDER.fullmatch(lifecycle.tokens[index]):
+            lifecycle.same("getAppsDir", APPS_DIR.replace("<folder>", match[1]), what)
             where[place_item("app_data")] = lifecycle.at(index)
             return Place("folder", at=(Alternative("app_external", match[1]), Alternative("private", when="fallback")))
     raise ScanError(f"{lifecycle.at(start)}: {what}: getAppsDir names no folder this scanner reads")

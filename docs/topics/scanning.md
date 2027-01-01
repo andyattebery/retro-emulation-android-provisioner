@@ -332,7 +332,7 @@ the app's own launcher passes.
   saved, until a change in the app saves them all. Each game's own settings are in it too, under `games`, which reap doesn't
   read;
 - Obtainium reads a settings copy when you ask it to, a file you pick, which is why it has no folder (`base: none`). It carries every key of
-  its preferences under `settings`, and only those in the file change. Its app list is the folder `app_data`, in `Android/data`;
+  its preferences under `settings`, and those in the file replace its own ([obtainium.md](obtainium.md#its-settings-and-its-import)). Its app list is the folder `app_data`, in `Android/data`;
 - Flycast's is fixed: a private preference holds it, and nothing in the app changes it. Its game and BIOS folders are
   lists the folder picker adds to, kept in the grant table, and Dreamcast and NAOMI share every place. The saves of each
   follow a key that holds a path (`Dreamcast.VMUPath`, `Dreamcast.SavePath`), which only a device with path access can
@@ -1002,8 +1002,10 @@ Each app's exact rule is written with its scanner.
   Changed.
 - **Read Dart by its tokens.** Dart's formatter breaks a line wherever it gets long, so `reap.scan.apps.dart` cuts a file into names, signs
   and whole texts, and finds code however it is laid out. Obtainium's scanner takes each setting from the calls that read and write it: what
-  writes it says its type, and what a read falls back to is its default. The functions a setting goes through, and those the import
-  goes through, are compared whole, since a call that is still there may have a new condition before it.
+  writes it says its type, and what a read falls back to is its default. The functions those facts rest on most (`SAME`) are
+  compared whole, since a call that is still there may have a new condition before it: how a setting is read and written, the import from
+  the tap to its message, and where the app list is. A button is followed out to the function that shows it, through widgets the scanner
+  knows, since another might hide it or want a tap of its own.
 - **State what the scanner doesn't read.** Every scanner names the storage it knows exists and
   leaves alone (`beyond`: a free-keyed file, a binds file, per-game files). A scanner whose app keeps
   settings in a mechanism with a mark in source also sweeps for it
@@ -1479,7 +1481,8 @@ not duplicated. `reap-scan models` isn't part of the run: it needs a device.
 | Scanner problem about an app's binds file (hakuX, melonDS, WatermelonDS): its name or folder, the inputs, a default bind, an input's name on the screen, or a line saying what the app has where there is no file | reads that code at the release, and teaches the scanner its new shape. Where an input no longer starts as the same binds on any pad, its key loses its default. Then it checks the `slots` and `where` of the app's `binds` block |
 | Scanner problem about an app's settings copy (ARMSX2): its name or folder, the keys it carries, any change to a function that writes it, or a setting the app no longer gives its own default | reads that code at the release, and teaches the scanner its new shape. Where the app no longer writes the copy, the place goes |
 | Scanner problem saying that a function has changed, with the code it now has and had (Obtainium) | reads the function at the release. Where a setting is still kept, or a file still imported, the same way, the scanner takes the new code; otherwise the facts that rest on it change with it |
-| Scanner problem about a setting's key, type or default, or a use of the preferences it doesn't read (Obtainium) | reads that line, and teaches the scanner its shape. A key whose default only the running app knows goes in `NO_DEFAULT`, and a call that takes its key from a screen's field in `COMPUTED` |
+| Scanner problem about a setting's key, type or default, or a use of the preferences it doesn't read (Obtainium) | reads that line, and teaches the scanner its shape. A key whose default only the running app knows goes in `NO_DEFAULT` |
+| Scanner problem saying a setting listed as secret has gone (Obtainium) | finds the key's new name in the source and marks that one in `SECRETS`, or drops the entry |
 | Scanner problem saying a password field's key doesn't end as the export's secrets do (Obtainium) | reads what the export leaves out now, and has the scanner mark every password secret |
 | Scanner problem about the way to the import, its words or the app list (Obtainium) | reads that code at the release, and teaches the scanner its new shape. Where the app list has changed, `reap.obtainium.applist` changes too |
 | Scanner problem saying a setting is declared, read or written in a file the scanner doesn't read (Dolphin) | reads the file it names, and has the scanner parse it or list it as one that declares none |
@@ -1528,7 +1531,7 @@ problem, naming the file and line, when the scanner neither parses nor lists it 
 system, or a settings file's path or folder, or the app's code reads or writes a setting.
 
 **A third, for Obtainium.** Its settings go through one Dart class. Its scanner looks through every Dart file under `lib/` for the
-class's calls and for the preferences themselves. A call whose key it can't tell, another use of the preferences, and a second place that
+class's calls, an extension of the class included, and for the preferences themselves. A call whose key it can't tell, another use of the preferences, and a second place that
 opens them are scanner problems, and so is Android code that opens preferences.
 
 **What that buys and what it doesn't.** A release that adds a preference-using class costs one file

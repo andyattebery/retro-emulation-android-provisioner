@@ -1,8 +1,8 @@
 # Obtainium's scanner
 
 ## Status: In progress
-Started: 2026-12-31 23:18 CST · Updated: 2026-12-31 23:37 CST
-The docs are changed and the plan (`plans/2026-12-31-obtainium-scanner.md`) is written and pre-flighted. The build is next.
+Started: 2026-12-31 23:18 CST · Updated: 2026-12-31 23:54 CST
+Built, reviewed and mended. A second look at the mended scanner is under way; then the branch goes to the orchestrator.
 
 ## Goal
 
@@ -14,7 +14,8 @@ Dart, a stored `obtainium.scan.json`, and the place fact `read`. Nothing a user 
 - **Keys go by the app's own names** (`github-creds`), as its import file has them. In the private file Flutter's preferences plugin puts
   `flutter.` before each; reap never touches that file, and the prefix isn't in Obtainium's source.
 - **Which are secret is the source's own rule:** every key ending in `-creds`, which the export leaves out. Each password field of the
-  Source-specific screen must end so, or the scan stops. No list typed by hand.
+  Source-specific screen must end so, or the scan stops. One is added by hand (`SECRETS`): AppGallery's session, whose signature Obtainium's requests carry, and which the
+  export has in it. The scan stops when that name goes.
 - **`read` holds three texts beside `when`:** `steps`, as the approved private-apps design has it; `says`, the message at the end, in its two
   plural forms; `confirm`, the button of the question asked first when the file would write over something. The Obtainium design has the scanner read all three.
 - **The functions that carry the import are compared whole, by Dart's tokens** (`import`, `_applyImportedSettings`, `_importData`), as ARMSX2's
@@ -30,7 +31,30 @@ Dart, a stored `obtainium.scan.json`, and the place fact `read`. Nothing a user 
 - ~2026-12-31 23:31 CST: a prototype in a scratch copy reads `v1.7.6`: 91 keys, 3 places. A separate `grep` of the source finds the same keys. All 11 settings the pack
   publishes are among them, with the types it gives them. `v1.7.4` and `v1.7.5` stop it, at the two functions that `v1.7.6` changed (`import()` and how `versionDetection` is turned off).
 - 2026-12-31 23:37 CST: docs changed, plan written from the prototype and applied from its own text to a fresh copy: 3,911 tests pass on 3.13 and on 3.11.
+- ~2026-12-31 23:42 CST: built from the plan by an Opus subagent (`59bfafc`, `e1ddc84`). It had four doubts, all right: "always shown" missed an `if` with braces,
+  a text's default that can't be read was dropped, AppGallery's session wasn't secret, and one stray character crashed the reader.
+- ~2026-12-31 23:50 CST: reviewed by a fresh subagent, on a frozen copy. The stored facts were right, all 91 keys. What it found is in the table below.
+- 2026-12-31 23:54 CST: mended; 3,945 tests pass on 3.13 and on 3.11; the stored scan is accepted again, with one change, AppGallery's session now secret. My 46 upstream edits and the
+  reviewer's about 50, on the real `v1.7.6`: each stops the scan or is read right, but for a value Obtainium sets itself as it starts, which `BEYOND` names.
+
+## The review
+
+| finding | what became of it |
+|---|---|
+| 1 settings reached from an extension of the provider went unseen | read, or a scanner problem; a `part` file is one too |
+| 2 a question, a filter or a hiding widget on the way to the import went unseen | the way in is compared whole from the tap to the message, and each widget around a button has to be a known one |
+| 3 "the rest stay as they are" is false: an import writes the categories again | the docs and the design's row are corrected, the function is compared whole, and piece 3 has a backlog line |
+| 4 nothing tied the Source-specific screen's fields to the preferences | its form and the sources' reading of it are compared whole |
+| 5 the app list's folder, placeholder ids and entry could change unseen | compared whole, and each name of an entry has to be written once |
+| 6 a crash where a file ends right after a call | mended |
+| 7 `_get<T>` by itself, a helper passed on by name, a loop over keys | scanner problems; a cascade is read |
+| 8 an enum kept by another number than its place | a scanner problem |
+| 9 a default that depends on the device | a scanner problem; a value the app sets itself at its start is in `BEYOND` |
+| 10 fields given by something else than a getter | a scanner problem |
+| 11 another secret in the export's rule | a scanner problem |
+| 12 harmless edits that stop the scan | left, but for a key's constant in an enum's getter: each stops with a clear message, and costs a maintainer one look |
 
 ## Open / blocked
 
-- Backlog lines to settle or keep: the one that says `applist.py`'s facts can come from the scan, and any other that names this piece.
+- Backlog: the line on `applist.py`'s facts is kept and says why; two lines are new, both from reading the source here (the categories, and `useVersionCodeAsOSVersion`).
+- Not verified: nothing was seen on a device. The labels are the source's English ones.

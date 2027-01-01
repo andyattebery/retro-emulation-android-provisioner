@@ -59,7 +59,7 @@
     {"file": "FlutterSharedPreferences.xml", "key": ["hideDowngrades"], "type": "bool", "default": "true"},
     {"file": "FlutterSharedPreferences.xml", "key": ["hideTrackOnlyWarning"], "type": "bool", "default": "false"},
     {"file": "FlutterSharedPreferences.xml", "key": ["highlightTouchTargets"], "type": "bool", "default": "false"},
-    {"file": "FlutterSharedPreferences.xml", "key": ["huaweiAppGallery-session"], "type": "string"},
+    {"file": "FlutterSharedPreferences.xml", "key": ["huaweiAppGallery-session"], "type": "string", "secret": true},
     {"file": "FlutterSharedPreferences.xml", "key": ["includePrereleasesByDefault"], "type": "bool", "default": "false"},
     {"file": "FlutterSharedPreferences.xml", "key": ["installMethod"], "type": "enum", "default": "system", "values": [{"value": "system"}, {"value": "shizuku"}, {"value": "external"}, {"value": "root"}]},
     {"file": "FlutterSharedPreferences.xml", "key": ["legacyVerifierCheckDone"], "type": "bool", "default": "false"},

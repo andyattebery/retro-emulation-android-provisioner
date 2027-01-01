@@ -102,7 +102,7 @@ After 5 minutes the file goes even if the question is still open. An answer afte
  "settings": {"github-creds": "…", … the pack's own settings, on a new Obtainium … }}
 ```
 
-- Only the keys in the file change; every other setting stays.
+- Only the keys in the file change; every other setting stays, but for the categories (found while piece 1 was built: see "Enforced by code, or convention").
 - **"A new Obtainium"** means that reap has handed this install nothing yet, and its app list, before the import, is missing or holds Obtainium alone, which adds itself at its first start. Any
   other keeps the settings it has, but for the token.
 - If the file holds entries that are in the list already, Obtainium asks once more before it replaces them: one more Continue.
@@ -181,7 +181,7 @@ Each piece changes `docs/spec.md` first (features 8 and 12), then `docs/topics/o
 | the file is out of `Download` after 5 minutes at most | enforced while the device is connected and reap runs. After a pulled cable it stays until the next `apply`, and `plan` says so |
 | only reap's own file is removed or written over | enforced: one fixed name, and only when reap's record says it put it there |
 | Obtainium took the settings | not enforced: your word. The pack's entries are checked where some were sent |
-| nothing but the keys in the file changes in Obtainium | Obtainium's own doing; the scanner fails if its import stops working so |
+| nothing but the keys in the file changes in Obtainium, and the categories: after every import it adds those its apps have and its list lacks, and writes `categories` and `categoriesExcludedFromChecks` again | Obtainium's own doing; the scanner fails if its import stops working so |
 | the token isn't the one reap uses | enforced that reap never fills it in from `GITHUB_TOKEN`; that you made a separate one is up to you |
 | the token has no permissions | not enforced: the docs say how to make one |
 
