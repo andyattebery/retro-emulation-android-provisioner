@@ -80,6 +80,15 @@ def test_a_word_keeps_the_keys_whose_file_path_menu_or_name_holds_it_in_any_case
     assert rows(text) == [] and text.startswith("app: none of its 2 keys has 'zzz'")
 
 
+def test_an_app_reap_sets_nothing_of_says_the_config_takes_no_key_of_it():  # Obtainium: the facts are there, and raw refuses them all
+    apps = Apps()
+    with pytest.raises(ConfigError, match="reap sets none of `obtainium`'s own keys"):
+        validate_layer({"apps": {"obtainium": {"raw": {"FlutterSharedPreferences.xml": {"appListDensity": "dense"}}}}}, "config.yaml", user=True, system_ids=())
+    text = listing("obtainium", apps.stored("obtainium").facts, apps.mapping("obtainium"))
+    assert text.splitlines()[0].endswith("keys; reap sets none of them, so the config takes no apps.obtainium.raw")
+    assert "goes under" not in text and "reap can't" not in text and "secret:<name>" not in text and "not under raw" not in text
+
+
 def test_what_the_scan_hasnt_got_is_said_in_words():
     plain = listing("app", facts(Key(INI, ("S", "ISOPath{n}"), "string", list_=ListRule(0, None))), None)
     assert "{n} stands for a number" in plain and "reap's scan of app has no key's name on screen, menu or choices." in plain

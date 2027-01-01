@@ -520,9 +520,6 @@ From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-w
 
 ## Anyone, when passing
 
-- 2027-01-01 gc-ps2-rp5, where ES-DE 7 meets Obtainium 1 → whoever next touches `reap config keys`: for an app reap sets nothing in (Obtainium), the first
-  line still says "a key goes under apps.obtainium.raw.<file>", which the config refuses; every row below it does say "reap can't set it". Seen by
-  running `reap config keys obtainium` on the merged tree; neither piece could have, each lacking the other. (tasks/2026-12-22-gc-ps2-rp5.md)
 - 2026-12-31 esde-settings design → its own design, when wanted: a RetroAchievements account under `accounts:`. Only RetroArch holds a password;
   Dolphin, Flycast, PPSSPP, melonDS and WatermelonDS hold a token their own login makes, so it is mostly by hand.
   (tasks/2026-12-31-esde-settings-research.md, section 4)

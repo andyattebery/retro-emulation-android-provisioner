@@ -57,11 +57,16 @@ def _choices(key: Key) -> str:
     return ", ".join(listed) + (f"; starts as {key.default!r}" if key.default is not None and not marked else "")
 
 
+def _sets_nothing(mapping: Mapping | None) -> bool:
+    """Whether reap has the app's facts and sets none of them, so the config takes no raw key for it (Obtainium)."""
+    return mapping is not None and mapping.sets_nothing
+
+
 def _takes(app: str, mapping: Mapping | None, facts: Facts, key: Key) -> str:
     """What you'd write for a key, or why reap takes none; that reap can't set one it knows no screen for, in a file adb can't write;
     and that the app never saves one it only reads."""
     written = _written(app, mapping, facts, key)
-    if key.label is None and is_private(facts, key.file) and not written.startswith(_REFUSED):
+    if not _sets_nothing(mapping) and key.label is None and is_private(facts, key.file) and not written.startswith(_REFUSED):
         written += "; reap can't set it"
     return written + ("" if key.saved else "; the app reads it and never saves it")
 
@@ -69,10 +74,10 @@ def _takes(app: str, mapping: Mapping | None, facts: Facts, key: Key) -> str:
 def _written(app: str, mapping: Mapping | None, facts: Facts, key: Key) -> str:
     if key.file not in raw_files(facts):
         return f"{_REFUSED}: the app has a file of these for each {facts.places[key.file].scope.replace('_', ' ')}"
-    if (why := raw_refusal(app, mapping, facts, key)) is not None:
+    if not _sets_nothing(mapping) and (why := raw_refusal(app, mapping, facts, key)) is not None:
         return f"{_REFUSED}: {why}"
     if key.secret:
-        return _SECRET
+        return "a secret" if _sets_nothing(mapping) else _SECRET
     if key.values is not None:
         return _choices(key)
     if key.type == "bool":
@@ -120,18 +125,19 @@ def listing(app: str, facts: Facts, mapping: Mapping | None, word: str | None = 
         place = _place(key)
         if word is None or any(word.casefold() in text.casefold() for text in (key.file, "/".join(key.key), _path(key), place)):
             shown.append((key.file, _path(key), place, _takes(app, mapping, facts, key)))
+    goes = f"reap sets none of them, so the config takes no apps.{app}.raw" if _sets_nothing(mapping) else f"a key goes under apps.{app}.raw.<file>"
     total = f"{len(facts.keys)} key{'' if len(facts.keys) == 1 else 's'}"
     if word is not None and not shown:
         head = f"{app}: none of its {total} has {word!r} in its file, its name, its menu or its name on screen"
     elif word is not None:
-        head = f"{app}: {len(shown)} of its {total} {'has' if len(shown) == 1 else 'have'} {word!r}; a key goes under apps.{app}.raw.<file>"
+        head = f"{app}: {len(shown)} of its {total} {'has' if len(shown) == 1 else 'have'} {word!r}; {goes}"
     else:
-        head = f"{app}: {total}; a key goes under apps.{app}.raw.<file>"
+        head = f"{app}: {total}; {goes}"
     widths = [max((len(row[at]) for row in shown), default=0) for at in range(3)]
     rows = ["  ".join([*(row[at].ljust(widths[at]) for at in range(3) if widths[at]), row[3]]) for row in shown]
     notes = _known(app, facts.keys)
     private = sorted({row[0] for row in shown if is_private(facts, row[0])})
-    if private:
+    if private and not _sets_nothing(mapping):
         notes.insert(0, f"{_and(private, 'and')} {'is' if len(private) == 1 else 'are'} in the app's own storage, which reap can't write: a key with a name on screen is yours to"
                         " set there, and `plan` lists it.")
     if any("{n}" in row[1] for row in shown):

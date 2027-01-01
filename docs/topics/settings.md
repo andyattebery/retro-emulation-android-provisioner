@@ -531,6 +531,7 @@ es_settings.xml  ScraperRegionFallback  SCRAPER > OTHER SETTINGS: ENABLE FALLBAC
   system, and a slider, whose range isn't in the scan. Where the app's screen shows another unit than its file holds, the line says so: ES-DE's `ScreensaverTimer` takes
   60000 for each minute.
 - **A key the app reads and never saves says so:** what you write there may last only until the app next saves ([writing.md](writing.md#the-file-route)).
+- **An app reap sets nothing of says so in the first line,** Obtainium today: its keys are listed, and the config takes none of them.
 - **A file reap can't write is named in the last lines,** one in the app's own storage, as ARMSX2's settings are. A key with a name on screen is then yours to set in the app, and `plan` lists it; one
   without says that reap can't set it.
 - **A key `raw` refuses says so,** with what to set instead, and a secret says the forms it takes. A secret's default isn't shown.
