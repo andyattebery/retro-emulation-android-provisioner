@@ -49,7 +49,8 @@ from reap.settings.scoped import (
 )
 from reap.settings.shaders import begin
 from reap.settings.system_files import _count_files, _loose_notes, _system_files, system_files_to_come
-from reap.settings.theme import only_planned, theme_wanted
+from reap.settings.theme import only_planned, theme_wanted, without_theme
+from reap.settings.theme_copy import copy_theme, left_themes
 from reap.settings.wanted import Instruction, KeyChange, Note, Scoped, absolute, app_wanted, arrangement_for, your_folder
 
 sleep = time.sleep  # every wait; tests replace it
@@ -260,7 +261,7 @@ def _options(values: dict[str, str]) -> str:
 
 
 def _lines(work: AppWork, moving: bool) -> list[str]:
-    lines = []
+    lines = [work.theme.line(work.key)] if work.theme is not None else []
     for file in work.files:
         lines += file.lines(work.key)
     for folder in work.moves:
@@ -437,6 +438,7 @@ class SettingsStep:
             work.files or work.copies or work.adopt or work.recorded or _to_move(work, moving) for work in works
         )
         own = own or any(not run.device.exists(folder) for work in works for folder in work.folders)  # apply makes them
+        own = own or any(work.theme is not None and work.theme.waits is None for work in works)
         yours = any(work.instructions for work in works)
         return StepPlan(
             self.name,
@@ -511,8 +513,10 @@ class SettingsStep:
             given = (run.values["apps"].get(key) or {}).get("theme")
             if mapping.theme is not None and given and not any(within(stored.facts, mapping.theme.file, place) for place in pending):
                 # in a pending place its file waits for a pick, which a note says, and so does a theme in there
-                theme = theme_wanted(reads, mapping.theme, given)
+                picking = work.moving.get(data_place(stored.facts))
+                theme = theme_wanted(reads, mapping.theme, given, run.ctx.workspace.themes_dir, picking)
                 wanted += theme.items
+                work.theme = theme.copy
                 work.notes += [item.text for item in theme.items if isinstance(item, Note)]
                 work.problems += theme.problems
             wanted += _system_files(run, reads, work, yours, rom_folders)
@@ -542,7 +546,8 @@ class SettingsStep:
             work.moves = [folder for folder in work.moves if folder.by != "key" or folder.new in keyed]
             work.files = _keeping(work.files, held)
             work.located = reads.found()
-            work.left = left_on_device(run.device, reads) if predicted else []  # `plan` lists them, and `apply` goes by its list
+            if predicted:  # `plan` lists them, and `apply` goes by its list
+                work.left = left_on_device(run.device, reads) + (left_themes(reads, mapping.theme) if mapping.theme is not None else [])
             placed = set(work.located.values())
             work.picked = [grant for grant in reads.ctx.grants if grant not in placed and reads.exists(grant)]
             work.problems += [problem for problem in reads.problems.values() if problem not in work.problems]
@@ -677,7 +682,7 @@ class SettingsStep:
         todo = [
             app for app in work.apps
             if app.files or app.instructions or app.found or app.waits or app.copies or app.adopt or app.recorded
-            or _to_move(app, moving)
+            or _to_move(app, moving) or app.theme is not None
         ]
         cleared = clear(run.device, work.left)
         if not all(outcome.ok for outcome in cleared) and _lost(run.device):
@@ -702,7 +707,7 @@ class SettingsStep:
     ) -> tuple[list[Outcome], bool]:
         """One app: its work again from the device as it is now, which decides the values, kept to the files,
         instructions and, with --move-files, folders to move that the plan listed (you see every change first); then
-        its folders made, its first run, a key's folder moved, its files written, a pick's folder moved, its system files
+        its folders made, its first run, its theme copied, a key's folder moved, its files written, a pick's folder moved, its system files
         copied, its instructions listed and recorded. A key or a pick whose folder didn't all move, or whose move the
         plan didn't list, is held: the key isn't written and the pick isn't listed, so the app keeps seeing what's there.
         `works` are every app's, as planned, and `arriving` the system files your library didn't bring. Returns the outcomes, and whether adb lost the device. A command the device
@@ -730,6 +735,10 @@ class SettingsStep:
             outcomes.append(Outcome(True, f"{key}: its per-core and per-system files follow on the next run; run reap again",
                                     pending=True))
         unplanned = [file.shown for file in extra] + late
+        theme = now.theme
+        if theme is not None and (planned.theme is None or planned.theme.target != theme.target):
+            unplanned.append(f"copying the theme {theme.name} to {theme.folder}")
+            theme = None
         unplanned += [instruction.text for instruction in now.instructions if instruction.label not in labels]
         current = {(file.place, file.scoped) for file in now.files}
         for file in planned.files:  # what the plan listed and is no longer reap's to write: you changed it since
@@ -797,6 +806,13 @@ class SettingsStep:
                 outcomes.append(Outcome(False, f"{key}: opening it once to unpack its files: {exc}"))
                 lost = _lost(run.device)
                 work = replace(work, files=[file for file in work.files if file.whole is None])
+        if now.theme is not None and not lost:
+            copied = False
+            if theme is not None:
+                outcome, copied, lost = copy_theme(run, key, theme)
+                outcomes.append(outcome)
+            if not copied:  # a frontend replaces the name of a theme it can't find
+                work = replace(work, files=without_theme(work.files))
         if lost:
             outcomes += [Outcome(False, f"{key}: moving {f.old} to {f.new}: {NOT_ATTEMPTED}") for f in first]
         else:

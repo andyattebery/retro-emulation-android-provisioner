@@ -16,7 +16,7 @@ from reap.device.adb import DeviceLike
 from reap.errors import DeviceError
 from reap.run import DeviceRun
 from reap.settings.arriving import Arriving
-from reap.settings.files import AppWork, Copies, Reads, _lost
+from reap.settings.files import AppWork, Copies, Reads, _files_in, _lost
 from reap.settings.moving import _FOUND
 from reap.settings.places import SYSTEM_PURPOSES, _by, _plain, locate, picker_refuses, system_files
 from reap.settings.scoped import _enabled, _runs, _system_file_folders
@@ -37,15 +37,7 @@ def _hidden(name: str) -> bool:
 def _tree(dev: DeviceLike, folder: str) -> _Files:
     """The files in a folder and its subfolders; none when it isn't there. Hidden files, and those in a hidden folder, are
     left out."""
-    if not dev.exists(folder):
-        return {}
-    got = {}
-    for line in dev.shell(f"find {shlex.quote(folder)} -type f -exec stat -c '%s %n' {{}} +").split("\n"):
-        size, _, path = line.partition(" ")
-        name = path.removeprefix(f"{folder}/")
-        if size.isdecimal() and name != path and not _hidden(name):
-            got[name] = int(size)
-    return got
+    return {name: size for name, size in _files_in(dev, folder).items() if not _hidden(name)} if dev.exists(folder) else {}
 
 
 def _held(dev: DeviceLike, work: AppWork, folder: str) -> _Files | None:
