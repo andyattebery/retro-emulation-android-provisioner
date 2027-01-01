@@ -69,6 +69,9 @@ TEXT_KEYS = {"emulator", "core", "package"}
 _PACKAGE_NAME = re.compile(r"^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$")
 
 
+_SLIPPED = re.compile(r"[:=]")  # no key reap knows has either in its name
+
+
 def is_package_name(value: str) -> bool:
     return bool(_PACKAGE_NAME.match(value))
 
@@ -83,9 +86,18 @@ class _Problems:
         self.where = where
         self.items: list[str] = []
 
-    def unknown(self, path: str, key: str, allowed: Iterable[str], moved_to: str | None = None) -> None:
+    def unknown(self, path: str, key: Any, allowed: Iterable[str], moved_to: str | None = None, *, value: Any = "", quote: bool = True) -> None:
+        """A name reap doesn't know. YAML can take a password for one, or for the end of one, after a slip with a colon, so it's shown only where
+        it has a `value`, holds no `:` or `=`, and the caller lets it be `quote`d (docs/topics/configuration.md#secrets)."""
+        if _SLIPPED.search(str(key)):
+            name = _SLIPPED.split(str(key), maxsplit=1)[0].strip()
+            self.items.append(f"{path}: `{name}` needs a colon and a space after it, and then its value{_hint(name, allowed)}")
+            return
         hint = f" (did you mean `{moved_to}`?)" if moved_to else _hint(key, allowed)
-        self.items.append(f"{path}: unknown key `{key}`{hint}")
+        if quote and value is not None:
+            self.items.append(f"{path}: unknown key `{key}`{hint}")
+        else:
+            self.items.append(f"{path}: an unknown key{' with nothing after it' if value is None else ''}{hint}")
 
     def add(self, message: str) -> None:
         self.items.append(message)
@@ -123,7 +135,7 @@ def _check_layer(data, prefix, problems, *, user, system_ids, system_sets, top, 
     for key, value in data.items():
         path = f"{prefix}{key}"
         if key not in allowed:
-            problems.unknown(prefix.rstrip(".") or "top level", key, allowed if top else ("name", "match", *MODEL_FACTS, *allowed))
+            problems.unknown(prefix.rstrip(".") or "top level", key, allowed if top else ("name", "match", *MODEL_FACTS, *allowed), value=value)
         elif key == "system_set":
             _check_system_set(value, path, problems, system_sets)
         elif key in SECTION_KEYS:
@@ -227,14 +239,17 @@ def _check_entries(kind, value, path, problems, *, user, system_ids, settings, a
             problems.add(f"{path}: names must be text; quote `{name}`")
             continue
         if kind == "systems" and system_ids is not None and name not in system_ids:
-            problems.unknown(path, name, system_ids)
+            problems.unknown(path, name, system_ids, value=entry)
             continue
         if not isinstance(entry, dict):
-            problems.add(f"{here}: expected a map")
+            if entry is None or _SLIPPED.search(name):  # the name may be a password, as in `{cheevos_password:hunter2}`
+                problems.add(f"{path}: a name with no map after it")
+            else:
+                problems.add(f"{here}: expected a map")
             continue
         for key, val in entry.items():
             if key not in ENTRY_KEYS[kind]:
-                problems.unknown(here, key, ENTRY_KEYS[kind])
+                problems.unknown(here, key, ENTRY_KEYS[kind], value=val)
             elif key in BOOL_KEYS and not isinstance(val, bool):
                 problems.add(f"{here}.{key}: expected true or false")
             elif key in TEXT_KEYS and not isinstance(val, str):
@@ -302,7 +317,7 @@ def _check_settings(value, path, problems, settings, *, device, level) -> None:
                     " apps.<app>.settings"
                 )
             elif group not in groups:
-                problems.unknown(path, group, groups)
+                problems.unknown(path, group, groups, value=leaves)
             elif not isinstance(leaves, dict):
                 problems.add(f"{here}: expected a map")
             else:
@@ -311,7 +326,7 @@ def _check_settings(value, path, problems, settings, *, device, level) -> None:
         known = {s.leaf: s for s in settings.values() if s.group == group}
         for leaf, val in leaves.items():
             if leaf not in known:
-                problems.unknown(here, leaf, known, moved_to=_RENAMED.get(f"{group}.{leaf}"))
+                problems.unknown(here, leaf, known, moved_to=_RENAMED.get(f"{group}.{leaf}"), value=val)
             elif (message := known[leaf].check(val)) is not None:
                 problems.add(f"{here}.{leaf}: {message}")
 
@@ -391,7 +406,7 @@ def _check_raw(value, here, app, problems, apps) -> None:
     files = raw_files(stored.facts)
     for file, keys in value.items():
         if file not in files:
-            problems.unknown(path, file, files)
+            problems.unknown(path, file, files, value=keys)
         elif not isinstance(keys, dict):
             problems.add(f"{path}.{file}: expected a map")
         else:
@@ -405,6 +420,8 @@ def _check_raw_level(level, path, prefix, facts, file, paths, problems, format, 
     `format` (a secret's, which names where the value is, by its form), or a section that some key path goes on into, checked a level down. `paths` are the file's key paths;
     an unknown name is hinted among their next parts after `prefix`, a list key's as stored (`FileName{n}`). `refusal`
     says why reap won't set a key it knows."""
+    # a secret key with nothing after it: its value may be on the next line, where YAML takes it for a name
+    bare_secret = any(value is None and (key := find_key(facts, file, prefix + (part,))) is not None and key.secret for part, value in level.items())
     for part, value in level.items():
         full = prefix + (part,)
         key = find_key(facts, file, full)
@@ -427,11 +444,9 @@ def _check_raw_level(level, path, prefix, facts, file, paths, problems, format, 
                 _check_raw_level(value, f"{path}.{part}", full, facts, file, paths, problems, format, refusal)
             else:
                 problems.add(f"{path}: `{part}` is a section, not a key")
-        elif ":" in str(part):  # `{cheevos_password:hunter2}`, one name to YAML: what follows the colon may be a secret, so it isn't shown
-            problems.add(f"{path}: `{str(part).partition(':')[0].strip()}` needs a space after its colon")
         else:
             nexts = {other[len(prefix)] for other in paths if len(other) > len(prefix) and other[: len(prefix)] == prefix}
-            problems.unknown(path, part, sorted(nexts))
+            problems.unknown(path, part, sorted(nexts), value=value, quote=not bare_secret)
 
 
 def _core_hint(word: str, apps: Apps) -> str:

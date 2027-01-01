@@ -19,7 +19,7 @@ import yaml
 
 from reap.config.library import command_words
 from reap.config.secrets import SECRET_NAME, reference
-from reap.config.user import read_text, yaml_place
+from reap.config.user import over_lines, read_text, yaml_place
 from reap.errors import ConfigError, SecretError
 
 _ELSEWHERE = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE")  # what would point git at another repository than the workspace's
@@ -141,6 +141,8 @@ def _read(path: Path) -> dict[str, str]:
             raise SecretError(f"{line}: expected text after the name, not a map or a list")
         if value.tag == "tag:yaml.org,2002:null":
             raise SecretError(f"{line}: nothing after the name; where the value starts with # or is null, quote it")
+        if over_lines(value):
+            raise SecretError(f"{line}: the value goes on over more than one line; quote it, or mend the indent of the line after")
         if text[value.start_mark.index] in "!&":  # the rest of the value, up to a space, would be lost without a word
             raise SecretError(f"{line}: the value starts with a mark that YAML takes for its own; quote the value")
         named[key.value] = value.value

@@ -94,7 +94,7 @@ What `plan` prints for the step, in the column style of every step (an action, t
 - **`by hand`:** any other instruction. `(it has Auto)` at its end is the value the app has now, for a setting of yours a
   settings copy shows undone ([Reading a setting back](#reading-a-setting-back)).
 - **`remove`:** a copy of a file that a stopped run left, and **`empty`:** an original that still holds a secret
-  ([Secrets](#secrets)). `apply` sees to both before anything else.
+  ([Secrets](#secrets)). `apply` sees to both before the step's other work.
 - **`warning`:** for an app, the items left in a folder a place leaves, a system that needs a system file and has none, and
   a system file of yours that can't be used as it is ([System files](#system-files)); for the step, once, the apps `apply`
   closes.
@@ -318,17 +318,20 @@ with what the app has, and says only this:
   show it. There are two such files: one on the computer, in `var/tmp/<serial>/`, which only you can read, and `<file>.reap-tmp` beside
   the app's own. Each is removed when its step is over, however it ended.
 - **What a stopped run leaves:** a device unplugged at the wrong moment keeps `<file>.reap-tmp`, and a reap that was killed can
-  leave either. `plan` looks for both, beside each file it reads that can hold a secret, and lists them; `apply` removes them first:
+  leave either. `plan` looks for both, beside each file it reads that can hold a secret, and lists them; the settings step of `apply` removes them before its other work:
 
   ```
     remove           esde           es_settings.xml.reap-tmp, a copy that a stopped run left
   ```
 - **The original reap keeps** of a file has each secret emptied, whoever typed it. One kept by an older reap may still hold one:
-  `plan` lists it once, and `apply` empties it. It is the only change reap makes to an original.
+  `plan` lists it until `apply` has emptied it. It is the only change reap makes to an original. A line the app doesn't read as the
+  key, such as one commented out, stays as it was.
 
   ```
     empty            esde           2 secrets in the original kept of es_settings.xml
   ```
+- **Run one `apply` at a time for a device.** A second one takes the first one's copies for what a stopped run left, and the first fails.
+  Beside a long copy of your library a second is fine: that run is done with its settings ([library.md](library.md#a-second-run-beside-the-copy)).
 - **No record holds one,** nor anything worked out from one. A secret that is yours to type in the app is listed and recorded as
   `(secret)`, so a changed password isn't listed again; `reap by-hand` has it.
 - **Yours goes over the app's on every run where the two differ.** Name none, or `none`, and reap leaves what is there.
@@ -1472,8 +1475,8 @@ These add to the rules in [install.md](install.md#safety-rules):
   device since the plan; run plan again`. It is read once more with the app closed, and written only over the bytes it
   was decided on ([RetroArch's shader presets](#retroarchs-shader-presets));
 - it deletes no file on the device except its own temporary copies (`<file>.reap-tmp`: a settings file's is removed
-  whether or not it could be copied into the file, and one a lost device kept is removed by the next `apply`, or, beside a file that
-  can't hold a [secret](#secrets), written over when reap next writes that file; a system file's takes the file's name,
+  whether or not it could be copied into the file, and one a lost device kept is removed by the next `apply` that reads the
+  file and where it can hold a [secret](#secrets), and written over when reap next writes the file; a system file's takes the file's name,
   or is removed when the copy fails, and stays for the next copy to write over when the device is lost), and the files it
   moves with `--move-files`, never over a file already there and never out of a folder something else uses ([Moving files when
   a folder changes](#moving-files-when-a-folder-changes)). It writes into an app's file rather than replacing it, so the file

@@ -145,6 +145,10 @@ reap validates each tier and each device's merged result before doing anything:
   one and silently drop the others.
 - **YAML that can't be read** is an error that gives the file, the line and the column, and never the line's text, since a
   password may be on it.
+- **A value without quotes stays on one line.** YAML would join the next line to it where that is indented further, and a key with no
+  space after its colon would vanish into the value above it.
+- **A name reap doesn't know** is shown only where it has a value and holds no `:` or `=`: after a slip with a colon, YAML takes a password
+  for a name, or for the end of one.
 - **Types:** a true/false value must be `true` or `false`. These must be text, so quote one that
   YAML would read as a number: the names of apps, cores and chipset families, a profile's `name`,
   `emulator`, `core`, `package`, `pack.version` and `extra_apks.dir`.
@@ -281,7 +285,7 @@ retroachievements_name: example
 
 - A name takes letters, digits, `_`, `-` and `.`.
 - Every value is the text as you typed it: `0123` and `yes` need no quotes. A value does need them where YAML itself does: one
-  that holds ` #` or `: `, or that starts with a mark such as `*`, `&`, `!`, `@` or `%`. reap refuses what it can see is cut short,
+  that holds ` #` or `: `, that goes on over more than one line, or that starts with a mark such as `*`, `&`, `!`, `@` or `%`. reap refuses what it can see is cut short,
   but ` #` starts a comment, so `a #b` without quotes is `a`.
 - A list, a map, a name twice, or a name with nothing after it is refused, by its line.
 - **Where the workspace is in git, git has to ignore the file.** Otherwise reap refuses to read it, and names the line to add to

@@ -110,6 +110,7 @@ def test_a_commands_standard_error_isnt_shown_and_it_gets_no_input(tmp_path, cap
     (f"mine: {MARK}\nmine: x\n", "line 2: a name that is in the file already"), (f"{MARK} x: y\n", "line 1: a name takes letters"),
     (f"a: x\nmine: !{MARK} rest\n", "line 2: the value starts with a mark that YAML takes for its own; quote"),
     (f"mine: &{MARK} rest\n", "line 1: the value starts with a mark"), ("mine: " + "[" * 5000, "expected a map of names to text"),
+    (f"a: x\n  mine:{MARK}\n", "line 1: the value goes on over more than one line"),
     ("a: x\nmine:\n", "line 2: nothing after the name"), ("mine: #x\n", "line 1: nothing after the name"),
 ])
 def test_a_secrets_file_that_isnt_a_map_of_names_to_text_is_refused_by_its_line(tmp_path, text, says):

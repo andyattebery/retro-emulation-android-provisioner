@@ -75,7 +75,7 @@ the item, and where the detail is.
   2026-10-16-scanner-sweep-task-4-accept.md, plans/2026-12-23-display-3-armsx2-hakux.md)
 - 2026-10-14 impl-05: where type corrections live for the ten `retroarch.cfg` keys RetroArch declares `SETTING_PATH`
   (URLs, passwords, an IP, a nickname): the mapping, or a list in the scanner. (tasks/2026-10-14-impl-05-run.md)
-- 2026-10-14 impl-05: whether `netplay_nickname` is a secret; whether a successful `accept` prints the report (a tag
+- 2026-10-14 impl-05: whether a successful `accept` prints the report (a tag
   cut between `scan` and `accept` is stored unseen); one Broken rule for both stored-scan cases
   (`scan/compare.py:88-102`). (tasks/2026-10-14-impl-05-run.md)
 - 2026-10-13 app-configuration: ES-DE's custom systems: does reap write `custom_systems/es_systems.xml` (a system's
@@ -193,9 +193,6 @@ From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-w
 
 ## Waits on a named plan
 
-- 2026-12-31 esde-settings design → piece 1's plan (secrets by name): it takes up three older lines here, and each leaves when it is built: a YAML
-  syntax error that prints a line holding a password (`config/user.py`), `render(resolved, secret=)` defaulting to no mask, and whether
-  `netplay_nickname` is a secret. (plans/2026-12-31-esde-settings-design.md, "Secrets")
 - 2026-12-31 esde-settings design → piece 3's plan (the theme, selected): the older line on ES-DE's themes folder leaves when the scanner records
   the two theme places. (plans/2026-12-31-esde-settings-design.md, "File shapes")
 - 2026-12-31 esde-settings design → the pieces that build them: four device checks, none in `docs/topics/devices.md` yet since nothing is built: ES-DE
@@ -277,8 +274,6 @@ From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-w
 - 2026-10-18 phase 3 ES-DE → phase 6 on the devices: ES-DE has no binds file reap can write, so on the Thor and the
   DMG (printed-letter keycodes) whether SDL's mapping puts A at the position or the letter, and so whether
   `controls.layout: xbox` needs `InputSwapButtons` flipped there. (plans/2026-10-18-phase-3-esde-design.md)
-- 2026-10-17 impl-07 → impl-08: `render(resolved, secret=)` defaults to no mask; the one production caller passes
-  it. Consider making it required when `plan` gains its own secret handling.
 - 2026-10-17 impl-07 → a small change on `main` now that scanner-sweep merged: the scan report's line for a
   mapping's `first_run`/`chords` `checked_on` that no longer matches the scanned version (design decision 10,
   `scan/compare.py`).
@@ -616,8 +611,8 @@ Parked by impl-08's reviewers (2026-10-20/21), none load-bearing:
 - 2026-10-21 impl-08 final fix wave: a place in two folders (`both`) with your folder set still gets its picker move
   listed, although its note says reap changes neither. (src/reap/settings/places.py, `move`)
 - 2026-10-21 impl-08 fix-write-in-place: a refused `rm -f <file>.reap-tmp` after a `cp` that landed fails the file
-  with the rm's error, unread back, although its content was written; a failed `cp` leaves the `.reap-tmp` on the
-  device, as the `mv` did. Untested. (src/reap/settings/files.py, `rewrite`)
+  with the rm's error, although its content was written and read back; the next `plan` lists the copy only where the file can hold a
+  secret. (src/reap/device/staged.py, `staged`)
 - 2026-10-21 impl-08 fix-write-in-place re-review: the comment in `files.py` near `rewrite`'s copy states "a file adb
   creates belongs to the shell user, which the app can't write back" without the `Android/data` scope writing.md 5.4
   now has (shared storage wasn't checked). (src/reap/settings/files.py:116-118)
@@ -1009,8 +1004,6 @@ From the by-hand list and raw keys, 2026-12-25 (`tasks/2026-12-25-by-hand-list-a
 - 2026-12-25 raw-keys → whoever meets it: a raw key in a file the app never makes (Dolphin's `WiimoteNew.ini`, say, if a first launch leaves it out)
   opens the app and waits 30 s on every apply. Simulated only. (src/reap/settings/step.py, `_to_make`)
 - 2026-12-25 raw-keys → a device: how each app reads what a raw key writes has been seen for none of them, nor that it stays after the app saves.
-- 2026-12-25 raw-keys' review → whoever next touches the config's loading: a YAML syntax error on a line that holds a password prints that line, value
-  included. Older than raw keys being written. (src/reap/config/user.py)
 - 2026-12-25 raw-keys' review → the tests, if gaps are closed: no test notices the note on a core's own file being skipped where that file's name differs
   in case, nor how a list of text is joined for a person. (tests/test_settings_raw.py)
 
@@ -1107,3 +1100,23 @@ From core options piece 6, a mapping per core, 2026-12-26 (`tasks/2026-12-26-cor
   core can't take, from before this piece. (src/reap/settings/scoped.py, `_layered`)
 - 2026-12-26 core-options mapping → anyone, if people ask for it: `reap config show` doesn't say what `auto` comes to for a core; `plan` does, on the line that writes it. (src/reap/settings/rules.py, `answers`)
 - 2026-12-26 core-options mapping → whoever maps a core that runs several systems: `auto` gives it something only where all its stored systems share one frame. (src/reap/settings/rules.py, `core_fit`)
+
+From secrets by name, piece 1 of ES-DE's settings, 2026-12-31 (`tasks/2026-12-31-secrets-by-name.md`):
+- 2026-12-31 secrets by name → whoever meets it: a copy a stopped run left on a device isn't looked for beside the files of an app that is no longer wanted or was uninstalled, nor beside a core's file that reap no longer reads
+  (its system was turned off since). It can hold a secret. (src/reap/settings/kept.py, `left_on_device`)
+- 2026-12-31 secrets by name → whoever changes an app's package name: originals kept under the former name aren't looked through for secrets. (src/reap/settings/step.py, `_left`)
+- 2026-12-31 secrets by name → anyone, when passing: a secret in a commented-out line (`# cheevos_password = "…"`) stays in a kept original, as no key's value. Dolphin reads its INI names in any case, so a
+  key somebody wrote by hand in another case stays too. (src/reap/settings/formats.py, `_Handler.empty`)
+- 2026-12-31 secrets by name → anyone, when passing: on a disk that ignores case, `Secrets.yaml` tracked by git is read as `secrets.yaml`, and git says only that the lower-case name is ignored.
+  (src/reap/secrets.py, `_could_be_committed`)
+- 2026-12-31 secrets by name → the next time a handheld with an account is connected: whether RetroArch empties `cheevos_password` once it has logged in and holds a token. If it does, `plan` lists the password
+  on every run. Seen on no device. (docs/topics/writing.md, "Secrets")
+- 2026-12-31 secrets by name → the Obtainium settings design's plan: `reap.secrets` has the look-up and the record of a secret handed over (`handed_over`, `is_handed_over`), and the step takes a `Secrets`; its own
+  step is to share that one, made in `pipeline.default_steps`, so a command is asked once in a run. (src/reap/settings/step.py, `_look_up`)
+- 2026-12-31 secrets by name's review → whoever next touches the INI handler: PPSSPP takes an unescaped `#` in a value as a comment and writes `\#` itself, so a user name or any other text with a `#` is
+  cut short in the app, and `plan` lists it again. From before this piece; read in PPSSPP's source, seen on no device. (src/reap/settings/formats.py, `_Ini`)
+- 2026-12-31 secrets by name's review → whoever next reads an app's source: whether another app keeps a copy of a secret under a second key, as RetroArch does the stream key in `video_stream_url`. Nobody has
+  looked in the other seven, nor at RetroArch's `webdav_url`, which can hold an account in the address. (src/reap/scan/apps/, each secrets rule)
+- 2026-12-31 secrets by name's review → if two people or scripts ever share a handheld: a second `apply` on one device at once deletes the first one's copies as leftovers, and the first fails. A lock for each
+  device would stop it; the docs say not to. (src/reap/settings/kept.py)
+- 2026-12-31 secrets by name's review → anyone, if it happens to somebody: `secret:<the password itself>`, a likely misreading, is taken for a name, and the design has names printed. (src/reap/config/secrets.py)

@@ -1298,6 +1298,7 @@ def test_check_raw_value_by_type():
     # a string_set is a list of text, empty allowed; a bare string or a non-text item is not a set
     assert check_raw_value(k("string_set"), ["content://a", "content://b"]) is None
     assert check_raw_value(k("string_set"), []) is None
+    assert check_raw_value(k("enum", values=(("0", "A"),), secret=True), "hunter2") == "expected one of 0"  # never the value
     assert check_raw_value(k("string_set"), "content://a") == "expected a list of text"
     assert check_raw_value(k("string_set"), ["a", 1]) == "expected a list of text"
 

@@ -71,9 +71,11 @@ def test_a_secret_that_cant_be_had_is_a_problem_and_the_other_keys_are_written(t
 
 def test_the_original_is_kept_without_its_secrets_and_the_file_itself_keeps_them(tmp_path):
     b = nova_bench(tmp_path)  # no secret in the config: the account was typed on the device
-    b.dev.remote_files[CFG_PATH] = CFG + f'cheevos_password = "{THEIRS}"\nmenu_driver = "ozone"\n'.encode()
+    stream = f'twitch_stream_key = "{THEIRS}"\nvideo_stream_url = "rtmp://live.twitch.tv/app/{THEIRS}"\n'  # RetroArch writes the key in both
+    b.dev.remote_files[CFG_PATH] = CFG + f'cheevos_password = "{THEIRS}"\nmenu_driver = "ozone"\n{stream}'.encode()
     b.step.apply(b.run, b.step.plan(b.run, b.earlier), b.earlier)
-    assert original_of(b, RETROARCH, CFG_PATH).read_bytes() == CFG + b'cheevos_password = ""\nmenu_driver = "ozone"\n'
+    emptied = b'cheevos_password = ""\nmenu_driver = "ozone"\ntwitch_stream_key = ""\nvideo_stream_url = ""\n'
+    assert original_of(b, RETROARCH, CFG_PATH).read_bytes() == CFG + emptied
     assert f'cheevos_password = "{THEIRS}"\n'.encode() in b.dev.remote_files[CFG_PATH]
 
 

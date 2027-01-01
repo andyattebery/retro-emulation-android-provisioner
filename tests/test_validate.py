@@ -195,6 +195,7 @@ def test_a_key_that_is_a_list_is_a_config_error(tmp_path):
 @pytest.mark.parametrize("line, place", [
     ("x: *hunter2", "line 2, column 4"), ("x: hunter2: y", "line 2, column 11"), ("x: !hunter2 y", "line 2, column 4"), ("x: '\\hunter2", "line 3, column 1"),
     ('x: "\\hunter2"', "line 2, column 6"), ("x: !!int hunter2", "line 2, column 4"), ("x: 2026-02-30", "line 2, column 4"),
+    ("x: us\n  cheevos_password:hunter2", "line 2, column 4"),
     ("x: hunter2\x07", "line 2, column 11"), ("hunter2: 1\nhunter2: 2", "line 3, column 1"), ("? [hunter2]\n: 1", "line 2, column 3"),
 ])
 def test_a_yaml_error_gives_the_place_and_never_the_line(tmp_path, line, place):
@@ -210,11 +211,23 @@ def test_a_secret_in_a_profile_is_refused_as_at_the_top():
     assert "es_settings.xml.UIMode_passkey: this key is a secret" in message and "hunter2" not in message
 
 
-def test_a_secret_typed_with_no_space_after_the_colon_is_not_quoted(tmp_path):
-    (tmp_path / "config.yaml").write_text("apps: {retroarch: {raw: {retroarch.cfg: {cheevos_password:hunter2}}}}\n", encoding="utf-8")
-    with pytest.raises(ConfigError, match="retroarch.cfg: `cheevos_password` needs a space after its colon$") as info:  # one name to YAML
+@pytest.mark.parametrize("config, says", [
+    ("apps: {retroarch: {raw: {retroarch.cfg: {cheevos_password:hunter2}}}}", "retroarch.cfg: `cheevos_password` needs a colon and a space after it"),
+    ("apps: {retroarch: {raw: {retroarch.cfg: {cheevos_password = hunter2}}}}", "retroarch.cfg: `cheevos_password` needs a colon and a space after it"),
+    ("apps: {retroarch: {raw: {retroarch.cfg: {cheevos_password hunter2}}}}", "an unknown key with nothing after it (did you mean `cheevos_password`?)"),
+    ("apps: {retroarch: {raw: {retroarch.cfg: {cheevos_password, hunter2}}}}", "retroarch.cfg: an unknown key with nothing after it"),
+    ("apps:\n  retroarch:\n    raw:\n      retroarch.cfg:\n        cheevos_password:\n        hunter2: x", "retroarch.cfg: an unknown key"),
+    ("apps: {retroarch: {raw: {cheevos_password:hunter2}}}", "apps.retroarch.raw: `cheevos_password` needs"),
+    ("apps: {retroarch: {cheevos_password:hunter2}}", "apps.retroarch: `cheevos_password` needs"),
+    ("apps: {cheevos_password:hunter2}", "apps: a name with no map after it"), ("apps: {hunter2}", "apps: a name with no map after it"),
+    ("settings: {cheevos_password:hunter2}", "settings: `cheevos_password` needs"), ("cheevos_password:hunter2: x", "top level: `cheevos_password` needs"),
+    ("settings: {folders: {cheevos_password:hunter2}}", "settings.folders: `cheevos_password` needs"),
+])
+def test_a_secret_that_a_slip_makes_a_name_is_not_quoted(tmp_path, config, says):
+    (tmp_path / "config.yaml").write_text(f"{config}\n", encoding="utf-8")
+    with pytest.raises(ConfigError) as info:
         load_user(tmp_path / "config.yaml", IDS)
-    assert "hunter2" not in str(info.value)
+    assert says in str(info.value) and "hunter2" not in str(info.value)
 
 
 def test_a_config_that_cannot_be_read_is_a_config_error(tmp_path):

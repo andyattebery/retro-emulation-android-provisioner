@@ -1,5 +1,5 @@
 """What earlier runs left that holds a secret (docs/topics/writing.md#secrets): the originals reap kept before it emptied the secrets in
-them, and the copies of a run that was stopped. `plan` lists them, and `apply` sees to them before anything else."""
+them, and the copies of a run that was stopped. `plan` lists them, and `apply` sees to them before the settings step's other work."""
 
 from __future__ import annotations
 

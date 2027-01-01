@@ -13,17 +13,27 @@ from reap.errors import ConfigError
 
 
 _TWICE = "a key appears twice in the same map"
+_LINES = "a value goes on over more than one line; quote it, or mend the indent of the line after"
+
+
+def over_lines(node: yaml.Node) -> bool:
+    """Whether a value without quotes goes on over more than one line: YAML joins them, so a line indented too far, a password's say, becomes
+    the end of the value above it."""
+    return isinstance(node, yaml.ScalarNode) and node.style is None and node.start_mark.line != node.end_mark.line
 
 
 class _Loader(yaml.SafeLoader):
-    """Three changes to plain YAML loading.
+    """Four changes to plain YAML loading.
 
     - YAML 1.1 reads `00123456` as an octal number; this keeps it as written, so such a serial still matches.
     - A key written twice in one map is an error. Plain loading keeps the last one and silently drops the rest.
+    - A value without quotes that goes on over more than one line is an error: YAML joins the lines.
     - A value YAML can't make what it looks like (`2026-02-30`, or a tag's own) is an error of YAML's with its place, like any other.
     """
 
     def construct_object(self, node: yaml.Node, deep: bool = False) -> Any:
+        if over_lines(node):
+            raise yaml.constructor.ConstructorError(None, None, _LINES, node.start_mark)
         try:
             return super().construct_object(node, deep=deep)
         except (ValueError, TypeError, AttributeError, LookupError, OverflowError):
@@ -91,7 +101,8 @@ def load_user(
     try:
         data = yaml.load(text, Loader=_Loader)
     except yaml.YAMLError as exc:
-        what = f"{_TWICE}: " if getattr(exc, "problem", None) == _TWICE else ""
+        problem = getattr(exc, "problem", None)
+        what = f"{problem}: " if problem in (_TWICE, _LINES) else ""  # reap's own words; YAML's quote the file
         raise ConfigError(f"{path}: not valid YAML: {what}{yaml_place(exc, text)}") from None
     except RecursionError:
         raise ConfigError(f"{path}: not valid YAML: nested too deeply") from None
