@@ -151,8 +151,8 @@ A route that waits on you makes `apply` exit 2 ([cli.md](cli.md#exit-codes)).
    target SDK, from `dumpsys package`, differs from the stored scan's `build.target_sdk`, it's another
    build, such as RetroArch's Play Store build under the same package. reap writes anyway, and `plan`
    names both builds (`<app>: installed build targets SDK <n>, the facts describe SDK <m>; written
-   anyway`), as it does for a newer version ([When the app is newer than its
-   mapping](#when-the-app-is-newer-than-its-mapping)). Its places still hold, because where each is
+   anyway`), as it does for another version ([When the app is another version than its mapping
+   describes](#when-the-app-is-another-version-than-its-mapping-describes)). An app this run is to upgrade is judged by the build it gets. Its places still hold, because where each is
    follows what the app can reach on this device. A stored scan with no `build.target_sdk` checks nothing.
 2. **Find the file.** An app's file is a place, so it's wherever
    [Where a place is now](#where-a-place-is-now) finds it. Where it's under a data folder whose pick is
@@ -1539,12 +1539,12 @@ for each. Everything below then goes by your folder as it will be ([library.md](
   changes](#moving-files-when-a-folder-changes) lets through. Nothing in Android's grant table says what a picked folder is
   for, and a DS set looks like any other.
 
-## When the app is newer than its mapping
+## When the app is another version than its mapping describes
 
-When the installed version name doesn't start with the mapping's reviewed version (RetroArch 1.22.2
+When the app's version name doesn't start with the mapping's reviewed version (RetroArch 1.22.2
 reports `1.22.2_GIT`, which starts with it), reap writes anyway, and `plan` names both versions:
-`<app>: <version> is newer than its mapping (<reviewed>); written anyway`. If the new version renamed a
-key, the setting doesn't stick and the next `plan` isn't empty. The maintainers' next scan finds the rename ([scanning.md](scanning.md#the-app-scan)).
+`<app>: <version> isn't the version its mapping describes (<reviewed>); written anyway`. It may be newer or older. If that version has another
+name for a key, the setting doesn't stick and the next `plan` isn't empty. The maintainers' next scan finds the rename ([scanning.md](scanning.md#the-app-scan)).
 
 ## A setting an app can't express
 
