@@ -426,9 +426,10 @@ A value **nobody typed**: a built-in one, or one a rule worked out.
 
   reap can't tell a folder that went and came back between two runs, with ES-DE opened in between. That shows as the note above, and choosing the theme
   in ES-DE ends it.
-- **A file that isn't there holds nothing of yours:** each key is listed, and written once the app has made the file again.
+- **A file that isn't there holds nothing of yours:** each key is listed, and written once the app has made the file again. To have every value of the config written, whatever ES-DE has,
+  remove the file and run `apply` before you open ES-DE, and again after.
 - **The record goes with the file.** It is by the file's path. Where the app's file is at a path with none, and a file on record isn't where it was any more, it has moved, with `--move-files`
-  or by hand, and its record counts. Where the one on record is still in the old folder, this is another file, and nothing is on record of it.
+  or by hand, and its record counts. One moved by hand keeps it unless an `apply` ran before you picked the folder in the app, and found no file. Where the one on record is still in the old folder, this is another file, and nothing is on record of it.
 - **Settings ES-DE made afresh between two runs,** in the same place or in another once the old one is gone, look like ones you put back to their defaults: they are left, with the notes.
 - **A card that is out is no change.** The record of a file on it stays as it is. An older file reap finds elsewhere meanwhile goes by a copy of that record.
 - **A reinstalled app starts anew:** its records are dropped, as for the other sections of `state.json`, though ES-DE's file outlives it in shared storage. So the next `apply` writes the

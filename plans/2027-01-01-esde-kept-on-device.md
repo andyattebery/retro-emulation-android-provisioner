@@ -15,7 +15,8 @@ of its files the rule holds, `kept_on_device`; which keys of such a file it leav
 **Spec:** `plans/2026-12-31-esde-settings-design.md`, "What you change on the device (piece 4, decision 4)". The docs are written on this branch
 (`5df0f2f`): `docs/topics/writing.md`, "A key you changed on the device", is what the code has to do.
 
-**Status:** written and pre-flighted 2027-01-01.
+**Status:** run 2027-01-01, all four tasks; the record is `tasks/2027-01-01-esde-kept-on-device.md`. The blocks below are what Tasks 1 to 3 built (`fcf90ff`, `aa24a3e`, `3a5d930`). The fixes after
+them changed `state.py`, `on_record.py`, `files.py`, `step.py`, their tests and the docs: the record goes by the file's path now, not by its place. So for the code read the branch.
 
 **Pre-flight, 2027-01-01,** by an Opus agent on a clone of its own: every diff applied, and the counts were as written. What it found, each checked, and what became of it:
 

@@ -159,8 +159,10 @@ def test_the_record_of_a_kept_file_follows_it_to_another_path(tmp_path, monkeypa
     state = DeviceState.load(path)
     assert state.options_recorded("esde", "t1") == {} == state.kept_recorded("esde", "t2")
     state.begin_kept("esde", "s.xml", "/a/s.xml", {"z": ("3", "4", True)}, "t1")
+    monkeypatch.setattr(state_module, "now", lambda: "2027-01-02T17:00:00+00:00")
     state.keep_kept("esde", "/b/s.xml", {"x": False, "y": False}, "t1", was="/a/s.xml", drop=["z", "w"])
     got = state.kept_recorded("esde", "t1")
+    assert got["/b/s.xml"].at > got["/a/s.xml"].at  # the later of the two, should the file move again
     assert got["/b/s.xml"] == OptionsRecord({}, untyped={"x": "1", "y": "2"}, place="s.xml") and got["/a/s.xml"].values == {"x": "1", "z": "3"}
     state.keep_kept("esde", "/a/s.xml", None, "t1", drop=["x"])  # a file that can't be read: nothing else of it changes
     assert state.kept_recorded("esde", "t1")["/a/s.xml"].values == {"z": "3"}

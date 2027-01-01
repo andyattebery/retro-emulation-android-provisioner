@@ -783,6 +783,8 @@ class SettingsStep:
             run.state.keep_kept(key, file.path, file.in_effect, now.first_install_time, was=file.was, drop=file.off)
             for path in file.gone:
                 run.state.forget_kept(key, path)
+                if file.anew:
+                    run.state.record_kept(key, file.place, path, {}, (), now.first_install_time)
         outcomes = [Outcome(False, problem) for problem in now.problems]
         outcomes += [
             Outcome(True, f"{key}: {join_and(list(file.off))} of {file.place} off the record until the theme is back")

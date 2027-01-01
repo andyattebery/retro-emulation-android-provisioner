@@ -289,7 +289,7 @@ class DeviceState:
             return
         files = self._files("kept", app, first_install_time)
         if was is not None:
-            files[path] = json.loads(json.dumps(files[was]))
+            files[path] = {**json.loads(json.dumps(files[was])), "at": now()}
         for name in drop:
             for past in ("values", "untyped", "begun"):
                 files[path].get(past, {}).pop(name, None)

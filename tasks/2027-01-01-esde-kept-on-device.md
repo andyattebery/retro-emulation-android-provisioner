@@ -1,8 +1,8 @@
 # ES-DE: what you change on the device stays (piece 4)
 
 ## Status: In progress
-Started: 2027-01-01 10:43 CST · Updated: 2027-01-01 11:21 CST
-Docs and plan written and pre-flighted; the build is next.
+Started: 2027-01-01 10:43 CST · Updated: 2027-01-01 11:46 CST
+Built, reviewed twice and fixed; the join with `main` is next. No handheld has shown it (check 82).
 
 ## Goal
 
@@ -37,6 +37,19 @@ Branch `claude/quirky-lalande-19aa5e`.
 - 2027-01-01 11:21 CST: the pre-flight is back (an Opus agent, its own clone). Its one serious finding: a card that is out for a run cost the record, and the next `apply` wrote over a change. All it
   found and what became of each is in the plan. The corrected code: 4285 passed, 1 skipped on both; 26 lines broken one at a time, each noticed; random sequences again, none bad. Told "ES-DE 6" how
   our two changes to `theme_wanted` join: `ThemeWanted.missing` has no default, so a return without it fails.
+
+- ~2027-01-01 11:30 CST: **built** by one Opus agent, three commits (`fcf90ff`, `aa24a3e`, `3a5d930`), equal to the plan's diffs. It saw one more fault with the card out, and two false alarms as ES-DE closes:
+  fixed (`a675182`).
+- 2027-01-01 11:46 CST: **reviewed** by a fresh Opus agent, given the design and the branch and not this file, and then a second time on what its findings changed. What it found, each checked here:
+  1. once ES-DE had left a card for good, every later change was written over: the mend of the pre-flight's first finding went by the folders ES-DE holds by a pick, and Android keeps those. The record goes
+     by the file's path since (`bb367d4`);
+  2. a theme copied while the settings file couldn't be read was never chosen after. Fixed;
+  3. a theme's name mistyped for one `apply` costs what you chose for the theme. Kept, as the design has it; in the backlog;
+  4. the second time: on a new card, removing the file didn't bring the config's values back; a card long gone was taken for where a new folder came from; a file gone since `plan` was said to have changed.
+     Fixed. A folder moved by hand loses its record where an `apply` ran before the pick: the docs say so;
+  5. sentences in the docs that said too much, and check 82's menu, which fitted two items. Mended.
+  It ran an `apply` cut, refused or lost at each of its device calls (600 runs), and random sequences of its own over two cards and two folders: none wrote over a change.
+  After the fixes 40 lines broken one at a time, all but one noticed, which has a test since; my random sequences again, none bad.
 
 ### Backlog lines on these files (the pre-flight's list, by first line at `ca5f8dd`)
 

@@ -72,16 +72,24 @@ class FileKeys:
         here = sorted((where for where in mine if alike(where) == alike(path)), key=lambda where: where != path)  # by this very name first
         absent = [where for where in mine if where not in here and not reads.exists(where)]
         at = None
-        if self.there or unread:  # its own record, or, for a file that moved, the last made of those whose file isn't where it was
-            at = here[0] if here else max(absent, key=lambda where: mine[where].at, default=None)
+        if self.there or unread:  # its own record, or that of the file it was before it moved
+            at = here[0] if here else self._moved(reads, mine, absent)
         gone = [where for where in (absent if self.there or unread else [*absent, *here]) if _volume_in(reads, where)]
         self.record = mine[at] if at is not None else OptionsRecord()
         on_record = {*self.record.values, *self.record.untyped, *self.record.begun}
-        self.file = KeptFile(place, path, None if unread else {}, off=tuple(sorted(self.off & on_record)), was=at if at != path else None, gone=tuple(gone))
+        self.file = KeptFile(place, path, None if unread else {}, off=tuple(sorted(self.off & on_record)), was=at if at != path else None, gone=tuple(gone),
+                             anew=not self.there and not unread)
         if not unread:
             self.file.in_effect.update({named(key): True for key in held if named(key) not in self.off})
         self.moves = {mover.key for each in self.facts.places.values() for mover in each.moved_by if mover.file == place}
         self.before: dict[tuple[str, ...], str | None] = {}
+
+    @staticmethod
+    def _moved(reads: Reads, mine: dict[str, OptionsRecord], absent: list[str]) -> str | None:
+        """Which file on record the app's is, where it has no record of its own: the last made of those that aren't where they were. One on a card that is
+        out may be there still, so it counts only where it is the last of them all."""
+        last = max([where for where in absent if _volume_in(reads, where)] or mine, key=lambda where: mine[where].at, default=None)
+        return last if last in absent else None
 
     def covers(self, stored: Key | None) -> bool:
         """Whether a key goes by the rule: no secret, none that moves a folder, and none the app never saves."""
@@ -145,7 +153,7 @@ def held_to_plan(
             was = listed.get((file.place, change.key))
             if was is None:
                 late += [f"{file.place} {named(change.key)}"] if file.present else []
-            elif not one_value(find_key(facts, file.place, change.key), was.kept.before.get(change.key), file.kept.before.get(change.key)):
+            elif file.present and not one_value(find_key(facts, file.place, change.key), was.kept.before.get(change.key), file.kept.before.get(change.key)):
                 changed.append(f"{file.place} {named(change.key)}")
             else:
                 going.append(change)

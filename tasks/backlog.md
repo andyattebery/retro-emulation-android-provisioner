@@ -1159,7 +1159,7 @@ From what you change in ES-DE stays, piece 4 of its settings, 2027-01-01 (`tasks
 - 2027-01-01 esde kept on device → the user, if they meet it: name another theme in the config, and a variant you had changed in ES-DE for the old one is still left, with a note, though the new theme may
   not have it. The design's table says so; the other way is to take the choices off the record when the name changes. (src/reap/settings/step.py, `_file_keys`)
 - 2027-01-01 esde kept on device → whoever meets it: settings ES-DE made afresh with no run of reap in between, in the same place or in another once the old folder is gone, look like ones you put back,
-  so none is written and each gets a note. Removing the file and running `apply` before ES-DE is opened writes them all. (src/reap/settings/on_record.py, `FileKeys`)
+  so none is written and each gets a note. Removing the file, and running `apply` before ES-DE is opened and again after, writes them all. (src/reap/settings/on_record.py, `FileKeys`)
 - 2027-01-01 esde kept on device's review → whoever meets it: a theme's name mistyped for one `apply` takes the theme's keys off the record, as a theme that is gone does, so a variant you had chosen in ES-DE
   is written over once the name is right again; `plan` lists it. Going by the theme on record, not the one named, would close it. (src/reap/settings/step.py, `_file_keys`)
 - 2027-01-01 esde kept on device → whoever next extends a scanner's secrets rule: a key newly marked secret keeps what `state.json` has of it from before. It had to be typed in `config.yaml` then too.

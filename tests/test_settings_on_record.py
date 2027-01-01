@@ -7,6 +7,7 @@ import re
 
 import pytest
 
+import reap.state as state_module
 from reap.appdata import Apps, find_key
 from reap.errors import DeviceError
 from reap.run import Outcome
@@ -394,7 +395,7 @@ def test_a_file_that_is_gone_holds_nothing_of_yours(tmp_path, opened):
     b = handheld(tmp_path, opened, config)
     plan, outcomes = apply(b)
     assert "set esde es_settings.xml ScraperRegion (absent) -> 'us' (apps.esde.raw)" in lines(plan)
-    assert [each.pending for each in outcomes] == [True] and on_record(b) == {}
+    assert [each.pending for each in outcomes] == [True] and on_record(b)["values"] == {}
     opened.remote_files[ES_SETTINGS] = es(ScraperRegion="eu", InputSwapButtons="false")  # ES-DE made it again
     b = handheld(tmp_path, opened, config)
     assert lines(apply(b)[0]) == ["set esde es_settings.xml ScraperRegion 'eu' -> 'us' (apps.esde.raw)"] and quiet(handheld(tmp_path, opened, config))
@@ -432,7 +433,8 @@ def test_a_file_on_a_card_that_is_out_keeps_its_record(tmp_path, opened, out, gr
     for _run in range(2):
         b = handheld(tmp_path, opened, config, more)
         apply(b)
-        assert list(b.run.state.data["kept"]["esde"]["files"]) == ([path] if out else [])
+        files = b.run.state.data["kept"]["esde"]["files"]
+        assert {where: record["values"] for where, record in files.items()} == {path: {"ScraperRegion": "us"} if out else {}}
 
 
 def test_a_card_that_was_out_takes_nothing_off_the_record(tmp_path, opened):
@@ -493,6 +495,57 @@ def test_of_two_files_that_are_elsewhere_now_the_last_on_record_counts(tmp_path,
     choose(opened, ScraperRegion="jp")
     b = handheld(tmp_path, opened, f"{config[:-2]}, StartupSystem: snes}}}}")
     assert len(notes(apply(b)[0])) == 1 and len(b.run.state.data["kept"]["esde"]["files"]) == 4  # each card may come back
+
+
+CARD, NEW_CARD = "/storage/ABCD-1234", "/storage/9999-AAAA"
+
+
+def on(dev, folder, held=None, gone=None):
+    """ES-DE's data folder picked at `folder`, with the settings file `held` there, and the card `gone` out of the device."""
+    volume, _, path = folder.removeprefix("/storage/").partition("/")
+    tree = f"primary%3A{path.removeprefix('0/')}" if volume == "emulated" else f"{volume}%3A{path}"
+    dev.grant_table = re.sub(r"1a2b \S+", f"1a2b {TREE}{tree.replace('/', '%2F')}", dev.grant_table)
+    for card in [gone] if gone else []:
+        dev.remote_files = {name: data for name, data in dev.remote_files.items() if not name.startswith(card)}
+        dev.remote_dirs -= {each for each in dev.remote_dirs if each.startswith(card)}
+    settings = f"{folder}/settings/es_settings.xml"
+    if held is not None:
+        dev.remote_files[settings] = held
+    return settings
+
+
+def test_settings_made_afresh_on_a_new_card_are_written_once_the_file_was_removed(tmp_path, opened):
+    config, fresh = raw(ScraperRegion="us"), es(ScraperRegion="eu", InputSwapButtons="false")
+    on(opened, f"{CARD}/ES-DE", opened.remote_files.pop(ES_SETTINGS))
+    apply(handheld(tmp_path, opened, config))
+    path = on(opened, f"{NEW_CARD}/ES-DE", fresh, gone=CARD)
+    assert len(notes(apply(handheld(tmp_path, opened, config))[0])) == 1
+    del opened.remote_files[path]
+    opened.remote_files[f"{NEW_CARD}/a.txt"] = b""
+    apply(handheld(tmp_path, opened, config))
+    opened.remote_files[path] = fresh
+    apply(handheld(tmp_path, opened, config))
+    assert has(opened, "ScraperRegion", path) == "us"
+
+
+def test_a_card_long_gone_isnt_where_a_new_folder_came_from(tmp_path, opened, monkeypatch):
+    times = iter(f"2027-01-01T00:{minute:02}:00+00:00" for minute in range(60))
+    monkeypatch.setattr(state_module, "now", lambda: next(times))
+    config, fresh = raw(ScraperRegion="us"), es(ScraperRegion="eu", InputSwapButtons="false")
+    on(opened, f"{CARD}/ES-DE", opened.remote_files.pop(ES_SETTINGS))
+    apply(handheld(tmp_path, opened, config))
+    on(opened, f"{STORAGE}/ES-DE", fresh, gone=CARD)
+    apply(handheld(tmp_path, opened, raw(ScraperRegion="wor")))
+    apply(handheld(tmp_path, opened, config))  # on record here too, and later
+    path = on(opened, f"{STORAGE}/Games/ES-DE", fresh)  # the old folder is still there
+    b = handheld(tmp_path, opened, f"{config}, data_folder: Games/ES-DE")
+    apply(b)
+    assert has(opened, "ScraperRegion", path) == "us"
+    on(opened, f"{STORAGE}/ES-DE")  # back in the folder before, tuned there, and then moved by hand
+    choose(opened, ScraperRegion="jp")
+    moved = on(opened, f"{STORAGE}/Third/ES-DE", opened.remote_files.pop(ES_SETTINGS))
+    plan, _outcomes = apply(handheld(tmp_path, opened, f"{config}, data_folder: Third/ES-DE"))
+    assert len(notes(plan)) == 1 and has(opened, "ScraperRegion", moved) == "jp"
 
 
 def test_a_path_by_another_of_its_names_is_the_same_file(tmp_path, opened):
@@ -573,7 +626,9 @@ def test_no_kind_of_key_is_written_unlisted(tmp_path, opened):
     assert has(opened, "VSync") == "true" and has(opened, "ScraperRegion") == "us"
 
 
-def test_a_file_gone_since_the_plan_is_only_said_to_be_gone(tmp_path, opened):
+@pytest.mark.parametrize("region", ["eu", "wor"])
+def test_a_file_gone_since_the_plan_is_only_said_to_be_gone(tmp_path, opened, region):
+    opened.remote_files[ES_SETTINGS] = es(ScraperRegion=region, InputSwapButtons="false")
     b = handheld(tmp_path, opened, raw(ScraperRegion="us"))
     plan = plan_of(b)
     del opened.remote_files[ES_SETTINGS]

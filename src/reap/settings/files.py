@@ -76,7 +76,8 @@ class KeptFile:
     """What is to become of the record of a file whose keys are left once you changed them on the device, by the file's `place` and its `path`:
     `in_effect`, each key with a wanted value, with whether you typed it, None for a file reap can't read; `right`, the value of each that is as wanted and
     isn't on record so; `left`, those reap leaves; `off`, those on record that count for nothing, since the theme they are for is gone; `was`, the path the
-    record is under, where the file has moved since; and `gone`, the paths of records whose file isn't there any more."""
+    record is under, where the file has moved since; `gone`, the paths of records whose file isn't there any more; and `anew`, that the app has no file now,
+    so that the next one at any of those paths starts with nothing on record, and not as one that moved there."""
 
     place: str
     path: str
@@ -86,6 +87,7 @@ class KeptFile:
     off: tuple[str, ...] = ()
     was: str | None = None
     gone: tuple[str, ...] = ()
+    anew: bool = False
 
 
 @dataclass
