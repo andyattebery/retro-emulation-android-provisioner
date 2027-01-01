@@ -34,6 +34,19 @@ Each has its test:
 4. Two handhelds in one run, or `apply` right after `plan`: one look at the list, one download, one failure (Tasks 1 and 2).
 5. A download of hundreds of MB for a copy that can't be made (Task 2).
 
+## What the pre-flight changed (2027-01-01)
+
+An Opus agent ran the first version on its own clone: the steps did what they say. What is fixed in the diffs below, each with a test:
+
+1. Two runs that downloaded at once could keep a theme with files missing, for good: each run works in a folder of its own, and the first to end keeps its copy. The pre-flight proposed a lock on the
+   folder; separate folders need none, on any computer, and neither run fails.
+2. `apply` downloaded a theme that went between `plan` and `apply`: it downloads nothing now.
+3. The note on a folder in `themes/` that is no theme was lost beside any problem, so the `git clone` line was all one saw where that very folder was in the way.
+4. A list whose entries lost their shape read as "the list hasn't got it"; an archive with a file and a folder of one name was blamed on reap's own folder; one with two top folders was merged; and a cache that
+   can't be written was found out after the download.
+
+Left: two files that differ only by case become one on a Mac, as on a handheld's shared storage; an address in the list with a port or a slash at its end is refused, and none has one.
+
 ## Files
 
 | file | what changes |
@@ -56,7 +69,7 @@ Each has its test:
 
 ````diff
 diff --git a/tests/test_scan_esde.py b/tests/test_scan_esde.py
-index c59c9a5..c174ed4 100644
+index c59c9a5..62a8783 100644
 --- a/tests/test_scan_esde.py
 +++ b/tests/test_scan_esde.py
 @@ -408,6 +408,16 @@ DOWNLOADER_CPP = """\
@@ -76,24 +89,30 @@ index c59c9a5..c174ed4 100644
  """
  
  LINEAR = """\
-@@ -772,6 +782,8 @@ def test_the_themes_folders_adb_can_list_and_what_the_source_says_of_themes():
+@@ -772,6 +782,11 @@ def test_the_themes_folders_adb_can_list_and_what_the_source_says_of_themes():
      (esde.THEME_HEADER, "selectable {false}", "selectable {true}", "what a variant starts as no longer has"),
      (esde.FILE_SYSTEM, "sExternalDataDirectory", "sInternalDataDirectory", "getInternalAppDataDirectory no longer has"),
      (esde.DOWNLOADER, "https://gitlab.com/es-de/themes/themes-list.git", "", "can't find the theme list's address"),
 +    (esde.DOWNLOADER, "themes-list/themes.json", "themes-list/list.json", "the downloader no longer has 'const std::string themesFile"),
++    (esde.DOWNLOADER, '"themesAndroid"', '"themesMobile"', "the downloader no longer has '#if defined(__ANDROID__) const std::vector"),
++    (esde.DOWNLOADER, 'theme["url"]', 'theme["address"]', "the downloader no longer has 'themeEntry.url"),
++    (esde.DOWNLOADER, "{mThemeDirectory + repositoryName}", "{mThemeDirectory}", "the downloader no longer has 'const std::string path"),
 +    (esde.DOWNLOADER, 'theme["reponame"]', 'theme["folder"]', "the downloader no longer has 'themeEntry.reponame"),
      ("themes/linear-es-de/capabilities.xml", "</themeCapabilities>", "", "capabilities.xml: not well-formed XML"),
  ])
  def test_themes_kept_read_or_found_another_way_are_a_scanner_problem(path, old, new, problem):
 diff --git a/tests/test_themelist.py b/tests/test_themelist.py
 new file mode 100644
-index 0000000..2e2944c
+index 0000000..a1c9cd0
 --- /dev/null
 +++ b/tests/test_themelist.py
-@@ -0,0 +1,193 @@
+@@ -0,0 +1,249 @@
 +"""A frontend's own list of themes and a theme downloaded from it, with a stand-in for the network (docs/topics/writing.md#a-theme-from-the-frontends-list)."""
 +
++import io
 +import json
++import os
++import threading
 +import zipfile
 +
 +import pytest
@@ -133,6 +152,10 @@ index 0000000..2e2944c
 +    return made.find("esde", ADDRESS, name, XML)
 +
 +
++def download(made, name="made-up-es-de"):
++    return made.download("esde", find(made, name), XML, planning=True)
++
++
 +def under(folder):
 +    return sorted(path.relative_to(folder).as_posix() for path in folder.rglob("*") if path.is_file())
 +
@@ -146,7 +169,7 @@ index 0000000..2e2944c
 +    made = lists(tmp_path, {LIST: listing(), GITHUB: make_zip(FILES)})
 +    found = find(made, "Made-Up-ES-DE")
 +    assert found == Listed("made-up-es-de", None, "https://github.com/someone/made-up-es-de.git")
-+    folder, where = made.download("esde", found, XML)
++    folder, where = made.download("esde", found, XML, planning=True)
 +    assert (folder, where) == (tmp_path / "themes" / "esde" / "made-up-es-de", "github.com/someone/made-up-es-de")
 +    assert under(tmp_path / "themes") == [f"esde/made-up-es-de/{name}" for name in (".gitignore", "art/snes.svg", XML)]
 +    assert made.said == ["downloading the theme made-up-es-de from github.com, which can take minutes"]
@@ -160,7 +183,7 @@ index 0000000..2e2944c
 +        LIST: listing(android=[("other-es-de", "https://gitlab.com/a/group/other-es-de.git")]),
 +        "https://gitlab.com/a/group/other-es-de/-/archive/HEAD/other-es-de-HEAD.zip": make_zip(FILES),
 +    })
-+    assert made.download("esde", find(made, "other-es-de"), XML)[1] == "gitlab.com/a/group/other-es-de"
++    assert download(made, "other-es-de")[1] == "gitlab.com/a/group/other-es-de"
 +
 +
 +def test_a_name_the_list_doesnt_have_is_none_and_the_list_is_asked_once(tmp_path):
@@ -174,6 +197,8 @@ index 0000000..2e2944c
 +    (Page(b"<html>sign in</html>"), "the answer is not JSON"),
 +    (Page(b'{"themes": {}}'), "it isn't a list of themes"),
 +    (Page(b"[]"), "it isn't a list of themes"),
++    (Page(b'{"themes": [{"folder": "made-up-es-de", "url": "https://github.com/someone/made-up-es-de.git"}]}'), "it isn't a list of themes"),
++    (Page(listing().replace('"themesAndroid": []', '"themesAndroid": {}')), "it isn't a list of themes"),
 +])
 +def test_a_list_that_cant_be_read_says_why_and_is_asked_once(tmp_path, page, why):
 +    made = lists(tmp_path, {LIST: page})
@@ -197,7 +222,6 @@ index 0000000..2e2944c
 +
 +
 +def zipped(*entries):
-+    import io
 +    held = io.BytesIO()
 +    with zipfile.ZipFile(held, "w") as bundle:
 +        for name, data in (*FILES.items(), *entries):
@@ -220,29 +244,72 @@ index 0000000..2e2944c
 +    (Page(make_zip({f"{TOP}/theme/{XML}": b"<themeCapabilities/>"})), f"it has no {XML} at its top, so it is no theme to esde"),
 +    (Page(zipped((f"{TOP}/../../../out.txt", b"x"))), "a path that reap won't follow"),
 +    (Page(zipped(("/out.txt", b"x"))), "a path that reap won't follow"),
-+    (Page(zipped((linked(), b"../other.svg"))), "holds a link, made-up-es-de-0123abc/art/link.svg"),
++    (Page(zipped((f"{TOP}/a\\..\\out.txt", b"x"))), "a path that reap won't follow"),
++    (Page(zipped((f"{TOP}/C:out.txt", b"x"))), "a path that reap won't follow"),
++    (Page(zipped(("other/theme.xml", b"x"))), "'other/theme.xml' beside the theme's folder"),
++    (Page(zipped((f"{TOP}/art", b"x"))), "what came has a file and a folder of one name"),
++    (Page(zipped((linked(), b"../other.svg"))), "holds a link, 'made-up-es-de-0123abc/art/link.svg'"),
 +    (Page(zipped(("out.txt", b"x"))), "beside the theme's folder"),
 +])
 +def test_a_download_that_fails_leaves_nothing_and_is_tried_once_in_a_run(tmp_path, page, why):
 +    made = lists(tmp_path, {LIST: listing(), GITHUB: page})
 +    for _device in range(2):
 +        with pytest.raises(ThemeError) as caught:
-+            made.download("esde", find(made), XML)
++            download(made)
 +        assert str(caught.value).startswith("made-up-es-de can't be downloaded: ") and why in str(caught.value)
 +    assert [url for url, _headers in made.web.requests] == [LIST, GITHUB]
-+    assert [path for path in tmp_path.rglob("*") if path.is_file()] == [] and not (tmp_path / "themes" / "esde.part").exists()
++    assert [path for path in tmp_path.rglob("*") if path.is_file()] == [] and list((tmp_path / "themes").glob("esde.part*")) == []
 +    again = lists(tmp_path, {LIST: listing(), GITHUB: make_zip(FILES)})
-+    assert again.download("esde", find(again), XML)[0].is_dir()
++    assert download(again)[0].is_dir()
 +
 +
-+def test_what_a_killed_run_left_is_no_theme_and_goes(tmp_path):
-+    part = tmp_path / "themes" / "esde.part" / "made-up-es-de"
-+    part.mkdir(parents=True)
-+    (part / XML).write_bytes(b"<themeCapabilities/>")
-+    (part / "old.png").write_bytes(b"x")
-+    made = lists(tmp_path, {LIST: listing(), GITHUB: make_zip(FILES)})
-+    folder, _where = made.download("esde", find(made), XML)
-+    assert "old.png" not in under(folder) and not part.parent.exists()
++def test_what_a_killed_run_left_goes_a_day_later_and_one_still_at_work_is_left(tmp_path):
++    old, busy = tmp_path / "themes" / "esde.part-old", tmp_path / "themes" / "esde.part-busy"
++    for part in (old, busy):
++        (part / "made-up-es-de").mkdir(parents=True)
++        (part / "made-up-es-de" / "left.png").write_bytes(b"x")
++    os.utime(old, (0, 0))
++    folder, _where = download(lists(tmp_path, {LIST: listing(), GITHUB: make_zip(FILES)}))
++    assert "left.png" not in under(folder) and not old.exists() and under(busy) == ["made-up-es-de/left.png"]
++
++
++def test_two_runs_at_once_both_end_with_a_whole_theme(tmp_path):
++    both, got = threading.Barrier(2, timeout=10), []
++
++    class Together(FakeWeb):
++        def __call__(self, request, sink=None):
++            answer = super().__call__(request, sink)
++            if request.full_url == GITHUB:
++                both.wait()  # each has its archive, and neither has unpacked it
++            return answer
++
++    def one():
++        made = ThemeList(Http(transport=Together({LIST: listing(), GITHUB: make_zip(FILES)})), tmp_path / "themes", lambda text: None)
++        got.append(download(made)[0])
++
++    runs = [threading.Thread(target=one) for _ in range(2)]
++    for run in runs:
++        run.start()
++    for run in runs:
++        run.join()
++    assert got == [tmp_path / "themes" / "esde" / "made-up-es-de"] * 2
++    assert under(tmp_path / "themes") == [f"esde/made-up-es-de/{name}" for name in (".gitignore", "art/snes.svg", XML)]
++
++
++def test_only_plan_downloads(tmp_path):
++    made = lists(tmp_path, {LIST: listing()})
++    with pytest.raises(ThemeError, match="isn't now; run plan again"):
++        made.download("esde", find(made), XML, planning=False)
++    assert len(made.web.requests) == 1
++
++
++def test_a_cache_that_cant_be_written_or_read_says_so(tmp_path):
++    (tmp_path / "themes").mkdir()
++    (tmp_path / "themes" / "esde").write_bytes(b"a file")
++    made = lists(tmp_path, {LIST: listing()})
++    with pytest.raises(ThemeError, match="made-up-es-de can't be downloaded: reap's folder for it can't be read or written: "):
++        download(made)  # before it asks for hundreds of MB
++    assert len(made.web.requests) == 1
 +
 +
 +def test_a_download_that_is_stopped_leaves_nothing(tmp_path):
@@ -255,7 +322,7 @@ index 0000000..2e2944c
 +
 +    made._http = Http(transport=stopped)
 +    with pytest.raises(KeyboardInterrupt):
-+        made.download("esde", found, XML)
++        made.download("esde", found, XML, planning=True)
 +    assert len(asked.requests) == 1 and under(tmp_path) == []
 +
 +
@@ -269,14 +336,19 @@ index 0000000..2e2944c
 +def test_an_address_reap_cant_download_from_is_asked_for_nothing(tmp_path, url, why):
 +    made = lists(tmp_path, {LIST: listing(("made-up-es-de", url))})
 +    with pytest.raises(ThemeError, match="made-up-es-de can't be downloaded: ") as caught:
-+        made.download("esde", find(made), XML)
++        download(made)
 +    assert why in str(caught.value) and len(made.web.requests) == 1 and made.said == []
++
++
++def test_a_list_on_a_host_reap_has_no_code_for(tmp_path):
++    with pytest.raises(ThemeError, match="can't be read: it is on git.es-de.org, which reap can't read one from"):
++        lists(tmp_path, {}).find("esde", "https://git.es-de.org/themes/themes-list.git", "made-up-es-de", XML)
 +
 +
 +def test_a_name_that_is_no_folders_is_refused(tmp_path):
 +    made = lists(tmp_path, {LIST: listing(("../made-up", "https://github.com/someone/made-up-es-de.git"))})
 +    with pytest.raises(ThemeError, match="its name in the list is no folder's"):
-+        made.download("esde", find(made, "../made-up"), XML)
++        download(made, "../made-up")
 +
 +
 +def test_a_kept_folder_that_is_no_theme_any_more_is_said(tmp_path):
@@ -344,10 +416,10 @@ index e3a51c7..f25914b 100644
  
 diff --git a/src/reap/themelist.py b/src/reap/themelist.py
 new file mode 100644
-index 0000000..cbc3c2c
+index 0000000..f55c8e4
 --- /dev/null
 +++ b/src/reap/themelist.py
-@@ -0,0 +1,175 @@
+@@ -0,0 +1,192 @@
 +"""A frontend's own list of themes, and a theme of it downloaded to this computer (docs/topics/writing.md#a-theme-from-the-frontends-list).
 +
 +The list is the one the frontend's downloader offers: a git repository with one JSON file, whose address is in the frontend's stored scan. It names
@@ -359,6 +431,8 @@ index 0000000..cbc3c2c
 +import re
 +import shutil
 +import stat
++import tempfile
++import time
 +import zipfile
 +from collections.abc import Callable
 +from dataclasses import dataclass
@@ -372,6 +446,7 @@ index 0000000..cbc3c2c
 +_LIST_FILE = "themes.json"
 +_PARTS = ("themes", "themesAndroid")
 +_REPOSITORY = re.compile(r"https://(?P<host>[A-Za-z0-9.-]+)/(?P<path>[\w.-]+(?:/[\w.-]+)+)", re.ASCII)
++_LEFT_BEHIND = 24 * 60 * 60  # seconds after which a folder that a download works in is one that a killed run left
 +_FOLDER = re.compile(r"[A-Za-z0-9_-][\w.-]*", re.ASCII)
 +
 +# By host: a repository's archive at the head of its default branch, and a file of a repository there.
@@ -411,19 +486,21 @@ index 0000000..cbc3c2c
 +
 +def _unpack(archive: Path, into: Path) -> None:
 +    """The files of a repository's archive, without the one folder that holds them all."""
++    tops: set[str] = set()
 +    with zipfile.ZipFile(archive) as bundle:
 +        for entry in bundle.infolist():
 +            path = PurePosixPath(entry.filename)
 +            if path.is_absolute() or ".." in path.parts or "\\" in entry.filename or ":" in entry.filename:
 +                raise ThemeError(f"its archive has a path that reap won't follow, {entry.filename!r}")
 +            if stat.S_ISLNK(entry.external_attr >> 16):
-+                raise ThemeError(f"its archive holds a link, {entry.filename}, which a device can't")
++                raise ThemeError(f"its archive holds a link, {entry.filename!r}, which a device can't")
++            tops.update(path.parts[:1])
++            if len(tops) > 1 or (len(path.parts) < 2 and not entry.is_dir()):
++                raise ThemeError(f"its archive has {entry.filename!r} beside the theme's folder, which no repository's has")
 +            target = into.joinpath(*path.parts[1:])
 +            if entry.is_dir():
 +                target.mkdir(parents=True, exist_ok=True)
 +                continue
-+            if len(path.parts) < 2:
-+                raise ThemeError(f"its archive has {entry.filename} beside the theme's folder, which no repository's has")
 +            target.parent.mkdir(parents=True, exist_ok=True)
 +            with bundle.open(entry) as source, open(target, "wb") as sink:  # read to its end, which checks its CRC
 +                shutil.copyfileobj(source, sink)
@@ -470,20 +547,23 @@ index 0000000..cbc3c2c
 +            raise ThemeError(f"it is on {host}, which reap can't read one from")
 +        url = _LIST_FILES[host](path, _LIST_FILE)
 +        data = self._http.get_json(url)
-+        parts = [data[part] for part in _PARTS if isinstance(data.get(part), list)] if isinstance(data, dict) else []
-+        if not any(parts):
-+            raise ThemeError(f"{url}: it isn't a list of themes")
++        parts = [data.get(part, []) for part in _PARTS] if isinstance(data, dict) else []
 +        got: dict[str, Listed] = {}
-+        for entry in (entry for part in parts for entry in part if isinstance(entry, dict)):
++        for entry in (entry for part in parts if isinstance(part, list) for entry in part if isinstance(entry, dict)):
 +            name, where = entry.get("reponame"), entry.get("url")
 +            if isinstance(name, str) and isinstance(where, str):
 +                got.setdefault(name.casefold(), Listed(name, None, where))
++        if not got or not all(isinstance(part, list) for part in parts):
++            raise ThemeError(f"{url}: it isn't a list of themes that reap can follow")
 +        return got
 +
-+    def download(self, app: str, listed: Listed, describes: str) -> tuple[Path, str]:
-+        """A theme of the list that isn't kept yet: its folder on this computer, and the repository it came from."""
++    def download(self, app: str, listed: Listed, describes: str, planning: bool) -> tuple[Path, str]:
++        """A theme of the list that isn't kept yet: its folder on this computer, and the repository it came from. Only while `planning`: `apply`
++        copies what `plan` listed."""
 +        key = (app, listed.name)
 +        if key not in self._failed:
++            if not planning:
++                raise ThemeError(f"{listed.name} was on the device or on this computer when the plan was made, and isn't now; run plan again")
 +            try:
 +                return self._download(app, listed, describes)
 +            except (ThemeError, NetError) as exc:
@@ -500,10 +580,14 @@ index 0000000..cbc3c2c
 +        if host not in _ARCHIVES:
 +            raise ThemeError(f"it is on {host}, which reap can't download from. Put its folder in themes/ in your workspace, as this does there:"
 +                             f" git clone {listed.address} themes/{name}")
-+        url, part, folder = _ARCHIVES[host](path), self._folder / f"{app}.part", self._folder / app / name
++        url, folder = _ARCHIVES[host](path), self._folder / app / name
++        folder.parent.mkdir(parents=True, exist_ok=True)
++        for left in self._folder.glob(f"{app}.part-*"):
++            if time.time() - left.stat().st_mtime > _LEFT_BEHIND:
++                shutil.rmtree(left, ignore_errors=True)
 +        self._say(f"downloading the theme {name} from {host}, which can take minutes")
++        part = Path(tempfile.mkdtemp(prefix=f"{app}.part-", dir=self._folder))  # this run's own: another may be downloading too
 +        try:
-+            shutil.rmtree(part, ignore_errors=True)  # what a run that was killed left
 +            archive, whole = part / "archive.zip", part / name
 +            response = self._http.download(url, archive)
 +            expected, came = response.headers.get("content-length", ""), archive.stat().st_size
@@ -512,14 +596,19 @@ index 0000000..cbc3c2c
 +            whole.mkdir()
 +            try:
 +                _unpack(archive, whole)
++            except (FileExistsError, IsADirectoryError, NotADirectoryError) as exc:
++                raise ThemeError(f"{url}: what came has a file and a folder of one name ({exc})") from exc
 +            except (ThemeError, OSError):
 +                raise
 +            except Exception as exc:  # what zipfile raises on a bad archive is an open set
 +                raise ThemeError(f"{url}: what came can't be unpacked ({exc})") from exc
 +            if not holds(whole, describes):
 +                raise ThemeError(f"it has no {describes} at its top, so it is no theme to {app}")
-+            folder.parent.mkdir(parents=True, exist_ok=True)
-+            os.rename(whole, folder)
++            try:
++                os.rename(whole, folder)
++            except OSError:
++                if not folder.is_dir() or not holds(folder, describes):
++                    raise  # else another run was first, and its copy is as good
 +        finally:
 +            shutil.rmtree(part, ignore_errors=True)
 +        return folder, f"{host}/{path}"
@@ -590,10 +679,10 @@ index 0f7c352..043f227 100644
  
 diff --git a/tests/test_settings_theme_fetch.py b/tests/test_settings_theme_fetch.py
 new file mode 100644
-index 0000000..dff0e83
+index 0000000..05b5fbd
 --- /dev/null
 +++ b/tests/test_settings_theme_fetch.py
-@@ -0,0 +1,113 @@
+@@ -0,0 +1,133 @@
 +"""A theme from ES-DE's own list, downloaded in `plan` and copied in `apply`, on a simulated device (docs/topics/writing.md#a-theme-from-the-frontends-list)."""
 +
 +import pytest
@@ -660,6 +749,26 @@ index 0000000..dff0e83
 +    assert b.plan.notes == [f"esde: {tmp_path / 'themes' / NAME} has no capabilities.xml at its top, so it isn't copied: it is no theme to esde"]
 +
 +
++def test_a_folder_of_yours_that_is_no_theme_is_said_beside_what_else_is_wrong(tmp_path, opened):
++    put(tmp_path / "themes" / NAME, {f"{NAME}/capabilities.xml": MADE_UP})  # a folder too deep
++    said = f"esde: {tmp_path / 'themes' / NAME} has no capabilities.xml at its top, so it isn't copied: it is no theme to esde"
++    b = themed(tmp_path, opened, f"{{name: {NAME}}}", web=FakeWeb({LIST: listing((NAME, ON_ES_DE))}))
++    assert len(b.plan.problems) == 1 and b.plan.notes == [said]
++    opened.free = 0
++    b = themed(tmp_path, opened, f"{{name: {NAME}}}", web=web())
++    assert "not copied" in b.plan.problems[0] and b.plan.notes == [said]
++
++
++def test_apply_downloads_nothing_the_plan_didnt(tmp_path, opened):
++    there, net = f"{DOWNLOADED}/{NAME}/capabilities.xml", web()
++    opened.remote_files[there] = MADE_UP
++    b = themed(tmp_path, opened, f"{{name: {NAME}}}", web=net)
++    del opened.remote_files[there]
++    assert b.step.apply(b.run, b.plan, b.earlier) == [
++        Outcome(False, f"esde: {NAME} was on the device or on this computer when the plan was made, and isn't now; run plan again")]
++    assert GITHUB not in [url for url, _headers in net.requests] and opened.remote_files[ES_SETTINGS] == ES
++
++
 +@pytest.mark.parametrize("net, problem", [
 +    (FakeWeb({LIST: Page(status=503)}), f"{NAME} isn't on the device or in themes/, and esde's theme list, which may have it, can't be read: {LIST}: HTTP 503"),
 +    (web(Page(status=404)), f"{NAME} can't be downloaded: {GITHUB}: HTTP 404"),
@@ -672,7 +781,7 @@ index 0000000..dff0e83
 +    asked = len(net.requests)
 +    assert b.step.apply(b.run, b.plan, b.earlier) == [
 +        Outcome(False, f"esde: {problem}"), Outcome(True, "esde: wrote 1 key in es_settings.xml")]
-+    assert len(net.requests) == asked and not (tmp_path / "var" / "cache" / "themes" / "esde").exists()
++    assert len(net.requests) == asked and not [*(tmp_path / "var").glob("cache/themes/*/*")]
 +
 +
 +def test_a_name_the_list_hasnt_got_is_yours_to_get(tmp_path, opened):
@@ -684,7 +793,7 @@ index 0000000..dff0e83
 +    opened.remote_files[f"{BY_HAND}/{NAME}/theme.xml"] = b"yours"
 +    net = web()
 +    b = themed(tmp_path, opened, f"{{name: {NAME}}}", web=net)
-+    assert len(b.plan.problems) == 1 and f"{BY_HAND}/{NAME} is there and has no capabilities.xml" in b.plan.problems[0]
++    assert len(b.plan.problems) == 1 and b.plan.problems[0].startswith(f"esde: {NAME} isn't copied: {BY_HAND}/{NAME} is there and has no capabilities.xml")
 +    del opened.remote_files[f"{BY_HAND}/{NAME}/theme.xml"]
 +    opened.remote_files[f"{STORAGE}/Emulators/ES-DE/themes/{NAME}/capabilities.xml"] = MADE_UP  # where it is to be picked
 +    b = themed(tmp_path, opened, f"{{name: {NAME}}}, data_folder: Emulators/ES-DE", web=net)
@@ -764,7 +873,7 @@ index 4398b5d..4396dc1 100644
      key: str
      package: str
 diff --git a/src/reap/settings/step.py b/src/reap/settings/step.py
-index e1b8c4b..8f652ce 100644
+index e1b8c4b..339ac5e 100644
 --- a/src/reap/settings/step.py
 +++ b/src/reap/settings/step.py
 @@ -53,6 +53,7 @@ from reap.settings.system_files import _count_files, _loose_notes, _system_files
@@ -811,12 +920,12 @@ index e1b8c4b..8f652ce 100644
                  # in a pending place its file waits for a pick, which a note says, and so does a theme in there
                  picking = work.moving.get(data_place(stored.facts))
 -                theme = theme_wanted(reads, mapping.theme, given, run.ctx.workspace.themes_dir, picking)
-+                theme = theme_wanted(reads, mapping.theme, given, run.ctx.workspace.themes_dir, self._themes(run), picking)
++                theme = theme_wanted(reads, mapping.theme, given, run.ctx.workspace.themes_dir, self._themes(run), picking, planning=predicted)
                  wanted += theme.items
                  work.theme = theme.copy
                  work.notes += [item.text for item in theme.items if isinstance(item, Note)]
 diff --git a/src/reap/settings/theme.py b/src/reap/settings/theme.py
-index c7e5319..3183e3a 100644
+index c7e5319..9235fd8 100644
 --- a/src/reap/settings/theme.py
 +++ b/src/reap/settings/theme.py
 @@ -1,5 +1,6 @@
@@ -850,60 +959,64 @@ index c7e5319..3183e3a 100644
  
      items: list[KeyChange | Instruction | Note]
      problems: list[str]
-@@ -78,27 +80,39 @@ def _no_such(app: str, found: _Found, choice: str, value: str, takes: tuple[str,
+@@ -78,27 +80,41 @@ def _no_such(app: str, found: _Found, choice: str, value: str, takes: tuple[str,
      return f"{app}: {found.name} has no {what} '{value}'; {listed}"
  
  
 -def theme_wanted(reads: Reads, keys: ThemeKeys, given: dict[str, str], themes: Path, picking: str | None) -> ThemeWanted:
 -    """`given` is the config's `apps.<app>.theme`, checked by its form as it loaded; `themes` the folder you keep themes in; `picking` the
 -    folder that is still to be picked as the app's data folder, if any."""
-+def theme_wanted(reads: Reads, keys: ThemeKeys, given: dict[str, str], themes: Path, lists: ThemeList, picking: str | None) -> ThemeWanted:
++def theme_wanted(
++    reads: Reads, keys: ThemeKeys, given: dict[str, str], themes: Path, lists: ThemeList, picking: str | None, planning: bool,
++) -> ThemeWanted:
 +    """`given` is the config's `apps.<app>.theme`, checked by its form as it loaded; `themes` the folder you keep themes in; `lists` the
-+    frontends' own lists of themes; `picking` the folder that is still to be picked as the app's data folder, if any."""
++    frontends' own lists of themes; `picking` the folder that is still to be picked as the app's data folder, if any; and `planning` is False in `apply`, which downloads nothing."""
      app, line = reads.app, f"apps.{reads.app}.theme"
      if "name" not in given:
          return ThemeWanted([], [])
 -    name, yours, source = given["name"], [], None
-+    name, yours, source, fetched = given["name"], [], None, None
++    name, source, fetched, no_theme = given["name"], None, None, []
 +    waiting = Note(f"{app}: its theme's settings wait for {name} to be on the device")
      try:
          found = _find(reads, keys, name)
          if found is None:
              yours = on_computer(themes, name)
              source = next((folder for folder in yours if holds(folder, keys.describes)), None)
++            if source is None:
++                no_theme = [Note(f"{app}: {folder} has no {keys.describes} at its top, so it isn't copied: it is no theme to {app}") for folder in yours]
 +            listed = lists.find(app, reads.facts.themes.list_, name, keys.describes) if source is None else None
 +            if listed is not None:
 +                source = listed.folder
 +                if source is None:  # a download can be hundreds of MB, so only for a copy that can be made
 +                    if place_for(reads, keys, listed.name, picking) is None:
-+                        return ThemeWanted([waiting], [])
-+                    source, fetched = lists.download(app, listed, keys.describes)
++                        return ThemeWanted([waiting, *no_theme], [])
++                    source, fetched = lists.download(app, listed, keys.describes, planning)
              if source is not None:
                  path = source / keys.describes
                  found = _Found(source.name, _declared(reads, str(path), path.read_bytes()))
 +    except ThemeError as exc:
-+        return ThemeWanted([], [f"{app}: {exc}"])
++        return ThemeWanted([*no_theme], [f"{app}: {exc}"])
 +    except CantCopy as exc:
-+        return ThemeWanted([], [f"{app}: {name} {exc}"])
++        return ThemeWanted([*no_theme], [f"{app}: {name} {exc}"])
      except (DeviceError, UnreadableTheme, OSError) as exc:
-         return ThemeWanted([], [f"{app}: its theme's settings aren't written, since reap can't tell what the theme has: {exc}"])
+-        return ThemeWanted([], [f"{app}: its theme's settings aren't written, since reap can't tell what the theme has: {exc}"])
 -    waiting = Note(f"{app}: its theme's settings wait for {name} to be on the device")
-+    no_theme = [Note(f"{app}: {folder} has no {keys.describes} at its top, so it isn't copied: it is no theme to {app}")
-+                for folder in (yours if source not in yours else [])]
++        return ThemeWanted([*no_theme], [f"{app}: its theme's settings aren't written, since reap can't tell what the theme has: {exc}"])
      if found is None:
          get = Instruction("theme", f"theme: {keys.by_hand}: download {name}", repeats=True)
 -        no_theme = [Note(f"{app}: {folder} has no {keys.describes} at its top, so it isn't copied: it is no theme to {app}") for folder in yours]
          return ThemeWanted([get, waiting, *no_theme], [])
      wanted = ThemeWanted([KeyChange(keys.file, keys.name, found.name, f"{_LABEL}name", why=line)], [])
      for choice in [choice for choice in THEME_CHOICES if choice in given]:
-@@ -111,10 +125,13 @@ def theme_wanted(reads: Reads, keys: ThemeKeys, given: dict[str, str], themes: P
+@@ -111,10 +127,13 @@ def theme_wanted(reads: Reads, keys: ThemeKeys, given: dict[str, str], themes: P
          return wanted
      try:
          wanted.copy = theme_copy(reads, keys, source, picking)
 +        if wanted.copy is not None:
 +            wanted.copy = replace(wanted.copy, fetched=fetched)
      except (CantCopy, DeviceError, OSError) as exc:
-         return ThemeWanted([], [f"{app}: {source.name} {exc}" if isinstance(exc, CantCopy) else f"{app}: {source.name} can't be copied: {exc}"])
+-        return ThemeWanted([], [f"{app}: {source.name} {exc}" if isinstance(exc, CantCopy) else f"{app}: {source.name} can't be copied: {exc}"])
++        return ThemeWanted([*no_theme], [f"{app}: {source.name} {exc}" if isinstance(exc, CantCopy) else f"{app}: {source.name} can't be copied: {exc}"])
      if picking is not None and reads.document(keys.file) is not None:
          wanted.items = [waiting]  # the file there is the one in the folder the app is to leave
 +    wanted.items += no_theme
@@ -972,5 +1085,5 @@ index 011a850..8c9a2db 100644
      if picking is None:
 ````
 
-- [ ] **Step 4:** the whole suite on both Pythons: `uv run --isolated --python 3.13 pytest -q` and `uv run --isolated --python 3.11 pytest -q`. Expected: 4261 passed, 1 skipped on each.
+- [ ] **Step 4:** the whole suite on both Pythons: `uv run --isolated --python 3.13 pytest -q` and `uv run --isolated --python 3.11 pytest -q`. Expected: 4276 passed, 1 skipped on each.
 - [ ] **Step 5:** commit, `ES-DE's theme, fetched: reap downloads a theme by its name`.

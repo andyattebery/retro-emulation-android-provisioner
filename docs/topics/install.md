@@ -297,7 +297,7 @@ var/
     cores/<abi>/<build>-<crc>.so   extracted, CRC-checked cores; only the latest version of each build is kept
     signers/<serial>/<package>-<versionCode>.json   signers of installed copies (signer check)
     themes/<app>/<theme>/          a theme downloaded from a frontend's own list, whole; kept until you remove it (writing.md)
-    themes/<app>.part/             one on its way there, removed however the download ends
+    themes/<app>.part-…/           one on its way there, removed however the download ends
   devices/<serial>/state.json      what reap did to this device
   devices/<serial>/library.json    what your copy tool last had left to copy, and its speed (library.md)
   devices/<serial>/library.lock    held while a copy runs (library.md)

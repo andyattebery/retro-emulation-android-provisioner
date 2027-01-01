@@ -1,8 +1,8 @@
 # ES-DE's theme, fetched (piece 6)
 
 ## Status: In progress
-Started: 2027-01-01 10:44 CST · Updated: 2027-01-01 10:58 CST
-The plan is written; its pre-flight runs.
+Started: 2027-01-01 10:44 CST · Updated: 2027-01-01 11:11 CST
+The plan is pre-flighted and being built.
 
 ## Goal
 
@@ -27,6 +27,8 @@ Branch `claude/dazzling-dijkstra-ff3c05`.
 - **A link in an archive is refused,** as piece 5 refuses one in `themes/`. None of the theme tried has one.
 - **The scanner checks the words ES-DE reads in its list,** as it does for `capabilities.xml`. The stored scan doesn't change: piece 3 stored the address already.
 
+- **Each run downloads into a folder of its own,** and the first to end keeps its copy. A lock was the other way; it needs code for each kind of computer and makes the second run fail.
+
 ## Progress
 
 - 2027-01-01 10:44 CST: read the design, its research, pieces 3 and 5 and the code. Told "ES-DE 4" which files this piece changes.
@@ -37,5 +39,9 @@ Branch `claude/dazzling-dijkstra-ff3c05`.
 - ~2027-01-01 10:57 CST: the code is written on a scratch clone, and the plan carries it: 4261 passed, 1 skipped on both Pythons (4217 before). Through the code, the real list gives an address
   for all 82, and `art-book-next-es-de` came down in 8 s: 1,414 files, 227 MB, its choices read.
 - 2027-01-01 10:58 CST: the plan applies to a fresh clone and gives the same code. The pre-flight starts.
+- 2027-01-01 11:06 CST: "ES-DE 4" builds piece 4 beside this (`claude/quirky-lalande-19aa5e`). Where the two join, in `theme_wanted`: it adds `ThemeWanted.missing`, with no default, set from
+  `found is None` right after `_find`. Each `ThemeWanted(...)` of this piece after that point takes `missing=missing`, and the one for a config with no name `missing=False`.
+- 2027-01-01 11:11 CST: the pre-flight is back: nothing critical, three important faults and eleven minor ones, each checked here. The three and the minor ones that could mislead are fixed in the plan, which lists
+  them. 4276 passed, 1 skipped on both Pythons. The five command-line runs give what they gave before. The build starts.
 
 ## Open / blocked
