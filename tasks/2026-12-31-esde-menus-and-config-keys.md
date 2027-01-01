@@ -1,8 +1,8 @@
 # ES-DE's menus read, and `reap config keys` (piece 7)
 
-## Status: In progress
-Started: ~2026-12-31 23:17 CST · Updated: 2027-01-01 00:15 CST
-Built, reviewed and fixed on `claude/epic-davinci-119896`; the join with `main` is next. The design has no device check for this piece, and nothing of it was seen on a handheld.
+## Status: Done
+Started: ~2026-12-31 23:17 CST · Updated: 2027-01-01 00:17 CST
+Built, reviewed and fixed on `claude/epic-davinci-119896`; joined with `main` in a scratch copy; the orchestration session merges it. The design has no device check for this piece, and nothing of it was seen on a handheld.
 
 ## Goal
 
@@ -84,6 +84,8 @@ screen and menu; a menu file it doesn't parse stops the scan; a raw key's wrong 
   | `reap config keys dolphin` | 1036 keys; 57 have a name on screen, 32 have choices, and it says none has a menu |
   | `reap config keys retroarch rewind` | 12 of 5541 keys; it says the scan has no names, menus or choices |
   | a config with `ScraperRegion: usa`, `ScreenRotate: 45`, `ScraperLanguage: no` and `Theme: x` | all four refused when the config loads, exit 1: the first three with the choices, the third with a hint to quote it, the theme with `apps.esde.theme.name` |
+- 2027-01-01 00:17 CST: **joined with `main` at `aebf72e`** (Obtainium's token, and pieces 2 and 5) in a scratch copy. Three files conflict, docs and the design alone; the settled ones are in the
+  shared notes folder, `esde-menus-merge`. Joined: 4090 passed, 1 skipped on both Pythons, and `apps scan --reviewed` reproduces each of the nine stored scans.
 
 ## Open / blocked
 
