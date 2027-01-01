@@ -8,6 +8,7 @@ This doc covers the settings you declare:
 - overrides for one app, one core or one system;
 - shaders: the table of looks;
 - ES-DE's theme;
+- accounts, such as ScreenScraper's;
 - an app's own keys, and a RetroArch core's own options;
 - how a setting is defined, and how a new one is added.
 
@@ -428,6 +429,36 @@ apps:
   the choices afresh ([configuration.md](configuration.md#merging)).
 - **A theme's language and its variant triggers** stay ES-DE's own keys, `ThemeLanguage` and `ThemeVariantTriggers`, under
   [`raw`](#an-apps-own-keys).
+
+## Accounts
+
+An account of yours that apps sign in to is named once, for every app that takes it:
+
+```yaml
+accounts:
+  screenscraper:
+    username: secret:screenscraper_username
+    password: secret:screenscraper_password
+```
+
+| account | parts | the apps that take it |
+|---|---|---|
+| `screenscraper` | `username`, `password` | ES-DE, for its scraper |
+
+- **Each part names a secret and never holds it:** it takes `secret:<name>`, `env:<NAME>`, `command:<command line>` or `none`
+  ([configuration.md](configuration.md#secrets)).
+- **An account has every part:** ES-DE sends it only when both the user name and the password are set, so one without the other is refused.
+  A profile that names an account gives every part too, since a user name from one tier and a password from another would be no
+  account of yours.
+- **`none` for every part** leaves what the app has. It is how a profile opts one handheld out of an account your top level names.
+- **It reaches only the apps that take it.** It is no setting: no other app gets a `no key for it` note, and it has no value for one app, core or system.
+- **The app's own key goes before it:** `apps.esde.raw.es_settings.xml.ScraperUsernameScreenScraper` is written in place of the account's
+  user name, and `plan` notes it ([writing.md](writing.md#an-account)).
+- **ES-DE's "Use this account" switch** is on unless you turned it off in ES-DE, and reap leaves it. It is a key of ES-DE's own,
+  `ScraperUseAccountScreenScraper`, under [`raw`](#an-apps-own-keys).
+- **No built-in value:** reap leaves each app's account alone until you name one.
+
+The accounts reap knows are the ones an app's mapping has a block for ([scanning.md](scanning.md#appyaml-the-mapping)).
 
 ## An app's own keys
 

@@ -9,7 +9,7 @@ only summarises. How the code is organised is in [architecture.md](architecture.
 partly built, and so is copying your library (feature 15). Updated 2026-12-31.
 
 - **Declaring settings (12) is built:** `settings.json`, the default scheme, validation of settings, overrides, an app's own
-  keys, secrets by name, ES-DE's theme, a core's options and `data_folder`, `reap config show` and `reap config options`.
+  keys, secrets by name, an account, ES-DE's theme, a core's options and `data_folder`, `reap config show` and `reap config options`.
 - **Knowing each app's keys (13) is built for nine apps:** RetroArch, ES-DE, PPSSPP, melonDS, WatermelonDS, hakuX, ARMSX2,
   Dolphin and Flycast each have a scanner, a stored scan and a mapping. DuckStation and NetherSX2, with no public source,
   have a mapping that says every setting is by hand. Also built are the cores' facts (`reap-scan cores`), the folder table
@@ -23,7 +23,7 @@ partly built, and so is copying your library (feature 15). Updated 2026-12-31.
   - the controller mode, and the controller binds and hotkeys, with the key or the file that ties an app's buttons to the pad;
   - the folders: one to pick, such as a ROM folder for each enabled system, stays listed until the app holds it;
   - RetroArch's per-core and per-system files, and ES-DE's emulator for each enabled system;
-  - ES-DE's theme and its choices, for a theme that is on the device;
+  - ES-DE's theme and its choices, for a theme that is on the device, and its ScreenScraper account;
   - a core's own options, for the core or for one system on it, in RetroArch's options files; one you changed on the device since
     is left;
   - the resolution of the Nintendo 64, Jaguar and Saturn cores, which reaches each as one of its own options;
@@ -258,6 +258,8 @@ checked, and on which device.
     entry of `secrets.yaml`, `env:<NAME>` for an environment variable, `command:<command line>` for what a password manager's own
     command prints, or `none`. A value typed there is refused. `secrets.yaml` is beside `config.yaml`, and where your workspace
     is in git, reap reads it only if git ignores it.
+  - An account of yours is `accounts.<name>`, with a user name and a password that each name a secret. Today there is one,
+    `screenscraper`, which ES-DE's scraper takes. It reaches only the apps that have it, and one with a part missing is refused.
   - A RetroArch core takes its own options, by the core's names for them and for their values, for the core or for one system
     on it. `reap config options <core>` lists a core's options, their choices and their defaults. An option or a value the
     core hasn't got is refused before anything reaches a device: a core's when the config loads, a system's once the tiers have
@@ -298,6 +300,8 @@ checked, and on which device.
   - the defaults make a near-empty config useful;
   - a misspelt key fails before anything reaches a device;
   - a config that holds no password can be committed and shared as it is;
+  - an account is yours and not an app's, so it is written once, and a password without its user name is caught before anything
+    reaches a device;
   - a theme's choices are in no list but the theme's own, so they are checked on the device, against the theme that is there;
   - a system's option for a core it no longer runs on is unused and not an error, because the waterfall has no unset: a line a
     lower tier set would otherwise fail every switch of the system's core.
@@ -389,6 +393,7 @@ checked, and on which device.
   - A secret is looked up when the plan is worked out, only for a device that needs it, and compared with the device's in memory.
     `plan` says only that the device has none, an empty one or another. It reaches the device inside a file, never on a
     command line, and reap's own copy of that file is removed however the write ends. It is in no record and no kept copy.
+  - An account goes into the keys each app's mapping gives its parts. Where one part can't be looked up, none is written.
   - A look goes into RetroArch's preset file for the system's folder, the core or the whole app, written whole, and
     shaders are switched on in that level's file alone. A look of several presets is one file that lists every pass,
     and reap refuses a list RetroArch wouldn't load whole. reap records each preset it wrote. One you changed on the device
