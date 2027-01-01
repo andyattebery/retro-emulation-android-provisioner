@@ -43,6 +43,35 @@ def test_github_api_gets_the_token_and_accept_header():
     assert is_desktop_chrome(headers["user-agent"]), headers["user-agent"]
 
 
+def test_another_token_takes_the_place_of_reaps_own(monkeypatch):
+    monkeypatch.setenv("GITHUB_TOKEN", "own")
+    web = FakeWeb({"https://api.github.com/a": "[]", "https://example.org/": "x"})
+    http = Http(transport=web)
+    other = http.with_token("other")
+    for client in (other, http):
+        client.get("https://api.github.com/a")
+        client.get("https://example.org/")
+    assert [headers.get("authorization") for _url, headers in web.requests] == ["Bearer other", None, "Bearer own", None]
+
+
+@pytest.mark.parametrize("token", ["zqMARKEDzq\n", "zqMARKEDzq\r\nX-Thing: 1", "zq\u2014MARKEDzq"])
+def test_a_token_no_header_can_hold_is_never_sent_nor_quoted(monkeypatch, token):
+    def no_network(*args, **kwargs):
+        raise AssertionError("the test reached the network")
+
+    monkeypatch.setattr("socket.create_connection", no_network)
+    with pytest.raises(NetError) as info:
+        Http(token).get("https://api.github.com/a")
+    assert str(info.value) == "https://api.github.com/a: not sent: the GitHub token holds a line break or a character no header can"
+    assert info.value.__cause__ is info.value.__context__ is None  # nor in what a traceback would show
+
+
+def test_a_refusal_carries_its_status():
+    with pytest.raises(NetError, match="^https://example.org/: HTTP 401$") as info:
+        Http(transport=FakeWeb({"https://example.org/": Page(status=401)})).get("https://example.org/")
+    assert info.value.status == 401 and NetError("x").status is None
+
+
 def test_token_is_not_sent_elsewhere():
     web = FakeWeb({"https://example.org/": "x"})
     Http(github_token="tok", transport=web).get("https://example.org/")

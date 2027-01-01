@@ -12,6 +12,7 @@ import pytest
 from reap import cli
 from reap.errors import DeviceError
 from reap.install.apply import NOT_ATTEMPTED
+from reap.obtainium.step import TOKEN_WAITS
 from reap.pack.fetch import PACK_API
 from reap.run import Outcome
 from reap.settings.kept import left_on_computer
@@ -328,4 +329,19 @@ def test_a_secret_shows_nowhere_when_something_goes_wrong(tmp_path, monkeypatch,
     breaking(monkeypatch, dev, folder, what)
     said = [reap(folder, dev, *args) for args in (["plan"], ["apply", "--yes"], ["by-hand"], ["config", "show"], ["doctor"])]
     assert said[1][0] == 1  # the apply failed, so the case is the one it means to be
+    assert leaks(folder, dev, *(text for _code, text in said)) == []
+
+
+@pytest.mark.parametrize("form", ["secret:name", "env:REAP_TEST_PASSWORD", "command"])
+def test_obtainiums_token_shows_nowhere(tmp_path, monkeypatch, form):
+    folder, dev = workspace(tmp_path / "ws", KEYS, name=MARK), Handheld()
+    dev.packages["dev.imranr.obtainium"] = 1
+    monkeypatch.setenv("REAP_TEST_PASSWORD", MARK)
+    if form == "command":
+        form = f"command:{shlex.quote(sys.executable)} -c {shlex.quote('import yaml; print(yaml.safe_load(open(%r))[%r])' % (str(folder / 'secrets.yaml'), 'name'))}"
+    with open(folder / "config.yaml", "a", encoding="utf-8") as config:
+        config.write(f"obtainium: {{github_token: {json.dumps(form)}}}\n")
+    said = [reap(folder, dev, *args) for args in (["plan"], ["apply", "--yes"], ["by-hand"], ["config", "show"], ["doctor"])]
+    assert [code for code, _text in said] == [2, 0, 0, 0, 0], said
+    assert all(TOKEN_WAITS in text for _code, text in said[:2]) and form in said[3][1] and f"obtainium.github_token: {form}: " in said[4][1]
     assert leaks(folder, dev, *(text for _code, text in said)) == []

@@ -5,6 +5,7 @@ from __future__ import annotations
 import http.client
 import json
 import os
+import re
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
@@ -24,6 +25,7 @@ BROWSER_HEADERS = {
     "Accept-Language": "en-US,en;q=0.9",
 }
 GITHUB_ACCEPT = "application/vnd.github+json"
+_UNSENDABLE = re.compile(r"[\r\n]|[^\x00-\xff]")  # http.client refuses a header with one of these, and its error quotes the whole header
 
 
 @dataclass(frozen=True)
@@ -100,6 +102,10 @@ class Http:
     def has_token(self) -> bool:
         return bool(self._token)
 
+    def with_token(self, token: str) -> Http:
+        """The same client with another GitHub token in place of its own, which these requests never use."""
+        return Http(token, self._transport)
+
     def _request(self, url: str, headers: dict[str, str] | None) -> urllib.request.Request:
         _require_https(url)
         # add_header, which Request calls for each of these in turn, replaces a header of the same name in any case.
@@ -107,6 +113,8 @@ class Http:
         if urlparse(url).hostname == "api.github.com":
             request.add_header("Accept", GITHUB_ACCEPT)
             if self._token:
+                if _UNSENDABLE.search(self._token):
+                    raise NetError(f"{url}: not sent: the GitHub token holds a line break or a character no header can")
                 request.add_header("Authorization", f"Bearer {self._token}")
         return request
 
@@ -114,7 +122,7 @@ class Http:
         response = self._transport(self._request(url, headers), sink)
         _require_https(response.url)
         if response.status >= 400:
-            raise NetError(f"{url}: HTTP {response.status}")
+            raise NetError(f"{url}: HTTP {response.status}", response.status)
         return response
 
     def get(self, url: str, headers: dict[str, str] | None = None) -> Response:
