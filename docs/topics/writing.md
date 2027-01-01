@@ -70,6 +70,7 @@ What `plan` prints for the step, in the column style of every step (an action, t
   pick             ppsspp         pick /storage/emulated/0/Emulators/PPSSPP as ppsspp's data folder
   pick             armsx2         pick /storage/emulated/0/ROMs/ps2 as armsx2's roms folder (it has ROMs/psx)
   copy             retroarch      3 files /storage/emulated/0/BIOS/sega_cd -> /storage/emulated/0/RetroArch/system   (once copied from your library)
+  fetch theme      esde           art-book-next-es-de from esde's theme list (github.com/anthonycaccese/art-book-next-es-de), downloaded to this computer
   copy theme       esde           art-book-next-es-de -> /storage/emulated/0/ES-DE/themes   (318.0 MB, 4,180 files)
   warning          duckstation    sony_playstation may not work without a file of 512 KiB, 4089584 bytes or 4 MiB: none in /storage/emulated/0/BIOS/sony_playstation
   by hand          melonds        controls.layout: Settings > Input > Key mapping, after Clear on each of these rows: A, B, X, Y = A on the south button, B east, X west, Y north
@@ -89,7 +90,9 @@ What `plan` prints for the step, in the column style of every step (an action, t
 - **`move`:** with `--move-files`, the items `apply` moves from a folder a place leaves to the new one
   ([Moving files when a folder changes](#moving-files-when-a-folder-changes)), in place of that folder's
   warning.
-- **`copy theme`:** a frontend's theme that `apply` copies from your workspace, where it goes, and its size
+- **`fetch theme`:** a frontend's theme that this run downloaded from the frontend's own list, and from where
+  ([A theme from the frontend's list](#a-theme-from-the-frontends-list)).
+- **`copy theme`:** a frontend's theme that `apply` copies from your computer, where it goes, and its size
   ([A theme copied from your computer](#a-theme-copied-from-your-computer)).
 - **`copy`:** one system's files that `apply` copies into the app's folder ([System files](#system-files)). `(once copied from your
   library)` at its end says they aren't on the device yet ([library.md](library.md#the-system-files)).
@@ -801,6 +804,7 @@ of ES-DE's mapping names ([scanning.md](scanning.md#appyaml-the-mapping)):
   `Android/data/org.es_de.frontend/files/themes`, then `themes/` in its data folder. A theme is there when its folder holds a
   `capabilities.xml`. adb can't list the folder inside the app, so the theme ES-DE falls back to, `linear-es-de`, counts as there.
 - **One that isn't there and is in your workspace's `themes/`** is copied first ([below](#a-theme-copied-from-your-computer)).
+- **One that is in neither and is in ES-DE's own theme list** is downloaded, then copied ([below](#a-theme-from-the-frontends-list)).
 - **A theme that is nowhere** is an instruction on every run until it is there, `theme: Main menu > UI Settings > Theme downloader:
   download <name>`, with a note that the theme's settings wait for it. None of its keys is listed or written.
 - **Each choice is checked** against what the theme declares: in the `capabilities.xml` reap read on the device; in the one on your
@@ -818,7 +822,7 @@ of ES-DE's mapping names ([scanning.md](scanning.md#appyaml-the-mapping)):
 #### A theme copied from your computer
 
 A theme that is in neither of the device's two folders, and isn't the one that ships in ES-DE, is looked for in `themes/` in your workspace
-([cli.md](cli.md#workspace)), by its name in any case. One that is there with a `capabilities.xml` at its top is copied into `themes/` in
+([cli.md](cli.md#workspace)), by its name in any case, and then among those reap [downloaded](#a-theme-from-the-frontends-list). One that is there with a `capabilities.xml` at its top is copied into `themes/` in
 ES-DE's data folder, the place the mapping's `theme.copy_to` names, and its keys are listed with the copy:
 
 ```
@@ -848,7 +852,44 @@ ES-DE's data folder, the place the mapping's `theme.copy_to` names, and its keys
 - **What is copied** is the whole folder but a `.git` at its top, which a theme got by `git clone` has and ES-DE has no use for. A folder that holds a link
   is a problem that names it: adb would send the link, and shared storage can't hold one.
 - **A theme's folder in `themes/` without a `capabilities.xml`,** spelled so, at its top gets a note, since the theme may be one folder further down, and the
-  theme stays yours to download.
+  theme is looked for in ES-DE's list as if the folder weren't there.
+
+#### A theme from the frontend's list
+
+A theme that is neither on the device nor in your workspace's `themes/` is looked up in the list ES-DE's own downloader uses, whose address is in the
+stored scan ([scanning.md](scanning.md#themes)), and downloaded to your computer:
+
+```
+  fetch theme      esde           art-book-next-es-de from esde's theme list (github.com/anthonycaccese/art-book-next-es-de), downloaded to this computer
+  copy theme       esde           art-book-next-es-de -> /storage/emulated/0/ES-DE/themes   (318.0 MB, 4,180 files)
+```
+
+- **In `plan`,** as an app's APK is: what the theme declares and how large it is are known only from the theme, and `plan` checks your choices by the one and
+  the room by the other. `reap by-hand` works the plan out too, so it downloads as well. Nothing reaches the device before `apply`, which copies what `plan` downloaded and downloads nothing itself: a theme that is needed then and that `plan` didn't download fails, with `run plan again`. A message says that the download has begun, since it can take
+  minutes.
+- **Once.** reap takes the head of the repository's default branch, as ES-DE's downloader does, and keeps it in `var/cache/themes/<app>/<theme>/`. A theme that is there is copied from there on
+  every later run, with no look at the list or for a newer version, and with no `fetch theme` line. Nor is there one where the theme came and can't be copied: the problem says why. Remove the folder to have it downloaded again.
+- **A theme is found in the list** by its `reponame`, in any case. That is the folder ES-DE's downloader makes and the name the `Theme` key takes. Both parts of the list
+  that an Android build reads count, `themes` and `themesAndroid`. The titles, variants and colour schemes the list has are names for people, so your choices are checked against the
+  theme's own `capabilities.xml` and never against the list.
+- **From the host's own archive of the repository,** over HTTPS, by the address in the list. Each host has its own form of it, and reap has code for two:
+
+  | host | in the list | how |
+  |---|---|---|
+  | `github.com` | nearly every theme | its download pages, not its API: no token is sent, and GitHub's hourly limit on API requests doesn't count them |
+  | `gitlab.com` | the list itself, and a theme or so | its archives, and its plain files for the list |
+  | `git.es-de.org` | `modern-es-de` and `slate-es-de`, which only Android builds are offered | not downloaded: it gives no archive of a repository (404), only a `git clone`, which is how ES-DE gets them |
+
+  A theme on a host without code is a problem that says to put its folder in `themes/`, with the `git clone` command that does.
+- **A name the list doesn't have** is [an instruction](#a-frontends-theme), with a note that the list hasn't got it: the name may be wrong, or the theme one that goes in `themes/`. Where
+  the config has the theme's title, such as `Art Book Next`, the note gives its name. The list is asked once in a run, and again in the next.
+- **A list or a theme that can't be downloaded** is a problem with the host's answer, such as `HTTP 404`, and none of the theme's keys is listed. The problem for a theme also says where in ES-DE to get it. It is tried once in a run, for all its devices, and again in the next. The file's other keys are written all the same.
+- **Nothing half there:** the archive and its files are in a folder of this run's own, `var/cache/themes/<app>.part-…/`, until the theme is whole, and get their place by one rename. That folder is
+  removed however the download ends. One that a killed run left is removed by the first download a day later. Of two runs that download the same theme at once, the first to end keeps its copy, and both
+  go on with that one. Two files whose names differ only by case are one on a Mac's disk, as they are on a handheld's storage.
+- **What is refused:** an archive that is cut short or can't be unpacked, one with anything beside its one folder, one with a path that leads out of it or holds a `:` or a `\`, one that holds a link, and a
+  theme with no `capabilities.xml` at its top. So is a name in the list that is no folder's. Each is a problem. A theme in `var/cache/themes/` that has lost its `capabilities.xml`, or has one that reap can't read, is one too, which says to remove the folder.
+- **Not downloaded in vain:** with a folder of the theme's name in the way on the device, or the theme in the folder you are still to pick for ES-DE, nothing is downloaded.
 
 ### RetroArch's per-core and per-system files
 
@@ -1535,7 +1576,7 @@ per-system files](#retroarchs-per-core-and-per-system-files)), and `none` there 
   your config no longer names for a file there too: one you put back counts as new, while the value in the file still counts as reap's. So does a value of reap's that a new
   system's file has from its core's. A file made again starts a new record
   ([RetroArch's core options files](#retroarchs-core-options-files)).
-- **`themes` in `state.json`,** by app key: `copied.<theme>`, for each theme reap copied to the device: `from`, its folder in your workspace, and `at`, when. It
+- **`themes` in `state.json`,** by app key: `copied.<theme>`, for each theme reap copied to the device: `from`, its folder in your workspace, one it downloaded under `var/cache/themes/`, and `at`, when. It
   says which themes came from reap; reap goes by the folders on the device, not by this.
 - **Originals,** in `var/devices/<serial>/originals/<package>/<path on the device>`: each file as it
   was before reap first changed it, less its [secrets](#secrets). Apart from emptying those, reap never changes an original. So

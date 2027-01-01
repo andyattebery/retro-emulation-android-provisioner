@@ -129,15 +129,17 @@ class Copies:
 
 @dataclass(frozen=True)
 class ThemeCopy:
-    """A theme of yours to copy to the device (writing.md#a-theme-copied-from-your-computer): `name`, its folder's, which is `source` on the
+    """A theme on this computer to copy to the device (writing.md#a-theme-copied-from-your-computer): `name`, its folder's, which is `source` on the
     computer and goes into `folder`, the app's for themes. `files` holds each file's path under `source` with its size, the one that says
-    it is a theme last. `waits` is what has to come before the copy, in words; None when nothing has to."""
+    it is a theme last. `waits` is what has to come before the copy, in words; None when nothing has to. `fetched` is the repository this run
+    downloaded it from (writing.md#a-theme-from-the-frontends-list); None for one that was here already."""
 
     name: str
     source: Path
     folder: str
     files: dict[str, int]
     waits: str | None = None
+    fetched: str | None = None
 
     @property
     def target(self) -> str:
@@ -147,11 +149,14 @@ class ThemeCopy:
     def size(self) -> str:
         return size(sum(self.files.values()))
 
-    def line(self, app: str) -> str:
+    def lines(self, app: str) -> list[str]:
         """What `plan` prints of it."""
         count = f"{len(self.files):,} file{'' if len(self.files) == 1 else 's'}"
         waits = f"; {self.waits}" if self.waits is not None else ""
-        return f"  {'copy theme':<16} {app:<14} {self.name} -> {self.folder}   ({self.size}, {count}{waits})"
+        copied = f"  {'copy theme':<16} {app:<14} {self.name} -> {self.folder}   ({self.size}, {count}{waits})"
+        if self.fetched is None:
+            return [copied]
+        return [f"  {'fetch theme':<16} {app:<14} {self.name} from {app}'s theme list ({self.fetched}), downloaded to this computer", copied]
 
 
 @dataclass
@@ -178,7 +183,7 @@ class AppWork:
     them. `in_effect` maps each options file's path to the options in effect for it, each with whether you typed it for that file, and `right`
     holds the paths of those that need nothing written: all is as the config wants. `arriving` holds the system files your library is
     about to bring, which count as there, and those that are late, which don't. `left` are the copies a stopped run left beside the app's files.
-    `theme` is a theme of yours to copy to the device before its keys are written."""
+    `theme` is a theme on this computer to copy to the device before its keys are written."""
 
     key: str
     package: str

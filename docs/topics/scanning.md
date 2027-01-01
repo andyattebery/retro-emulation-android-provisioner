@@ -414,7 +414,7 @@ ES-DE's stored scan also holds `themes`, read from `ThemeData.cpp`, `GuiThemeDow
 | `own_transitions` | the transitions that are ES-DE's own, for every theme that doesn't switch them off |
 | `view_changes` | the changes of view a transition profile can animate, by their names in a theme's file |
 | `font_sizes`, `aspect_ratios` | the ones ES-DE knows; it passes over any other a theme declares |
-| `list` | the address of the list its downloader offers |
+| `list` | the address of the list its downloader offers, which is a git repository. reap downloads a theme by it ([writing.md](writing.md#a-theme-from-the-frontends-list)) |
 | `bundled` | each theme in the source, by its folder's name, one per line, with what it declares. Which of them the Android app ships the source doesn't say, so reap counts only on `fallback` |
 
 What a theme declares: `variants` and `transitions`, each a list of `name` and `selectable`, whether a person may choose it (a variant that
@@ -423,7 +423,7 @@ doesn't say may not be chosen, and a transition profile that doesn't may); `colo
 a device with the same reader. It passes over what ES-DE does: an entry with no name, a second one of a name, a variant called
 `all`, a font size or an aspect ratio it doesn't know, and a transition profile that animates no change of view or has the name of one of
 ES-DE's own. An empty file is a theme with no choices. The scanner checks that ES-DE still reads the file by
-those words.
+those words, and its list by the words reap does: the list's file, its parts for every build and for Android, and an entry's `reponame` and `url`.
 
 ### ES-DE's menus
 

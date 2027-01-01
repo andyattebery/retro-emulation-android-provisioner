@@ -30,6 +30,10 @@ class CoreError(ReapError):
     """A RetroArch core could not be downloaded, checked or sideloaded."""
 
 
+class ThemeError(ReapError):
+    """A theme of a frontend's own list can't be had, or the list can't."""
+
+
 class LibraryError(ReapError):
     """Your copy tool couldn't be started, or its answer isn't a report reap can go by."""
 
