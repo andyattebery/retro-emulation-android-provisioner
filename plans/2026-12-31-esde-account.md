@@ -21,9 +21,10 @@ config.yaml  accounts.<name>.<part>: secret:… | env:… | command:… | none
    │ loads: validate._check_accounts, against Apps.accounts()   ◄── the `accounts` block of every mapping
    ▼
 SettingsStep._work, for each app in the run with a mapping
-   └─ accounts.accounts_wanted(app, mapping, stored, accounts, raw, look_up)
+   └─ accounts.accounts_wanted(app, mapping, stored, accounts, raw, found, look_up)
         for each account the mapping has: a part `raw` names ─► a note
                                          a part that can't be had ─► a problem, and none of the account
+                                         a part whose `raw` key can't be had ─► none of the account
                                          else ─► KeyChange(file, key, value, why="accounts.<name>")
    ▼
 _files ─► `plan`'s line ((absent) | (empty) | (another)) -> (secret) ─► rewrite, read back   (all piece 1's)
@@ -45,10 +46,10 @@ accounts:
   password, with no message.
 - **`none` goes for every part or for no part.** One `none` beside a name is one part without the other, which the design refuses.
 - **The app's own key goes before the account,** as the design says, with a note like the one a beaten setting gets. Its `none` leaves that key too.
-- **Where a part can't be had, the account's other part isn't written,** as the design's table of lines says. The problem names the part
+- **Where a part can't be had, the account's other part isn't written,** nor is it where the app's own key that stands for a part can't be, as the design's table of lines says. The problem names the part
   (`accounts.screenscraper.password`), which the design's sample line doesn't: a `command:` that fails names nothing else.
-- **An unknown name inside an account is never quoted,** and an unknown account only where a map follows it: after a slip with a colon or an
-  indent it may be the password.
+- **An unknown name under `accounts:` is never quoted:** after a slip with a colon or an indent it may be the password. The message gives the
+  closest known name and lists the known ones.
 - **The mapping's check needs the key to be marked `secret`,** since that mark is what keeps the value out of every line and record.
 
 ## Global Constraints
@@ -82,9 +83,9 @@ Run the suite with `uv run --isolated --python 3.13 pytest -q` and the same for 
 - Produces: `Mapping.accounts: dict[str, dict[str, KeyRef]]` (account, part, key); `Apps.accounts() -> dict[str, tuple[str, ...]]` (each known account, its parts).
 
 - [ ] **Step 1:** apply the test part of the diff below.
-- [ ] **Step 2:** run `uv run --isolated --python 3.13 pytest -q tests/test_appdata_accounts_block.py`. Expected: the new tests fail.
+- [ ] **Step 2:** run `uv run --isolated --python 3.13 pytest -q tests/test_appdata_accounts_block.py`. Expected: the new tests fail, but for a few that check that something is absent.
 - [ ] **Step 3:** apply the rest of the diff.
-- [ ] **Step 4:** run the same tests: they pass. Then the suite on both Pythons: 3854 passed, 1 skipped on each.
+- [ ] **Step 4:** run the same tests: they pass. Then the suite on both Pythons: 3858 passed, 1 skipped on each.
 - [ ] **Step 5:** commit, `git commit -m "An app's mapping names the keys of an account"`.
 
 ```diff
@@ -246,10 +247,10 @@ index 9fdbc81..5c4986c 100644
    controls.on_screen: {route: file, file: es_settings.xml, key: InputTouchOverlay, encoder: text, values: {shown: "true", hidden: "false"}}
 diff --git a/tests/test_appdata_accounts_block.py b/tests/test_appdata_accounts_block.py
 new file mode 100644
-index 0000000..4ac39fa
+index 0000000..3cef1e8
 --- /dev/null
 +++ b/tests/test_appdata_accounts_block.py
-@@ -0,0 +1,72 @@
+@@ -0,0 +1,81 @@
 +"""The mapping's `accounts` block (docs/topics/scanning.md#appyaml-the-mapping), held to the shipped stored scans."""
 +
 +import json
@@ -291,6 +292,7 @@ index 0000000..4ac39fa
 +    ("esde", {"username": at(NAME, "gamelist.xml")}, "accounts.x.username: gamelist.xml isn't an unscoped file place with its own keys"),
 +    ("esde", {"username": at(NAME, "nowhere.xml")}, "accounts.x.username: nowhere.xml isn't an unscoped file place"),
 +    ("esde", {"username": at(NAME), "password": at(NAME)}, f"accounts.x.password: another part has {NAME} already"),
++    ("esde", {"username": at(NAME), "password": at(PASSWORD), "again": at(NAME)}, f"accounts.x.again: another part has {NAME} already"),
 +    ("melonds", {"token": at("ra_token", "me.magnum.melonds_preferences.xml")}, "is in the app's own storage, where reap can't write"),
 +])
 +def test_an_accounts_block_is_held_to_the_stored_scan(tmp_path, app, parts, problem):
@@ -307,11 +309,19 @@ index 0000000..4ac39fa
 +@pytest.mark.parametrize("accounts, problem", [
 +    (["x"], "accounts: expected a map"), ({"x": NAME}, "accounts: x: expected a map"), ({"x": {}}, "accounts: x: an account maps each of its parts"),
 +    ({"x": {"username": NAME}}, "accounts: x.username: expected a map"), ({"x": {"username": {"file": "es_settings.xml"}}}, "accounts: x.username: "),
++    ({"": {"username": at(NAME)}}, "an account maps each of its parts"), ({"x": {"": at(NAME)}}, "accounts: x: an account maps each of its parts"),
 +])
 +def test_an_accounts_blocks_shape_is_checked(tmp_path, accounts, problem):
 +    with pytest.raises(ConfigError) as info:
 +        mapping(tmp_path, accounts)
 +    assert problem in str(info.value)
++
++
++def test_an_accounts_names_are_text(tmp_path):
++    for block in (f"1: {{username: {json.dumps(at(NAME))}}}", f"x: {{1: {json.dumps(at(NAME))}}}"):
++        (tmp_path / "esde.yaml").write_text(f"{REVIEWED}accounts: {{{block}}}\n", encoding="utf-8")
++        with pytest.raises(ConfigError, match="an account maps each of its parts, by name, to a key"):
++            load_mapping(tmp_path, "esde")
 +
 +
 +def test_the_accounts_reap_knows_are_the_mappings_own(tmp_path):
@@ -337,9 +347,9 @@ index 0000000..4ac39fa
 - Produces: a checked `values["accounts"]`, `{account: {part: form}}`, absent where no tier names one; `named_secrets` with the paths `("accounts", account, part)`.
 
 - [ ] **Step 1:** apply the test part of the diff below.
-- [ ] **Step 2:** run `uv run --isolated --python 3.13 pytest -q tests/test_validate.py tests/test_doctor.py`. Expected: the new tests fail.
+- [ ] **Step 2:** run `uv run --isolated --python 3.13 pytest -q tests/test_validate.py tests/test_doctor.py`. Expected: the new tests fail, but for a few that check that something is absent.
 - [ ] **Step 3:** apply the rest of the diff.
-- [ ] **Step 4:** run the same tests: they pass. Then the suite on both Pythons: 3868 passed, 1 skipped on each.
+- [ ] **Step 4:** run the same tests: they pass. Then the suite on both Pythons: 3874 passed, 1 skipped on each.
 - [ ] **Step 5:** commit, `git commit -m "Accounts in the config, whole and by name"`.
 
 ```diff
@@ -360,7 +370,7 @@ index 3a47ae9..d933d30 100644
          raw = spec.get("raw") if isinstance(spec, dict) else None
          if not isinstance(raw, dict) or (stored := apps.stored(app)) is None:
 diff --git a/src/reap/config/validate.py b/src/reap/config/validate.py
-index d9dbff9..b462df7 100644
+index d9dbff9..13d5ea4 100644
 --- a/src/reap/config/validate.py
 +++ b/src/reap/config/validate.py
 @@ -34,12 +34,12 @@ from reap.appdata import (
@@ -378,18 +388,17 @@ index d9dbff9..b462df7 100644
  )
  PROFILE_TOP_KEYS = tuple(k for k in TOP_KEYS if k not in ("chipsets", "profiles"))
  SECTION_KEYS = {
-@@ -89,18 +89,22 @@ class _Problems:
+@@ -89,18 +89,21 @@ class _Problems:
          self.where = where
          self.items: list[str] = []
  
 -    def unknown(self, path: str, key: Any, allowed: Iterable[str], moved_to: str | None = None, *, value: Any = "", quote: bool = True) -> None:
 +    def unknown(
-+        self, path: str, key: Any, allowed: Iterable[str], moved_to: str | None = None, *, value: Any = "", quote: bool = True, also: str = "",
++        self, path: str, key: Any, allowed: Collection[str], moved_to: str | None = None, *, value: Any = "", quote: bool = True, also: str = "",
 +    ) -> None:
          """A name reap doesn't know. YAML can take a password for one, or for the end of one, after a slip with a colon, so it's shown only where
 -        it has a `value`, holds no `:` or `=`, and the caller lets it be `quote`d (docs/topics/configuration.md#secrets)."""
 +        it has a `value`, holds no `:` or `=`, and the caller lets it be `quote`d (docs/topics/configuration.md#secrets). `also` ends the message."""
-+        allowed = list(allowed)
          if _SLIPPED.search(str(key)):
              name = _SLIPPED.split(str(key), maxsplit=1)[0].strip()
 -            self.items.append(f"{path}: `{name}` needs a colon and a space after it, and then its value{_hint(name, allowed)}")
@@ -406,7 +415,7 @@ index d9dbff9..b462df7 100644
  
      def add(self, message: str) -> None:
          self.items.append(message)
-@@ -151,6 +155,8 @@ def _check_layer(data, prefix, problems, *, user, system_ids, system_sets, top,
+@@ -151,6 +154,8 @@ def _check_layer(data, prefix, problems, *, user, system_ids, system_sets, top,
              _check_shaders(value, path, problems)
          elif key == "library":
              _check_library(value, path, problems)
@@ -415,14 +424,14 @@ index d9dbff9..b462df7 100644
          else:
              _check_profiles(value, path, problems, user=user, system_ids=system_ids, system_sets=system_sets, settings=settings, apps=apps)
  
-@@ -204,6 +210,34 @@ def _check_library(value, path, problems) -> None:
+@@ -204,6 +209,34 @@ def _check_library(value, path, problems) -> None:
                      problems.add(f"{here}.{storage}: expected a number of GB, 0 or more, not {gb!r}")
  
  
 +def _check_accounts(value, path, problems, apps) -> None:
 +    """A tier's `accounts:` (docs/topics/settings.md#accounts): each one some app's mapping has a block for, with every part that names,
-+    each a secret's form. A tier gives an account whole, so no merge can put one account's user name with another's password. A name that
-+    may be a slipped password is never quoted."""
++    each a secret's form. A tier gives an account whole, so no merge can put one account's user name with another's password. A name reap
++    doesn't know is never quoted: after a slip with an indent or a colon it may be the password."""
 +    if not isinstance(value, dict):
 +        problems.add(f"{path}: expected a map")
 +        return
@@ -430,7 +439,7 @@ index d9dbff9..b462df7 100644
 +    for name, parts in value.items():
 +        if name not in known:
 +            listed = f"; the accounts reap knows: {', '.join(known)}"
-+            problems.unknown(path, name, known, value=parts, quote=isinstance(parts, dict), also=listed)
++            problems.unknown(path, name, known, value=parts, quote=False, also=listed)
 +            continue
 +        here, needed = f"{path}.{name}", known[name]
 +        if not isinstance(parts, dict):
@@ -451,22 +460,24 @@ index d9dbff9..b462df7 100644
      """A tier's `systems.<system>.library`: the set of its games to copy (docs/topics/library.md#what-you-write). Which sets there
      are only your copy tool knows, and it refuses a name it doesn't have."""
 diff --git a/tests/test_doctor.py b/tests/test_doctor.py
-index 1b68ccc..094a5b0 100644
+index 1b68ccc..f4d7df1 100644
 --- a/tests/test_doctor.py
 +++ b/tests/test_doctor.py
-@@ -127,5 +127,7 @@ def test_the_secrets_line_says_what_is_missing_and_runs_no_command(tmp_path):
+@@ -127,5 +127,9 @@ def test_the_secrets_line_says_what_is_missing_and_runs_no_command(tmp_path):
      python = f'command:"{sys.executable}" -c "open(1/0)"'  # it would fail if it ran
      assert named("secret:a", "none", python) == (0, [
          f"ok    secrets: 3 named in your config, 1 by a command, which wasn't run; 3 in {tmp_path / 'secrets.yaml'}"])
 +    (tmp_path / "config.yaml").write_text("accounts: {screenscraper: {username: 'secret:a', password: 'secret:gone'}}\n", encoding="utf-8")
 +    assert "FAIL  secrets: secrets.yaml has no gone" in run_doctor(tmp_path, FakeAdb([FakeDevice()]))[1]
++    (tmp_path / "config.yaml").write_text("accounts: {screenscraper: {username: none, password: none}}\n", encoding="utf-8")
++    assert "ok    secrets: your config names none; 3 in" in run_doctor(tmp_path, FakeAdb([FakeDevice()]))[1]
      (tmp_path / "secrets.yaml").write_text("a: [zqMARKEDzq]\n", encoding="utf-8")
      assert named("none") == (1, [f"FAIL  secrets: {tmp_path / 'secrets.yaml'}: line 1: expected text after the name, not a map or a list"])
 diff --git a/tests/test_validate.py b/tests/test_validate.py
-index 2c88c09..ea382f0 100644
+index 2c88c09..b60dd94 100644
 --- a/tests/test_validate.py
 +++ b/tests/test_validate.py
-@@ -222,6 +222,17 @@ def test_a_secret_in_a_profile_is_refused_as_at_the_top():
+@@ -222,6 +222,19 @@ def test_a_secret_in_a_profile_is_refused_as_at_the_top():
      ("apps: {cheevos_password:hunter2}", "apps: a name with no map after it"), ("apps: {hunter2}", "apps: a name with no map after it"),
      ("settings: {cheevos_password:hunter2}", "settings: `cheevos_password` needs"), ("cheevos_password:hunter2: x", "top level: `cheevos_password` needs"),
      ("settings: {folders: {cheevos_password:hunter2}}", "settings.folders: `cheevos_password` needs"),
@@ -479,12 +490,14 @@ index 2c88c09..ea382f0 100644
 +    ("accounts:\n  screenscraper:\n    username: secret:a\n    password:\n    hunter2:", "screenscraper: an unknown key with nothing after it"),
 +    ("accounts: {screenscraper: hunter2}", "accounts.screenscraper: expected a map with username and password"),
 +    ("accounts:\n  screenscraper:\n  hunter2: x", "accounts: an unknown key; the accounts reap knows: screenscraper"),
++    ("accounts:\n  screenscraper:\n    username: secret:a\n    password:\n  hunter2:\n    x: y", "accounts: an unknown key; the accounts"),
++    ("accounts:\n  screenscraper:\n    username: secret:a\n    password:\n  hunter2:x:\n    x: y", "accounts: a name needs a colon"),
 +    ("accounts: {hunter2}", "accounts: an unknown key with nothing after it"), ("accounts: hunter2", "accounts: expected a map"),
-+    ("accounts: {username:hunter2}", "accounts: a name needs a colon"), ("accounts: [hunter2]", "accounts: expected a map"),
++    ("accounts: {username:hunter2}", "accounts: a name needs a colon and a space after it, and then its value; the accounts reap knows: screenscraper"), ("accounts: [hunter2]", "accounts: expected a map"),
  ])
  def test_a_secret_that_a_slip_makes_a_name_is_not_quoted(tmp_path, config, says):
      (tmp_path / "config.yaml").write_text(f"{config}\n", encoding="utf-8")
-@@ -230,6 +241,26 @@ def test_a_secret_that_a_slip_makes_a_name_is_not_quoted(tmp_path, config, says)
+@@ -230,6 +243,28 @@ def test_a_secret_that_a_slip_makes_a_name_is_not_quoted(tmp_path, config, says)
      assert says in str(info.value) and "hunter2" not in str(info.value)
  
  
@@ -496,14 +509,16 @@ index 2c88c09..ea382f0 100644
 +    for fine in (config(both), config({"username": "none", "password": "none"}), {"accounts": {}},
 +                 {"profiles": [{"name": "a", "match": {"serial": "S1"}, **config({"username": "env:NAME", "password": "env:WORD"})}]}):
 +        validate_layer(fine, "config.yaml", user=True, system_ids=IDS)
-+    assert "accounts: unknown key `retroachievements`; the accounts reap knows: screenscraper" in problems(config(both, "retroachievements"))
-+    assert "unknown key `screenscaper` (did you mean `screenscraper`?); the accounts reap knows: screenscraper" in problems(config(both, "screenscaper"))
++    assert "accounts: an unknown key; the accounts reap knows: screenscraper" in problems(config(both, "retroachievements"))
++    assert "an unknown key (did you mean `screenscraper`?); the accounts reap knows: screenscraper" in problems(config(both, "screenscaper"))
++    assert "accounts: expected a map" in problems({"accounts": None})
 +    assert "accounts.screenscraper: needs password too" in problems(config({"username": "secret:name"}))
 +    assert "profiles[0].accounts.screenscraper: needs username too: an account has every part, in each tier that names it" in problems(
 +        {**config(both), "profiles": [{"name": "a", "match": {"serial": "S1"}, **config({"password": "secret:other"})}]})
 +    for empty in ({}, {"username": "secret:name", "password": None}, None):
 +        assert "accounts.screenscraper" in problems(config(empty))
-+    assert "accounts.screenscraper: `none` goes for every part" in problems(config({"username": "none", "password": "secret:word"}))
++    for half in ({"username": "none", "password": "secret:word"}, {"username": "secret:name", "password": "none"}):
++        assert "accounts.screenscraper: `none` goes for every part" in problems(config(half))
 +    message = problems(config({"username": "secret:name", "pasword": "secret:word"}))
 +    assert "an unknown key (did you mean `password`?); it takes username and password" in message and "needs password too" in message
 +
@@ -524,21 +539,21 @@ index 2c88c09..ea382f0 100644
 
 **Interfaces:**
 - Consumes: `Mapping.accounts`; `values["accounts"]`.
-- Produces: `raw.secret_value(key, format, value, look_up) -> tuple[str, str | None]`; `accounts.accounts_wanted(app, mapping, stored, accounts, raw, look_up) -> tuple[list[KeyChange | Note], list[str]]`.
+- Produces: `raw.secret_value(key, format, value, look_up) -> tuple[str, str | None]`; `accounts.accounts_wanted(app, mapping, stored, accounts, raw, found, look_up) -> tuple[list[KeyChange | Note], list[str]]`.
 
 - [ ] **Step 1:** apply the test part of the diff below.
-- [ ] **Step 2:** run `uv run --isolated --python 3.13 pytest -q tests/test_settings_accounts.py tests/test_settings_secrets.py`. Expected: the new tests fail.
+- [ ] **Step 2:** run `uv run --isolated --python 3.13 pytest -q tests/test_settings_accounts.py tests/test_settings_secrets.py`. Expected: the new tests fail, but for a few that check that something is absent.
 - [ ] **Step 3:** apply the rest of the diff.
-- [ ] **Step 4:** run the same tests: they pass. Then the suite on both Pythons: 3894 passed, 1 skipped on each.
+- [ ] **Step 4:** run the same tests: they pass. Then the suite on both Pythons: 3903 passed, 1 skipped on each.
 - [ ] **Step 5:** commit, `git commit -m "The settings step writes an account's keys"`.
 
 ```diff
 diff --git a/src/reap/settings/accounts.py b/src/reap/settings/accounts.py
 new file mode 100644
-index 0000000..7023e19
+index 0000000..bd7e3c1
 --- /dev/null
 +++ b/src/reap/settings/accounts.py
-@@ -0,0 +1,52 @@
+@@ -0,0 +1,56 @@
 +"""The accounts your config names, `accounts.<name>` (docs/topics/writing.md#an-account), for the settings step: each part looked up and put in
 +the key that an app's mapping gives it. Which accounts an app takes, and where, is its mapping's `accounts` block's to say."""
 +
@@ -563,21 +578,25 @@ index 0000000..7023e19
 +
 +def accounts_wanted(
 +    app: str, mapping: Mapping, stored: StoredScan | None, accounts: dict[str, dict[str, str]], raw: dict[str, dict],
-+    look_up: Callable[[str], str],
++    found: dict[str, dict], look_up: Callable[[str], str],
 +) -> tuple[list[KeyChange | Note], list[str]]:
 +    """What the accounts of a merged config ask of `app`, and a problem for each part that can't be had or that its file can't hold, which
 +    names the part and never the value: no part of that account is then wanted. A part whose key `raw` names is the app's own key's to
-+    set, or with `none` to leave, so it is looked up nowhere."""
++    set, or with `none` to leave, so it is looked up nowhere. `found` is `raw` with its secrets looked up (`with_secrets`): where such a key
++    isn't in it, its own problem says why, and no part of the account is wanted either."""
 +    items: list[KeyChange | Note] = []
 +    problems: list[str] = []
 +    for name, parts in mapping.accounts.items():
 +        line, given = f"accounts.{name}", accounts.get(name) or {}
-+        changes, wrong = [], []
++        changes, wrong, whole = [], [], True
 +        for part, ref in parts.items():
 +            if given.get(part, NONE) == NONE:
 +                continue
 +            shown = "/".join(ref.key)
 +            if (own := _own(raw, ref)) is not None:
++                if own != NONE and _own(found, ref) is None:
++                    whole = False
++                    continue
 +                does = f"leaves {shown} as {app} has it" if own == NONE else f"sets {shown} instead"
 +                items.append(Note(f"{app} {line}: apps.{app}.raw {does}"))
 +                continue
@@ -588,7 +607,7 @@ index 0000000..7023e19
 +            else:
 +                wrong.append(f"{app}: {line}.{part}: {why}")
 +        problems += wrong
-+        if not wrong:
++        if whole and not wrong:
 +            items += changes
 +    return items, problems
 diff --git a/src/reap/settings/raw.py b/src/reap/settings/raw.py
@@ -626,7 +645,7 @@ index 196749c..f1bbd20 100644
                      got[name] = found
                  else:
 diff --git a/src/reap/settings/step.py b/src/reap/settings/step.py
-index ed7b9fe..02e90dd 100644
+index ed7b9fe..9894a3d 100644
 --- a/src/reap/settings/step.py
 +++ b/src/reap/settings/step.py
 @@ -28,6 +28,7 @@ from reap.install.plan import AppPlan
@@ -648,7 +667,7 @@ index ed7b9fe..02e90dd 100644
 -        found, missing = with_secrets(key, named, stored, lambda value: self._look_up(run, value))
 -        work.problems += missing
 +        found, missing = with_secrets(key, named, stored, look_up)
-+        account, unmet = accounts_wanted(key, mapping, stored, run.values.get("accounts") or {}, named or {}, look_up)
++        account, unmet = accounts_wanted(key, mapping, stored, run.values.get("accounts") or {}, named or {}, found, look_up)
 +        work.problems += missing + unmet
          raw = raw_wanted(key, found, stored)
          work.raw = [item for item in raw if isinstance(item, KeyChange)]
@@ -663,21 +682,24 @@ index ed7b9fe..02e90dd 100644
          listed = run.state.listed(key)
 diff --git a/tests/test_settings_accounts.py b/tests/test_settings_accounts.py
 new file mode 100644
-index 0000000..abdf9b7
+index 0000000..30c3f11
 --- /dev/null
 +++ b/tests/test_settings_accounts.py
-@@ -0,0 +1,136 @@
+@@ -0,0 +1,170 @@
 +"""An account from `accounts.<name>` to an app's settings file, on a simulated device (docs/topics/writing.md#an-account). Every value is made
 +up; MINE is the config's and THEIRS the device's."""
 +
 +import json
 +import shutil
++from dataclasses import replace
 +
 +import pytest
 +
-+from reap.appdata import Apps, data_dir
++from reap.appdata import Apps, KeyRef, data_dir
 +from reap.run import Outcome
++from reap.settings.accounts import accounts_wanted
 +from reap.settings.step import SettingsStep
++from reap.settings.wanted import KeyChange, Note
 +from tests.test_settings_raw import secrets
 +from tests.test_settings_step import CFG, CFG_PATH, ES_SETTINGS, ESDE, MANAGE, SNES, bench, nova_bench, original_of, planned
 +from tests.test_settings_theme import changes, opened  # noqa: F401, a fixture
@@ -743,6 +765,13 @@ index 0000000..abdf9b7
 +    assert all(value.encode() in opened.remote_files[ES_SETTINGS] for value in THEIRS)
 +
 +
++def test_each_part_that_cant_be_had_is_told(tmp_path, opened):  # noqa: F811
++    plan = run(tmp_path, opened, {"username": "secret:gone", "password": "secret:gone_too"}).plan
++    assert plan.problems == [
++        "esde: accounts.screenscraper.username: secrets.yaml has no gone", "esde: accounts.screenscraper.password: secrets.yaml has no gone_too",
++    ]
++
++
 +def test_a_value_the_file_cant_hold_is_a_problem_that_doesnt_say_it(tmp_path, opened):  # noqa: F811
 +    opened.remote_files[ES_SETTINGS] = holding(*THEIRS)
 +    b = run(tmp_path, opened, BOTH)
@@ -760,6 +789,14 @@ index 0000000..abdf9b7
 +    assert opened.remote_files[ES_SETTINGS] == holding(MINE[1], MINE[1])
 +    left = run(tmp_path, opened, {**BOTH, "username": "secret:gone"}, raw={NAME: "none"}).plan
 +    assert left.lines == [] and left.notes == [f"esde accounts.screenscraper: apps.esde.raw leaves {NAME} as esde has it"]
++
++
++def test_no_part_goes_with_an_apps_own_key_that_cant_be_had(tmp_path, opened):  # noqa: F811
++    opened.remote_files[ES_SETTINGS] = holding(*THEIRS)
++    plan = run(tmp_path, opened, BOTH, raw={NAME: "secret:gone"}).plan
++    assert plan.problems == [f"esde: apps.esde.raw.es_settings.xml.{NAME}: secrets.yaml has no gone"] and plan.lines == [] and plan.notes == []
++    told = run(tmp_path, opened, {**BOTH, "password": "secret:gone"}, raw={NAME: "secret:word"}).plan  # the other way round: the own key is written
++    assert set(changes(told)) == {NAME} and told.notes == [f"esde accounts.screenscraper: apps.esde.raw sets {NAME} instead"]
 +
 +
 +def test_a_profile_may_name_another_account_or_none(tmp_path, opened):  # noqa: F811
@@ -794,6 +831,22 @@ index 0000000..abdf9b7
 +    assert changes(plan)["cheevos_password"] == "(absent) -> (secret)   (accounts.made_up)"
 +    b.step.apply(b.run, plan, b.earlier)
 +    assert f'cheevos_username = "{MINE[0]}"\ncheevos_password = "{MINE[1]}"\n'.encode() in b.dev.remote_files[CFG_PATH]
++
++
++def test_a_key_in_a_section_is_told_from_one_of_the_same_name_elsewhere():
++    """Made up for the test, in PPSSPP's file, whose keys have a section."""
++    stored = Apps().stored("ppsspp")
++    user = KeyRef("ppsspp.ini", ("Achievements", "AchievementsUserName"))
++    mapping = replace(Apps().mapping("ppsspp"), accounts={"made_up": {"username": user}})
++
++    def wanted(raw):
++        return accounts_wanted("ppsspp", mapping, stored, {"made_up": {"username": "secret:name"}}, raw, raw, lambda value: MINE[0])
++
++    asked = ([KeyChange("ppsspp.ini", user.key, MINE[0], "accounts.made_up", why="accounts.made_up")], [])
++    for raw in ({}, {"ppsspp.ini": {"General": {"AchievementsUserName": "x"}}}, {"ppsspp.ini": {"Achievements": "x"}}):
++        assert wanted(raw) == asked
++    note = Note("ppsspp accounts.made_up: apps.ppsspp.raw sets Achievements/AchievementsUserName instead")
++    assert wanted({"ppsspp.ini": {"Achievements": {"AchievementsUserName": "x"}}}) == ([note], [])
 +
 +
 +def test_before_es_de_was_ever_opened_its_lines_wait_for_the_file(tmp_path, opened):  # noqa: F811

@@ -150,7 +150,7 @@ reap validates each tier and each device's merged result before doing anything:
 - **A value without quotes stays on one line.** YAML would join the next line to it where that is indented further, and a key with no
   space after its colon would vanish into the value above it.
 - **A name reap doesn't know** is shown only where it has a value and holds no `:` or `=`: after a slip with a colon, YAML takes a password
-  for a name, or for the end of one.
+  for a name, or for the end of one. Under `accounts:` it is never shown. The message gives the closest name reap knows.
 - **Types:** a true/false value must be `true` or `false`. These must be text, so quote one that
   YAML would read as a number: the names of apps, cores and chipset families, a profile's `name`,
   `emulator`, `core`, `package`, `pack.version` and `extra_apks.dir`.
@@ -288,7 +288,8 @@ retroachievements_name: example
   marks `secret` ([scanning.md](scanning.md#the-two-files-for-each-app)). They are passwords, tokens, stream keys, user names, and a few nicknames.
 - **A value typed there is refused** when the config loads. The message names the key and the forms, and never the value.
 - **There is no space after the first colon:** YAML reads `secret: name` as a map. Quote a command line that holds `: ` or ` #`.
-- **They merge like any value,** so a profile for one serial can name another secret, or `none` where a lower tier names one.
+- **They merge like any value,** so a profile for one serial can name another secret, or `none` where a lower tier names one. An account's
+  parts go together: a tier that names one gives them all.
 
 **`secrets.yaml`** is a flat map of names to text.
 
