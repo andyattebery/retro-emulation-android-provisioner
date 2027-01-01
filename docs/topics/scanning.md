@@ -57,6 +57,7 @@ maintainer decides about the app goes in the mapping.
 | `input` | how the app handles input: whether it detects a pad (`autodetect`: `by_name`, `by_keycode`, `by_guid` or `none`), and its hotkey-modifier key if it has one; or `null` |
 | `native` | the app's 1x size: the `size` its resolution setting multiplies and the `aspect` it's shown at ([Native sizes](#native-sizes)); `null` for an app with no one size, and for one whose scanner reads none |
 | `systems` | for a frontend, the systems it lists: for each system name, its `folder` under the ROM folder and its `commands` in the frontend's order (each a `label`; the `emulator` rule it names, if it names one, and that rule's `packages`; and the `core` file where the emulator is RetroArch), one system per line ([Systems](#systems)); `null` for other apps |
+| `themes` | for a frontend with themes, what its source says of them ([Themes](#themes)). Left out for other apps |
 | `keys` | every key (below) |
 
 **Storage access isn't in the stored scan.** What the app asks for (target SDK, storage permissions and
@@ -370,7 +371,10 @@ the app's own launcher passes.
   in Android's grant table (`kept: grant`), and ES-DE writes `settings/es_settings.xml` and `.nomedia`
   into them (their markers);
 - ES-DE keeps each system's emulator in `gamelists/<system>/gamelist.xml`, one file per system
-  (`scope: system`), as the label of one of that system's commands (`values_from: systems`).
+  (`scope: system`), as the label of one of that system's commands (`values_from: systems`);
+- ES-DE looks for themes in three folders: one inside the app, which adb can't list and which is no place, then `themes` in its data
+  folder, then `downloaded_themes`, `themes` in its external files folder, where its own downloader puts them. A theme in a later one
+  replaces one of the same name from an earlier one.
 
 ### Systems
 
@@ -385,6 +389,24 @@ One of reap's systems is the frontend's system whose `folder` is the system's fo
 ([The folder table](#the-folder-table)): `nintendo_snes` is ES-DE's `snes`. The mapping's `emulator` block names
 the key that takes a command's label ([The mapping](#appyaml-the-mapping)), and the settings step picks the
 command that launches each enabled system's emulator ([writing.md](writing.md#a-frontends-emulator-for-each-system)).
+
+### Themes
+
+ES-DE's stored scan also holds `themes`, read from `ThemeData.cpp`, `GuiThemeDownloader.cpp` and each `capabilities.xml` in its source:
+
+| field | holds |
+|---|---|
+| `fallback` | the theme ES-DE takes, and saves as its choice, when the one it is set to isn't there. It ships in the app |
+| `passed_over` | the folder names ES-DE takes for no theme, in any case; `*` stands for any text: `themes-list`, its downloader's own list, and `*disabled`, as its downloader renames one |
+| `own_transitions` | the transitions that are ES-DE's own, for every theme that doesn't switch them off |
+| `list` | the address of the list its downloader offers |
+| `bundled` | each theme in the source, by its folder's name, one per line, with what it declares. Which of them the Android app ships the source doesn't say, so reap counts only on `fallback` |
+
+What a theme declares: `variants` and `transitions`, each a list of `name` and `selectable`; `color_schemes`, `font_sizes` and
+`aspect_ratios`, each a list of names; and `suppressed_transitions`, those of `own_transitions` it switches off. reap reads a theme on
+a device with the same reader. It passes over what ES-DE does: an entry with no name, a second one of a name, a variant called
+`all`, and a transition that changes nothing or has the name of one of ES-DE's own. The scanner checks that ES-DE still reads the file by
+those words.
 
 ### `<app>.yaml`: the mapping
 
@@ -429,6 +451,7 @@ settings:
 | `data_folder.refuse` | a list of `{named, why}`: a last path segment the app treats specially, so a `data_folder` ending in it is refused with `why` ([settings.md](settings.md#an-apps-data-folder)) | the app's data place can move by something other than a launcher |
 | `emulator` | for a frontend, where it keeps each system's emulator ([writing.md](writing.md#a-frontends-emulator-for-each-system)): `file`, `key`, and `prefer`, a map from an app to the label to write where more than one of a system's commands launches that app (aPS3e's three for `ps3`). ES-DE's is `emulator: {file: gamelist.xml, key: [alternativeEmulator, label]}`. Absent: reap writes no emulator | the stored scan lists `systems`; `file` is a file place with its own keys and `scope: system`; `key` is one of its keys, with `values_from: systems`; each `prefer` label is a command of some system in the stored scan (whether that command launches the app is the settings step's to check, and a `prefer` naming none of the commands that do is passed over) |
 | `shader` | how the app takes a look from its own shader pack ([writing.md](writing.md#retroarchs-shader-presets)): `setting`, the setting that names the look; `switch`, the key that turns the app's shaders on; `shaders`, the folder place the pack is in; `unpacked`, the key that holds the build whose bundle the app last unpacked, and `unpacked_to`, the key that holds where. The preset files aren't named: they are the stored scan's `shader_preset` places, taken by their scope. Absent: the app takes no look | `setting` is a setting of type `shader`, with no route in `settings`; each key is one of an unscoped file place with its own keys: `switch` a `bool` with a stored default, which says how the app spells true and false, `unpacked` an `int`, `unpacked_to` a `path`; `shaders` is a folder place at the `private` base; the stored scan has a `shader_preset` place with `keys_from: shaders` for the app itself, one of scope `core` and one of scope `content_folder`. A `by_hand` mapping takes none |
+| `theme` | for a frontend with themes, how it is told which to use ([writing.md](writing.md#a-frontends-theme)): `file`; `name`, the key that holds the theme's name; `choices`, the key of each of `variant`, `color_scheme`, `font_size`, `aspect_ratio` and `transitions`; `folders`, the places it keeps themes in, the one it prefers first; `describes`, the file in a theme's folder that declares its choices; and `by_hand`, where in the app you get one. Absent: the app takes no `apps.<app>.theme` | the stored scan has `themes`; `file` is a file place with its own keys and no `scope`, and each key is one of its text keys; `choices` has all five; each of `folders` is a folder place. A `by_hand` mapping takes none |
 | `system_files.<place>` | whose system files a `bios` place takes ([writing.md](writing.md#system-files)): `systems`, a map from each system to its entry, or `cores`, a map from each core to its systems' entries, for an app whose cores all look in one folder; `ask`, where in the app you bring them in, when only the app can; `also`, text added to a pick. Absent: `plan` notes where the app expects them | `<place>` is a `bios` place of the stored scan; `systems` or `cores`, one of the two; `ask` goes without `also`, `cores`, `into`, `beside_rom` and `only_beside_rom`, and with no `/` in a name in `needs`, since the app takes the top of the folder you pick; without `ask`, a place with no folder until you pick one goes without `needs`, `into`, `beside_rom` and `only_beside_rom`, since reap copies nothing there and asks for a set by the place's `holds`, and any other goes without `also`, since nothing is picked. In a `by_hand` mapping the place's name is free, and it takes only `systems`, each with `needs` and without `into`, `beside_rom` and `only_beside_rom` |
 | `settings.<name>` | one route per setting the app can express (below) | `<name>` is in `settings.json`, and is neither a `device.*` setting nor a number a rule reads |
 
@@ -904,6 +927,7 @@ For each app:
      - a place's kind, format, purpose, `keeps_foreign`, `made`, `at`, `moved_by`, marker, `holds`, scope,
        `keys_from`, `takes`, layering, `carries` or `written` Changed;
      - a system is New or Gone, or its folder or commands Changed;
+     - a theme in the source is New or Gone, or what it declares Changed, and so is anything else `themes` holds;
      - the build, version, input or native size Changed.
 
      Each New or Changed item in the report gives its path and line in the new scan, and each Gone

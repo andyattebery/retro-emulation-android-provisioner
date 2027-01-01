@@ -710,6 +710,29 @@ each enabled system, whichever app runs it:
   `LegacyGamelistFileLocation` on and a `gamelist.xml` in the system's ROM folder, ES-DE reads that one instead,
   and the label reap wrote has no effect. reap writes no gamelist beside the ROMs.
 
+### A frontend's theme
+
+The theme in `apps.esde.theme` ([settings.md](settings.md#es-des-theme)) goes into keys of `es_settings.xml`, which the `theme` block
+of ES-DE's mapping names ([scanning.md](scanning.md#appyaml-the-mapping)):
+
+```
+  set              esde           es_settings.xml          Theme                          'linear-es-de' -> 'art-book-next-es-de'   (apps.esde.theme)
+  set              esde           es_settings.xml          ThemeColorScheme               '' -> 'dark'   (apps.esde.theme)
+```
+
+- **Only once the theme is on the device.** ES-DE replaces a `Theme` whose folder it doesn't find with its default, and saves that.
+  So reap lists the theme's folders over adb, in the order ES-DE prefers them: first the one its downloader fills,
+  `Android/data/org.es_de.frontend/files/themes`, then `themes/` in its data folder. A theme is there when its folder holds a
+  `capabilities.xml`. adb can't list the folder inside the app, so the theme ES-DE falls back to, `linear-es-de`, counts as there.
+- **A theme that is nowhere** is an instruction on every run until it is there, `theme: Main menu > UI Settings > Theme downloader:
+  download <name>`, with a note that the theme's settings wait for it. None of its keys is listed or written.
+- **Each choice is checked** against what the theme declares: in the `capabilities.xml` reap read on the device, or, for
+  `linear-es-de` with no copy there, in the stored scan ([scanning.md](scanning.md#themes)). One it hasn't got is a problem, `esde:
+  <name> has no variant 'grid'; it has: …`, and so is one it marks as not selectable. That key isn't written, and the theme's others are.
+- **A `capabilities.xml` reap can't read or follow** is a problem, and none of the theme's keys is written.
+- **The name is written as the folder spells it,** whatever case the config has.
+- **Afterwards they are keys like any other** in the file: one you change in ES-DE's menu is listed, and put back by the next `apply`.
+
 ### RetroArch's per-core and per-system files
 
 RetroArch layers its overrides over `retroarch.cfg`: a core's file, `<library_name>/<library_name>.cfg` in its
@@ -1405,7 +1428,7 @@ recorded. A core's options are the exception: they are read each run and recorde
 
 - **A setting that fails** stops only that setting. The app's other settings, and the other apps,
   carry on.
-- **A file that can't be found, read, parsed or written** fails that file's settings. A settings copy that can't be is a note
+- **A file that can't be found, read, parsed or written** fails that file's settings, a theme's `capabilities.xml` the theme's keys. A settings copy that can't be is a note
   at most ([Reading a setting back](#reading-a-setting-back)).
 - **A command the device refuses** (it exits non-zero while the device still answers) fails what it was
   for: a file, a folder's move, the copying of a system's files, the controller mode, or, while `apply` works an app out

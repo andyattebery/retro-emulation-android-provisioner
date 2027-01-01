@@ -7,6 +7,7 @@ This doc covers the settings you declare:
 - an app's own data folder;
 - overrides for one app, one core or one system;
 - shaders: the table of looks;
+- ES-DE's theme;
 - an app's own keys, and a RetroArch core's own options;
 - how a setting is defined, and how a new one is added.
 
@@ -390,6 +391,44 @@ systems:
   reach that app ([writing.md](writing.md#a-setting-an-app-cant-express)).
 - **A number is a plain one:** `.nan` and `.inf` are refused.
 
+## ES-DE's theme
+
+`apps.esde.theme` names the theme ES-DE uses, and which of its looks:
+
+```yaml
+apps:
+  esde:
+    theme:
+      name: slate-es-de              # the theme's folder name
+      variant: withVideos            # each of these five is optional
+      color_scheme: dark
+      font_size: medium
+      aspect_ratio: '16:9'           # quoted: YAML reads a bare 16:9 as 969
+      transitions: automatic
+```
+
+- **The theme has to be on the device.** `linear-es-de` ships in ES-DE. Any other you download in ES-DE first: until its folder is
+  there, `plan` lists that as yours to do, and nothing of the theme is written
+  ([writing.md](writing.md#a-frontends-theme)).
+- **`name`** is the folder's name, as ES-DE's downloader makes it, in any case. A name ES-DE passes over, `themes-list` or one that ends
+  in `disabled`, is refused.
+- **The choices take the names the theme itself declares** in its `capabilities.xml`, which aren't always the ones ES-DE shows on screen:
+
+  | choice | takes |
+  |---|---|
+  | `variant`, `color_scheme`, `font_size` | a name the theme declares |
+  | `aspect_ratio` | a name the theme declares, or `automatic` |
+  | `transitions` | a profile the theme declares; `automatic`; or one of ES-DE's own, `builtin-instant`, `builtin-slide` and `builtin-fade`, unless the theme switches that one off |
+
+  They are checked against the theme on the device, so a wrong one shows in `plan`, with the names there are. One the theme marks as not
+  selectable is refused too: ES-DE goes to it by itself, as for a game with no media.
+- **A choice you leave out** stays as ES-DE has it. One the theme hasn't got, left from another theme, makes ES-DE use the theme's first.
+- **No built-in value:** reap leaves ES-DE's theme alone until you name one.
+- **It merges through the waterfall,** so a model's profile can give one handheld another variant. A profile that names another theme starts
+  the choices afresh ([configuration.md](configuration.md#merging)).
+- **A theme's language and its variant triggers** stay ES-DE's own keys, `ThemeLanguage` and `ThemeVariantTriggers`, under
+  [`raw`](#an-apps-own-keys).
+
 ## An app's own keys
 
 Anything the settings don't cover, you write in the app's own terms. A RetroArch core's are its [options](#a-cores-options).
@@ -419,10 +458,11 @@ Rules:
   notes on every run that it does nothing. A value of yours for one core or system is the more specific, so it stands there.
 - **You write the value plainly,** whatever the app's file looks like: `true` or `false` for a key that is one or the
   other, a choice by the app's own value as the stored scan lists it, a number as a number.
-- **Five kinds of key are refused,** since another way does what you mean, or none does:
+- **Six kinds of key are refused,** since another way does what you mean, or none does:
   - one that moves a folder reap has a setting for, such as RetroArch's `savefile_directory`: `folders.saves` also makes the
     folder and says what is left in the old one;
   - the switch that goes with a look, `video_shader_enable`: `display.shader` sets it, with the preset it needs;
+  - ES-DE's `Theme` and the five keys of a theme's choices: [`apps.esde.theme`](#es-des-theme) sets them, once the theme is there;
   - one that names a folder or file only Android's picker grants, such as Dolphin's `ISOPath0`: the key alone gives the app
     nothing;
   - a button that an app's by-hand layout names, such as ARMSX2's `pad.map.cross`: `controls.layout` lists those buttons in one
