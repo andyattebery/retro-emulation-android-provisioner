@@ -46,3 +46,16 @@ def test_an_empty_map_names_the_layer_that_set_it():
     merged = merge_layers([Layer(1, "a", {"x": {"y": 1}}), Layer(4, "b", {"x": {}, "z": {}})])
     assert merged.values == {"x": {"y": 1}, "z": {}}
     assert merged.sources == {("x", "y"): "a", ("z",): "b"}
+
+
+def test_a_tier_that_names_another_theme_starts_its_choices_afresh():
+    def theme(*tiers):
+        merged = merge_layers([Layer(4 + n, str(n), {"apps": {"esde": {"theme": each}}}) for n, each in enumerate(tiers)])
+        return merged.values["apps"]["esde"]["theme"], merged.sources
+
+    below = {"name": "slate-es-de", "variant": "withVideos", "color_scheme": "dark"}
+    assert theme(below, {"variant": "withoutVideos"})[0] == {**below, "variant": "withoutVideos"}
+    assert theme(below, {"name": "Slate-ES-DE"})[0] == {**below, "name": "Slate-ES-DE"}  # the same one, to ES-DE
+    values, sources = theme(below, {"name": "linear-es-de", "color_scheme": "oled"})
+    assert values == {"name": "linear-es-de", "color_scheme": "oled"} and ("apps", "esde", "theme", "variant") not in sources
+    assert theme({"color_scheme": "dark"}, {"name": "slate-es-de"})[0] == {"color_scheme": "dark", "name": "slate-es-de"}
