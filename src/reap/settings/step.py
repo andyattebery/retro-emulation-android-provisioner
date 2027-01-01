@@ -28,6 +28,7 @@ from reap.install.plan import AppPlan
 from reap.install.step import CHANGES, AppsPlan
 from reap.run import Asked, DeviceRun, Outcome, StepPlan
 from reap.secrets import Secrets
+from reap.settings.accounts import accounts_wanted
 from reap.settings.arriving import Arriving
 from reap.settings.artwork import plan_artwork
 from reap.settings.controller import ModePlan, apply_mode, plan_mode
@@ -482,9 +483,13 @@ class SettingsStep:
                 return []
             return [roms[system]] if system in roms else [whole, *([f"{whole}/{table[system]}"] if system in table else [])]
 
+        def look_up(value: str) -> str:
+            return self._look_up(run, value)
+
         named = (run.values["apps"].get(key) or {}).get("raw")
-        found, missing = with_secrets(key, named, stored, lambda value: self._look_up(run, value))
-        work.problems += missing
+        found, missing = with_secrets(key, named, stored, look_up)
+        account, unmet = accounts_wanted(key, mapping, stored, run.values.get("accounts") or {}, named or {}, found, look_up)
+        work.problems += missing + unmet
         raw = raw_wanted(key, found, stored)
         work.raw = [item for item in raw if isinstance(item, KeyChange)]
         reach = reached(self.apps, run.values, key, stored.facts) if stored is not None else frozenset()
@@ -492,6 +497,7 @@ class SettingsStep:
             key, mapping, stored, self.settings, effects, arrangement, storage=storage, roms=list(roms.values()),
             system_files=list(_system_file_folders(run.values, key, yours).values()), fit=fit, raw=raw, passed=reach,
         )
+        wanted += account
         wanted += [_no_folder_known(key, system) for system, _spec in _runs(run.values, key) if system not in table]
         work.notes += [item.text for item in wanted if isinstance(item, Note)]
         listed = run.state.listed(key)

@@ -24,6 +24,16 @@ def _keys(level: dict, facts: Facts, file: str, prefix: tuple[str, ...] = ()) ->
             yield from _keys(value, facts, file, path)
 
 
+def secret_value(key: Key, format: str | None, value: str, look_up: Callable[[str], str]) -> tuple[str, str | None]:
+    """The value of a secret the config names, for `key` in a file of `format`, and why it can't be had or the file can't hold it, without the
+    value; None when it can be written."""
+    try:
+        found = look_up(value)
+    except SecretError as exc:
+        return "", str(exc)
+    return found, check_raw_value(key, found, format)
+
+
 def with_secrets(
     app: str, raw: dict[str, dict] | None, stored: StoredScan | None, look_up: Callable[[str], str]
 ) -> tuple[dict[str, dict], list[str]]:
@@ -45,11 +55,7 @@ def with_secrets(
             elif _is_private(stored.facts, file) and key.label is None:
                 got[name] = value  # a key reap can only say it can't write, so its value is asked of nobody
             else:
-                try:
-                    found = look_up(value)
-                    why = check_raw_value(key, found, stored.facts.places[file].format)
-                except SecretError as exc:
-                    why = str(exc)
+                found, why = secret_value(key, stored.facts.places[file].format, value, look_up)
                 if why is None:
                     got[name] = found
                 else:
