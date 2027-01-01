@@ -101,3 +101,6 @@ def main(
     except ReapError as exc:
         print(f"reap: error: {exc}", file=ctx.err)
         return 1
+    except KeyboardInterrupt:  # anywhere but in a copy of your library, which catches it itself
+        print("\nreap: stopped by Ctrl-C", file=ctx.err)
+        return 1
