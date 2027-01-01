@@ -3,6 +3,9 @@
 > **For agentic workers:** use superpowers:executing-plans, or superpowers:subagent-driven-development, task by task. Each task's code
 > is a patch, complete: take it out of this file with the command in the task and apply it with `git apply`.
 
+**Status:** built 2026-12-31 (`5e28462`, `ae5a3b8`, `d09cfb6`). The patches below are as they were built from; what the builder and the review
+changed since is in `tasks/2026-12-31-secrets-by-name.md` and in git.
+
 **Goal:** a secret key of an app's own takes a name in `config.yaml` and never the value, and the value shows nowhere on its way to the
 app.
 
