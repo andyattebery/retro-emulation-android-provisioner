@@ -1,8 +1,8 @@
 # ES-DE settings: design
 
 ## Status: In progress
-Started: 2026-12-31 17:13 CST · Updated: 2026-12-31 17:34 CST
-The design view is reviewed and its findings taken in; the five decisions go to the user on cards next.
+Started: 2026-12-31 17:13 CST · Updated: 2026-12-31 20:23 CST
+The user answered the five decisions, each as recommended; approval of the design as a whole is asked next.
 
 ## Goal
 
@@ -60,10 +60,13 @@ Mine, in writing the design; the user's five are in the design view and not made
   for an app reap can't read, with its cost. Answered it with where the scheme is.
 - 2026-12-31 17:34 CST: leftovers written to `tasks/backlog.md` (four lines under "Waits on a named plan", six under "Anyone, when
   passing").
+- 2026-12-31 20:23 CST: the user answered the five decisions on cards: named secrets with the three sources, an `accounts` block,
+  reap downloads and copies the theme, a change made in ES-DE is left, and all four groups of other settings. Recorded in
+  the design view, "The user's answers".
 
 ## Open / blocked
 
-- The user's five decisions, then their approval of the design as a whole.
+- The user's approval of the design as a whole.
 - After approval: one message to the orchestration session with the branch, the commit and the first piece (piece 1).
 
 ## Review of this task's two documents (2026-12-31)

@@ -1,7 +1,8 @@
 # Configuring ES-DE: its theme, your ScreenScraper account, and the rest: design view
 
 **Status:** proposed 2026-12-31, after one independent review ([its findings](#the-reviews-findings-and-what-became-of-each)).
-Nothing is built. The decisions at the end are the user's and aren't made yet.
+Nothing is built. The user made its five decisions on 2026-12-31 ([The user's answers](#the-users-answers-2026-12-31)); each took the
+recommended answer. Approval of the design as a whole is asked next.
 **Facts behind it:** `tasks/2026-12-31-esde-settings-research.md` (reap's code and stored scan, ES-DE's source at v3.5.0
 by file and line, ES-DE's theme list). "Research 3" below points at its section 3.
 **Another design builds on piece 1:** Obtainium's settings (`plans/2026-12-31-obtainium-settings-design.md`, on its own
@@ -426,7 +427,25 @@ Docs each piece changes when it is built, `spec.md` first: features 12 to 14 and
 `reap config keys`), `install.md` (`state.json`), `architecture.md` (the code that looks a secret up is a new unit,
 placed by piece 1's plan, and goes in the layer table).
 
+## The user's answers (2026-12-31)
+
+Given on selection cards (2026-12-31 20:23 CST); the words are the option each picked.
+
+| # | asked | answered |
+|---|---|---|
+| 1 | where the password itself is kept | "Named, kept elsewhere (Recommended)" |
+| 2 | how the ScreenScraper account is written | "An accounts block (Recommended)" |
+| 3 | how a theme other than the built-in one gets onto a handheld | "reap downloads and copies it (Recommended)" |
+| 4 | what the next `apply` does with a setting changed in ES-DE's menu | "Leave my change (Recommended)" |
+| 5 | which of ES-DE's other settings reap should set | "Scraper choices, Start-up and lists, Sound and screensaver, Collections": all four groups |
+
+So all seven pieces are to be built, and every "recommended" below is the design. What answer 5 comes to: the four
+groups are spread over all five of ES-DE's menu files, so piece 7 reads all five, and it is wanted as much as the theme
+is; it depends on nothing and is built beside pieces 1 and 3. None of the four groups gets a key of reap's own.
+
 ## The decisions that are yours
+
+The options as they were put, kept for the reasons and the costs.
 
 1. **Where a password lives.**
    - **Recommended: a name in the config, with three places it can point: `secrets.yaml`, an environment variable, a
