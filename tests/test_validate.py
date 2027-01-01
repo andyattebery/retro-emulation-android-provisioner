@@ -501,6 +501,11 @@ def test_a_button_that_is_in_no_slot_of_a_by_hand_layout_or_in_a_file_reap_write
                    "config.yaml", user=True, system_ids=IDS)
 
 
+def test_an_app_reap_sets_nothing_in_takes_no_raw_keys():  # Obtainium: its shipped facts, and a mapping with only its review
+    message = problems({"apps": {"obtainium": {"raw": {"FlutterSharedPreferences.xml": {"pinUpdates": False}}}}})
+    assert "apps.obtainium.raw: reap sets none of `obtainium`'s own keys, so it takes no raw keys" in message
+
+
 def test_a_scoped_file_takes_no_raw_keys(apps):
     # FACTS' gamelist.xml has its own keys but scope: system, so only the scope rule can refuse it
     message = problems({"apps": {"retroarch": {"raw": {"gamelist.xml": {"alternativeEmulator": {"label": "x"}}}}}}, apps=apps)

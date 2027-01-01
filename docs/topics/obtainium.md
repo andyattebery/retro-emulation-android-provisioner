@@ -175,6 +175,26 @@ obtainium:
 repositories, and the pack's are public. Make one for Obtainium alone, so that you can revoke it without touching anything else. The 5,000 are the account's, over all its tokens. It expires
 after 30 days unless you choose another date there, and Obtainium doesn't say when it has: `reap doctor` does.
 
+## Its settings and its import
+
+What reap knows of Obtainium comes from its source, through a scanner ([scanning.md](scanning.md#building-or-fixing-a-scanner)), in
+`data/apps/obtainium.scan.json`. Nothing uses these facts yet: reap sets nothing in Obtainium.
+
+- **The settings** are in private storage, which adb can't reach, so the scan lists each key with its type and its default for the
+  import's sake. They go by Obtainium's own names, such as `github-creds`; in the file Flutter's preferences plugin puts `flutter.` before
+  each. Every key ending in `-creds` is secret, by Obtainium's own rule: its export leaves those out, and each password field of its
+  Source-specific screen is one. So is the session it keeps for AppGallery, which its export has in it.
+- **The import** ("Obtainium import") reads a JSON file you pick, `{"apps": […], "settings": {…}}`. Each setting in it replaces that
+  one. The rest stay as they are, but for the categories: after every import Obtainium gives a colour to each category an app has and its
+  list lacks, and writes `categories` and `categoriesExcludedFromChecks` again. The scan has it as a settings copy the app reads when asked
+  ([scanning.md](scanning.md#places)), with the labels to tap, Settings > Import/export > Obtainium import, what it says at the end,
+  "Imported 84 apps + settings", and the Continue it asks for first when the file has an app that is in the list already.
+- **What reap goes by in the app list** ([Reading the list back](#reading-the-list-back)) is checked by the same scan: the folder, the file
+  named by an app's id, the entry's names reap compares, what a placeholder id looks like, and that `versionDetection` can be turned
+  off by Obtainium itself. A release whose source no longer says one stops its scan.
+
+With `apps.obtainium.raw`, which would set one of its keys, the config is refused: reap sets none of them.
+
 ## Updates
 
 - Obtainium updates the apps it tracks from the same pack entries, so it uses the same sources and the

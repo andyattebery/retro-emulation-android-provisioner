@@ -206,7 +206,7 @@ reap validates each tier and each device's merged result before doing anything:
   ([settings.md](settings.md#a-setting-with-no-default)).
 - **An app's own keys:** `apps.<app>.raw` is checked against that app's stored scan
   ([scanning.md](scanning.md#the-two-files-for-each-app)), with the closest key suggested. An app with no
-  stored scan takes no raw keys.
+  stored scan takes no raw keys, nor does one whose mapping holds nothing but its review, since reap sets nothing in it (Obtainium).
   - A raw key names a file with its own keys and no per-core, per-folder, per-game or per-system scope, and
     nests the key path under it: `raw: {ppsspp.ini: {General: {FirstRun: false}}}`.
   - A list key matches by its number, so `Recent: {FileName2: …}` is PPSSPP's `Recent/FileName{n}`.

@@ -12,7 +12,8 @@ partly built, and so is copying your library (feature 15). Updated 2026-12-31.
   keys, secrets by name, an account, ES-DE's theme, a core's options and `data_folder`, `reap config show` and `reap config options`.
 - **Knowing each app's keys (13) is built for nine apps:** RetroArch, ES-DE, PPSSPP, melonDS, WatermelonDS, hakuX, ARMSX2,
   Dolphin and Flycast each have a scanner, a stored scan and a mapping. DuckStation and NetherSX2, with no public source,
-  have a mapping that says every setting is by hand. Also built are the cores' facts (`reap-scan cores`), the folder table
+  have a mapping that says every setting is by hand. Obtainium, which is no emulator, has a scanner and a stored scan too, and
+  reap sets nothing in it. Also built are the cores' facts (`reap-scan cores`), the folder table
   (`reap-scan folders import`), the model probe (`reap-scan models`) and the shader pack's facts (`reap-scan shaders`).
   The four target models' controller facts are imported from the earlier probe; reap has probed the Nova's triggers and
   read the RP5's screen.
@@ -204,7 +205,8 @@ checked, and on which device.
   confirm for each, and `plan` says how many. `apply` waits up to a minute for the tap and reads Obtainium's own app list to
   see that it took. A missed tap stays in `plan` until the list has the apps. A new pack release sends only the entries it adds
   or changes, so an app you removed from Obtainium stays removed. A reset device or a reinstalled Obtainium gets the whole pack again. Where
-  reap can't read the list, it says so and goes by its record of what it sent.
+  reap can't read the list, it says so and goes by its record of what it sent. A scanner reads Obtainium's own settings and its
+  import from a file, and nothing uses either yet.
 
   `obtainium.github_token` names a GitHub token for Obtainium's own update checks, as a secret (feature 12). It is never filled in from the
   `GITHUB_TOKEN` reap itself uses. `reap doctor` asks GitHub with each different one in your config, but for one a command gives, and says how much is left, or that GitHub refuses it. reap can't

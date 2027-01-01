@@ -1,9 +1,9 @@
 """Obtainium's own app list, read back over adb, and what it lacks of the pack
 (docs/topics/obtainium.md#reading-the-list-back).
 
-What reap knows of the files is from Obtainium's source at v1.7.4: one JSON file for each app, on one line
-(`_writeAppJson` in lib/providers/apps_provider_lifecycle.dart), with `additionalSettings` as JSON in a string
-(`toJson` in lib/models/app.dart)."""
+What reap knows of the files is from Obtainium's source: one JSON file for each app, on one line (`_writeAppJson` in
+lib/providers/apps_provider_lifecycle.dart), with `additionalSettings` as JSON in a string (`toJson` in lib/models/app.dart).
+Obtainium's scanner checks each of these facts (`APP_LIST` in reap.scan.apps.obtainium), so a release that changes one stops its scan."""
 
 from __future__ import annotations
 

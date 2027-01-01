@@ -82,7 +82,7 @@ there ([install.md](install.md#storage-access)).
   | `string` | any text |
   | `path` | a path on the device |
   | `picker_uri` | a folder or file you pick, kept as the picker's URI. melonDS keeps each pick as a one-element string set in its preferences. Writing it grants nothing ([writing.md](writing.md#moving-a-place-to-your-folder)) |
-  | `string_set` | a set of strings, in the app's own element: Android's `<set>` of `<string>`s in a preferences file. The source gives no values for it (WatermelonDS fills its layout list at runtime) |
+  | `string_set` | a set of strings, in the app's own element: Android's `<set>` of `<string>`s in a preferences file, or Flutter's list of texts (Obtainium). The source gives no values for it (WatermelonDS fills its layout list at runtime) |
   | `enum` | one of `values`, or of the labels `values_from` names |
   | `keyboard_key`, `button`, `axis`, `mouse_button` | a keyboard key, a controller button, a controller axis, or a mouse button, in the app's own encoding |
   | `binding` | the app's own binding list for one control, in its own encoding: PPSSPP writes `<device>-<code>` inputs, `:` for a chord and `,` between alternatives, where a code of 4000 or more is an axis direction. The encoder owns that encoding. In the two private binds formats ([Places](#places)) it's the stored scan's own text for a default: a keycode's number, `97`, and, in `melonds_binds`, an axis's number with its way, `15-`, `,` between an input's two binds, `15-,0-`, `<held>:<pressed>` for a two-button chord, and `none` for an input that starts unbound |
@@ -169,7 +169,7 @@ more than one place can share one, so melonDS has a `bios` place for DS and anot
 Each place has a `kind`, `folder` or `file`. A file that holds keys also has its `format`: `retroarch_cfg`,
 `ini`, `xml`, `yaml`, `toml`, `json`, `preferences` (private SharedPreferences, each key in the element
 Android uses: `boolean`, `float`, `int`, `long`, `string` or `set`, reap's `int` covering a `long`; or a
-DataStore file; reap never writes one), `es_settings_xml` (ES-DE's settings: one element per key
+DataStore file; reap never writes one; a Flutter app's keys go by the app's names, without the `flutter.` its plugin puts before each), `es_settings_xml` (ES-DE's settings: one element per key
 named after its type, with `name` and `value` attributes and no root element), `es_gamelist_xml` (ES-DE's
 gamelist: an element beside the `gameList` root), `flycast_mapping` (Flycast's file for one pad, whose own keys
 only count its binds, so a key here is the action a bind names, `btn_menu`), `shader_preset` (RetroArch's shader
@@ -279,7 +279,13 @@ here. It also has:
     `["global"]`, the key `["config.global", "aspectRatio"]` is `["global", "aspectRatio"]` in the copy;
 - `written`, when the app writes it from its own keys: `{"when": "always"}`, at every save once the app is set up, or `{"when": "key", "if": […]}`,
   only while keys have given values, with the conditions an alternative's `if` takes. Left out for a copy the app doesn't
-  write, which says nothing of what the app has, so reap reads nothing back from it.
+  write, which says nothing of what the app has, so reap reads nothing back from it;
+- `read`, when the app reads it: `{"when": "unset"}`, once, by itself, while it holds none of the settings in it, or
+  `{"when": "asked", "steps": […]}`, when you ask it to, with the labels to tap, in order, from the app's first screen. Left out where the app
+  reads none, or the scanner doesn't say. Only Obtainium's scanner gives it. One that is asked may also have:
+  - `says`: what the app says once it has read a copy with settings in it, as the text for one of what it counts and for any other number, with `{n}`
+    for the number: `{"one": "Imported {n} app + settings", "other": "Imported {n} apps + settings"}`;
+  - `confirm`: the button that goes on, where the app asks before it writes over something it has.
 
 **The data folder can move**, and the app takes `data_folder`
 ([settings.md](settings.md#an-apps-data-folder)), when its `data` place is moved by anything other than a
@@ -325,6 +331,8 @@ the app's own launcher passes.
   It carries the keys under `config.global` in `ARMSX2.xml`, under `global`. The copy holds only the settings the app has
   saved, until a change in the app saves them all. Each game's own settings are in it too, under `games`, which reap doesn't
   read;
+- Obtainium reads a settings copy when you ask it to, a file you pick, which is why it has no folder (`base: none`). It carries every key of
+  its preferences under `settings`, and those in the file replace its own ([obtainium.md](obtainium.md#its-settings-and-its-import)). Its app list is the folder `app_data`, in `Android/data`;
 - Flycast's is fixed: a private preference holds it, and nothing in the app changes it. Its game and BIOS folders are
   lists the folder picker adds to, kept in the grant table, and Dreamcast and NAOMI share every place. The saves of each
   follow a key that holds a path (`Dreamcast.VMUPath`, `Dreamcast.SavePath`), which only a device with path access can
@@ -418,7 +426,8 @@ those words.
 People edit this file. It holds the release that was reviewed, the route each setting takes to reach the
 app, and what a maintainer decides about the app. A scanner can't read those decisions reliably, so the
 stored scan doesn't claim them. `first_run` and `chords` each record the app version they were last checked
-on, so a new version shows what's due to be checked again.
+on, so a new version shows what's due to be checked again. One that `accept` has just made holds nothing but the review. Obtainium's stays so:
+reap has its facts and sets nothing in it.
 
 RetroArch's, abridged:
 
@@ -931,7 +940,7 @@ For each app:
      - a key's type, default, values, `values_from`, `written_as`, label, `menu_path`, `secret`, `saved`,
        `per_game` or `list` Changed;
      - a place's kind, format, purpose, `keeps_foreign`, `made`, `at`, `moved_by`, marker, `holds`, scope,
-       `keys_from`, `takes`, layering, `carries` or `written` Changed;
+       `keys_from`, `takes`, layering, `carries`, `written` or `read` Changed;
      - a system is New or Gone, or its folder or commands Changed;
      - a theme in the source is New or Gone, or what it declares Changed, and so is anything else `themes` holds;
      - the build, version, input or native size Changed.
@@ -959,6 +968,7 @@ For each app:
 | where the APK comes from | the newest release is |
 |---|---|
 | a GitHub release in the app's own source repository (most apps) | the release the pack resolver picks ([pack.md](pack.md#resolving-an-entry-to-one-apk)), at its tag's commit: WatermelonDS's rule, since GitHub's prerelease flag, not the tag's name, tells its `0.8.0.rc3` release from its `0.7.0.rcN` prereleases. melonDS's rule takes the highest `N.N.N` tag instead, which `git` reads without the GitHub API; its `beta-`, `alpha-` and `nightly-release` tags don't fit. The pack's pick is also hakuX's rule; ARMSX2's, whose workflow tags a commit before it builds, and leaves a draft for a person to publish; and Flycast's, since a tag may have no APK (its `v2.3.2` had none) |
+| a GitHub release, for an app with a source of its own in `defaults.yaml` instead of a pack entry: Obtainium | the release that source picks, as reap installs it, at its tag's commit |
 | a web page: RetroArch, Dolphin, PPSSPP, Eden | the release tag of the version the page offers. RetroArch's rule takes the highest `vN.N.N` tag, because the buildbot's stable folder builds each tagged release. PPSSPP's takes the highest `vN.N` or `vN.N.N` tag. Dolphin's takes the highest `YYMM` tag, a hotfix's letter counting after it (`2609`, `2609a`, `2609b`); its older `5.0` tags don't fit |
 | a builds-only repository: Vita3K's `Vita3K-builds` | the commit of `Vita3K/Vita3K` that the build names |
 | your own APK: ES-DE | the highest `vN.N.N` tag on GitLab |
@@ -991,6 +1001,13 @@ Each app's exact rule is written with its scanner.
   some of them, is a scanner problem (ARMSX2), and so is a property whose getter does more than read its key (hakuX). A
   row that has left the screen is none: its key loses its label, its values and its `menu_path`, and the report says
   Changed.
+- **Read Dart by its tokens.** Dart's formatter breaks a line wherever it gets long, so `reap.scan.apps.dart` cuts a file into names, signs
+  and whole texts, and finds code however it is laid out. Obtainium's scanner takes each setting from the calls that read and write it: what
+  writes it says its type, and what a read falls back to is its default. The functions those facts rest on most (`SAME`) are
+  compared whole, since a call that is still there may have a new condition before it: how a setting is read and written, the import from
+  the tap to its message, and where the app list is. A getter that gives a default is read only where nothing else decides what it gives.
+  A button is followed out to the function that shows it, through widgets the scanner knows, since another might hide it or want a tap of its own;
+  what shows that function's widgets in turn isn't followed.
 - **State what the scanner doesn't read.** Every scanner names the storage it knows exists and
   leaves alone (`beyond`: a free-keyed file, a binds file, per-game files). A scanner whose app keeps
   settings in a mechanism with a mark in source also sweeps for it
@@ -1442,7 +1459,7 @@ already in the cache, fails, so the commit is fetched again on every run.
 ## Keeping up with releases
 
 The scanners are the nightly run's eyes ([spec.md](../spec.md#maintenance)). The run is specified and not
-yet built; the sweep is built, in the Android readers, and so is a second one, for Dolphin.
+yet built; the sweep is built, in the Android readers, and so are two more, for Dolphin and for Obtainium.
 
 **The nightly run** calls `reap-scan apps scan` for every app and reads the exit code and the report. It
 opens one issue per app and release, titled with the app and the release, holding the report, when:
@@ -1465,6 +1482,11 @@ not duplicated. `reap-scan models` isn't part of the run: it needs a device.
 | Scanner problem saying a property isn't one key read and written as it is (hakuX) | reads its getter and setter: where the screen shows something other than what the file holds, the row goes in `LEFT`, or the scanner learns the change |
 | Scanner problem about an app's binds file (hakuX, melonDS, WatermelonDS): its name or folder, the inputs, a default bind, an input's name on the screen, or a line saying what the app has where there is no file | reads that code at the release, and teaches the scanner its new shape. Where an input no longer starts as the same binds on any pad, its key loses its default. Then it checks the `slots` and `where` of the app's `binds` block |
 | Scanner problem about an app's settings copy (ARMSX2): its name or folder, the keys it carries, any change to a function that writes it, or a setting the app no longer gives its own default | reads that code at the release, and teaches the scanner its new shape. Where the app no longer writes the copy, the place goes |
+| Scanner problem saying that a function has changed, with the code it now has and had (Obtainium) | reads the function at the release. Where a setting is still kept, or a file still imported, the same way, the scanner takes the new code; otherwise the facts that rest on it change with it |
+| Scanner problem about a setting's key, type or default, or a use of the preferences it doesn't read (Obtainium) | reads that line, and teaches the scanner its shape. A key whose default only the running app knows goes in `NO_DEFAULT` |
+| Scanner problem saying a setting listed as secret has gone (Obtainium) | finds the key's new name in the source and marks that one in `SECRETS`, or drops the entry |
+| Scanner problem saying a password field's key doesn't end as the export's secrets do (Obtainium) | reads what the export leaves out now, and has the scanner mark every password secret |
+| Scanner problem about the way to the import, its words or the app list (Obtainium) | reads that code at the release, and teaches the scanner its new shape. Where the app list has changed, `reap.obtainium.applist` changes too |
 | Scanner problem saying a setting is declared, read or written in a file the scanner doesn't read (Dolphin) | reads the file it names, and has the scanner parse it or list it as one that declares none |
 | Scanner problem saying a settings file is opened in a file the scanner doesn't know (Dolphin) | reads the file it names, lists it, and names in the scanner's `beyond` the keys it keeps there |
 | Scanner problem saying a key is gone and what replaced it may be a secret (Dolphin, Flycast, ARMSX2) | finds the key's new name in the source and marks that one secret, or drops the entry |
@@ -1509,6 +1531,13 @@ and asks for no others, since an app's repository can hold hundreds of megabytes
 reads every C++ source and header an Android build compiles, and the app's own code. A file is a scanner
 problem, naming the file and line, when the scanner neither parses nor lists it and its C++ names a setting's
 system, or a settings file's path or folder, or the app's code reads or writes a setting.
+
+**A third, for Obtainium.** Its settings go through one Dart class. Its scanner looks through every Dart file under `lib/` for the
+class's calls, an extension of the class included, and for the preferences themselves. A call whose key it can't tell, another use of the preferences, and a second place that
+opens them are scanner problems, and so is Android code that opens preferences.
+
+The functions it compares whole are the facts' footing. What another function does with a setting or a tap on its way, such as a source that lays its own values over
+the settings, goes unseen.
 
 **What that buys and what it doesn't.** A release that adds a preference-using class costs one file
 read at triage; a release that changes nothing costs nothing; a release that moves a key a mapping writes

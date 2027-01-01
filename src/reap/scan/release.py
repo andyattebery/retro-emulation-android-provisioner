@@ -7,10 +7,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlparse
 
+from reap.config.builtin import load_builtin
 from reap.errors import ReapError, ScanError
 from reap.net import Http
 from reap.pack.fetch import fetch_pack
 from reap.pack.github import resolve_github
+from reap.pack.model import PackEntry, entry_from_source
 from reap.scan.gitcache import GitCache
 
 
@@ -64,10 +66,20 @@ def pack_release(cache: GitCache, url: str, entry_id: str, http: Http, pack_dir:
         raise ScanError(f"{entry_id}: the pack's entry points at {entry.url}, not {url}")
     if entry.source != "GitHub":
         raise ScanError(f"{entry_id}: the pack's entry is a {entry.source or 'plain'} source, not a GitHub release")
+    return _github_release(cache, url, entry, http)
+
+
+def source_release(cache: GitCache, url: str, app: str, http: Http) -> Release:
+    """The release reap installs for an app that has a source of its own in defaults.yaml instead of a pack entry (Obtainium),
+    picked by that source's settings, at its tag's commit."""
+    return _github_release(cache, url, entry_from_source(app, load_builtin().defaults["apps"][app]["source"]), http)
+
+
+def _github_release(cache: GitCache, url: str, entry: PackEntry, http: Http) -> Release:
     try:
         found = resolve_github(entry, http)
     except ReapError as exc:
-        raise ScanError(f"{entry_id}: {exc}") from exc
+        raise ScanError(f"{entry.id}: {exc}") from exc
     return tag_release(cache, url, found.version)
 
 
