@@ -6,6 +6,7 @@ import time
 from dataclasses import dataclass
 from typing import Any
 
+from reap.config.secrets import NONE, OBTAINIUM_TOKEN
 from reap.device.facts import PackageInfo, package_info
 from reap.install.step import AppsPlan
 from reap.obtainium.applist import AppList, form_hash, has_arrived, lacking, pack_entries, read_list
@@ -18,6 +19,7 @@ LOOKS, BETWEEN = 25, 2  # about a minute, with the time each look takes
 NAMED = 5  # how many entries `plan` names
 
 SKIPPED = "Obtainium import skipped: Obtainium is not installed"
+TOKEN_WAITS = "obtainium: your config has a GitHub token for it, which isn't sent: reap can't hand it over yet"
 # Why the pack is sent (docs/topics/obtainium.md#when-it-is-sent). `plan` prints the reason under the import line.
 REIMPORT = "--reimport"
 NOT_SENT = "not sent to this device before"
@@ -95,6 +97,12 @@ def _look(run: DeviceRun, package: str) -> _Seen:
     return _Seen(record, package_info(run.device, package), read_list(run.device, package))
 
 
+def _token(run: DeviceRun) -> str:
+    """Where your config says Obtainium's GitHub token is, or `none`. Nothing is looked up: reap has no use for the token yet."""
+    section, key = OBTAINIUM_TOKEN
+    return run.values[section].get(key, NONE)
+
+
 class ObtainiumImportStep:
     name = "obtainium import"
 
@@ -128,6 +136,12 @@ class ObtainiumImportStep:
         return published if len(due) == len(entries) else [entries[id] for id in due]
 
     def plan(self, run: DeviceRun, earlier: dict[str, StepPlan]) -> StepPlan:
+        plan = self._plan_import(run, earlier)
+        if _token(run) != NONE and run.values["apps"]["obtainium"]["package"] in earlier["apps"].data.installed_after(run.installed):
+            plan.notes.append(TOKEN_WAITS)
+        return plan
+
+    def _plan_import(self, run: DeviceRun, earlier: dict[str, StepPlan]) -> StepPlan:
         if not run.values["obtainium"]["import"]:
             return StepPlan(self.name)
         apps: AppsPlan = earlier["apps"].data

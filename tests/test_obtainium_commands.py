@@ -271,6 +271,33 @@ def test_a_pack_that_fits_no_link_is_a_problem_that_says_what_to_do_and_stops_no
     assert "org.ppsspp.ppsspp" in dev.packages
 
 
+TOKEN = "obtainium: {github_token: 'command:no-such-program-here'}\n"  # a look-up would fail
+WAITS = f"  {'note':<16} {reap.obtainium.step.TOKEN_WAITS}"
+
+
+def test_a_token_in_the_config_is_one_note_that_looks_nothing_up_and_changes_nothing_else(tmp_path):
+    def both(name, config):
+        folder, dev = tmp_path / name, device()
+        folder.mkdir()
+        dev.tap = taps
+        return [run(folder, args, dev, web(), config=config) for args in (["plan"], ["apply", "--yes"], ["plan"], ["by-hand"])], sent(dev)
+
+    (without, links), (with_one, same) = both("without", CONFIG), both("with", CONFIG + TOKEN)
+    assert [code for code, _text in with_one] == [code for code, _text in without] and links == same == APPS
+    for (_code, text), (_code, plain), notes in zip(with_one, without, (1, 1, 1, 0)):  # apply prints its plan first; by-hand lists only what is yours
+        lines = text.splitlines()
+        assert lines.count(WAITS) == notes and [line for line in lines if line != WAITS] == plain.splitlines()
+    assert recorded(tmp_path / "with")["tag"] == "v7.19.0" and "no-such-program-here" not in state_file(tmp_path / "with").read_text(encoding="utf-8")
+
+
+def test_the_tokens_note_goes_by_obtainium_and_not_by_the_packs_switch(tmp_path):
+    for config, notes in (
+        (CONFIG + TOKEN.replace("{", "{import: false, "), 1), (CONFIG + "obtainium: {github_token: none}\n", 0), (NO_OBTAINIUM + TOKEN, 0),
+    ):
+        _code, text = run(tmp_path, ["plan"], device(), web(), config=config)
+        assert text.splitlines().count(WAITS) == notes, text
+
+
 def imported(tmp_path, apps=APPS, tap=taps):
     """A device that was sent the pack, and what you did with the dialog. Later links are missed until a test says otherwise."""
     dev = device()

@@ -67,6 +67,18 @@ def test_config_show_prints_a_secrets_name_and_looks_nothing_up(tmp_path):
     assert rows["apps.retroarch.raw.retroarch.cfg.cheevos_enable"] == "true"
 
 
+@pytest.mark.parametrize("profile, shown, tier", [
+    ("", "secret:mine", "config.yaml top level"), ("secret:another", "secret:another", '"lent" (serial)'), ("none", "none", '"lent" (serial)'),
+])
+def test_obtainiums_token_merges_like_any_value_and_shows_as_its_name(tmp_path, profile, shown, tier):
+    lent = f"profiles: [{{name: lent, match: {{serial: THOR0001}}, obtainium: {{github_token: '{profile}'}}}}]\n" if profile else ""
+    (tmp_path / "config.yaml").write_text("obtainium: {github_token: secret:mine}\n" + lent, encoding="utf-8")
+    out = io.StringIO()
+    assert cli.main(["--workspace", str(tmp_path), "config", "show"], adb=FakeAdb([FakeDevice()]), out=out) == 0
+    [row] = [line for line in out.getvalue().splitlines() if line.startswith("obtainium.github_token")]
+    assert row.split()[1] == shown and row.endswith(tier)
+
+
 def test_config_show_lists_controller_as_one_row():
     resolved = Resolved(values={"controller": NOVA_CONTROLLER, "pack": {"version": "latest"}},
                         sources={("controller",): 'built-in model profile "rp-nova"', ("pack", "version"): "built-in defaults"},
