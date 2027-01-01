@@ -3,8 +3,10 @@
 import pytest
 
 from reap.errors import DeviceError
+from reap.net import Http
 from reap.run import Outcome
 from reap.settings.step import SettingsStep
+from tests.fakenet import FakeWeb
 from tests.test_settings_formats import ES
 from tests.test_settings_step import (
     ES_SETTINGS, ESDE, MANAGE, STORAGE, TREE, bench, install, key_of, nova_device, planned, set_lines,
@@ -14,6 +16,8 @@ DOWNLOADED = f"{STORAGE}/Android/data/{ESDE}/files/themes"
 BY_HAND = f"{STORAGE}/ES-DE/themes"
 GET = "theme: Main menu > UI Settings > Theme downloader: download made-up-es-de"
 WAITS = "esde: its theme's settings wait for made-up-es-de to be on the device"
+LIST = "https://gitlab.com/es-de/themes/themes-list/-/raw/HEAD/themes.json"  # as the stored scan's address comes to
+WITHOUT_IT = '{"themes": [{"name": "Other", "reponame": "other-es-de", "url": "https://github.com/someone/other-es-de.git"}]}'
 MADE_UP = b"""<!-- a made-up theme -->
 <themeCapabilities>
     <aspectRatio>16:9</aspectRatio>
@@ -40,9 +44,11 @@ def opened():
     return dev
 
 
-def themed(tmp_path, dev, theme, outcome="unchanged", step=None):
+def themed(tmp_path, dev, theme, outcome="unchanged", step=None, web=None):
+    """`web` answers for the network; without it ES-DE's theme list is there and hasn't got the theme."""
     b = bench(tmp_path, dev, [planned(tmp_path, "esde", ESDE, outcome=outcome, target_sdk=34, permissions=(MANAGE,))], step=step,
               config=f"apps: {{obtainium: {{install: false}}, esde: {{theme: {theme}}}}}\n")
+    b.run.ctx.http = Http(transport=web if web is not None else FakeWeb({LIST: WITHOUT_IT}))
     b.plan = b.step.plan(b.run, b.earlier)
     return b
 

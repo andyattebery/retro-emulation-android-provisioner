@@ -1,4 +1,4 @@
-"""A frontend's theme copied from your workspace (docs/topics/writing.md#a-theme-copied-from-your-computer), for the settings step: in `plan`, the
+"""A frontend's theme copied from your computer (docs/topics/writing.md#a-theme-copied-from-your-computer), for the settings step: in `plan`, the
 theme on your computer and what stands in the way of a copy or comes before it; in `apply`, the copy, made beside its place and given its name once
 it is whole, so the app never sees half of one."""
 
@@ -35,12 +35,6 @@ def on_computer(themes: Path, name: str) -> list[Path]:
     return sorted(each for each in themes.iterdir() if each.name.casefold() == name.casefold() and each.is_dir())
 
 
-def holds(folder: Path, describes: str) -> bool:
-    """Whether a folder of yours has the file that says it is a theme, by that very name: a disk that ignores case finds one spelled another
-    way too, and an app on a device may not."""
-    return any(each.name == describes and each.is_file() for each in folder.iterdir())
-
-
 def _refuse(exc: OSError) -> None:
     raise exc
 
@@ -70,22 +64,31 @@ def free_on(dev: DeviceLike, path: str) -> int:
     return int(found[1]) * 1024
 
 
-def theme_copy(reads: Reads, keys: ThemeKeys, source: Path, picking: str | None) -> ThemeCopy | None:
-    """The copy of the theme at `source`, which the app hasn't got. None where it is in the folder you are to pick already, and where the app's
-    folder for themes is nowhere reap can see, as its settings file then is, of which the step says so. CantCopy when something else is in its
-    place, when it doesn't fit, or for a link in it."""
+def place_for(reads: Reads, keys: ThemeKeys, name: str, picking: str | None) -> str | None:
+    """The folder the theme called `name`, which the app hasn't got, is to go into. None where it is in the folder you are to pick already, and where the
+    app's folder for themes is nowhere reap can see, as its settings file then is, of which the step says so. CantCopy when something else is in its
+    place."""
     folder = reads.located(keys.copy_to).path
     if folder is None:
         return None
     if picking is not None:  # the app keeps its themes in the folder you are to pick, once you have
         folder = picking + folder.removeprefix(reads.located(data_place(reads.facts)).path)
     if reads.exists(folder):
-        there = next((each for each in _listing(reads.dev, folder) if each.casefold() == source.name.casefold()), None)
+        there = next((each for each in _listing(reads.dev, folder) if each.casefold() == name.casefold()), None)
         if there is not None:
             if reads.exists(f"{folder}/{there}/{keys.describes}"):
                 return None
             raise CantCopy(f"isn't copied: {folder}/{there} is there and has no {keys.describes}, so it is no theme to {reads.app}, and reap"
                            " replaces none; remove it, then run plan again")
+    return folder
+
+
+def theme_copy(reads: Reads, keys: ThemeKeys, source: Path, picking: str | None) -> ThemeCopy | None:
+    """The copy of the theme at `source`, which the app hasn't got, or None where it has no place for it (`place_for`). CantCopy also when it
+    doesn't fit, or for a link in it."""
+    folder = place_for(reads, keys, source.name, picking)
+    if folder is None:
+        return None
     files = _files(source, keys.describes)
     need, free = sum(files.values()), free_on(reads.dev, folder)
     if picking is None:

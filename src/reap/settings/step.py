@@ -53,6 +53,7 @@ from reap.settings.system_files import _count_files, _loose_notes, _system_files
 from reap.settings.theme import only_planned, theme_wanted, without_theme
 from reap.settings.theme_copy import copy_theme, left_themes
 from reap.settings.wanted import Instruction, KeyChange, Note, Scoped, absolute, app_wanted, arrangement_for, your_folder
+from reap.themelist import ThemeList
 
 sleep = time.sleep  # every wait; tests replace it
 CLOSE_WAIT = 3  # seconds between the Home key and the force-stop: the app saves as it goes to the background
@@ -262,7 +263,7 @@ def _options(values: dict[str, str]) -> str:
 
 
 def _lines(work: AppWork, moving: bool) -> list[str]:
-    lines = [work.theme.line(work.key)] if work.theme is not None else []
+    lines = work.theme.lines(work.key) if work.theme is not None else []
     for file in work.files:
         lines += file.lines(work.key)
     for folder in work.moves:
@@ -358,12 +359,20 @@ class SettingsStep:
         self._settings = settings
         self._move_files = move_files
         self._secrets = secrets  # None: the workspace's own, from the first look-up on
+        self._theme_lists: ThemeList | None = None  # made for the first app whose theme is looked for
 
     def _look_up(self, run: DeviceRun, value: str) -> str:
         """A secret's value, looked up once for all the devices of a run, in `plan` and in `apply`."""
         if self._secrets is None:
             self._secrets = Secrets(run.ctx.workspace.secrets_path)
         return self._secrets.look_up(value)
+
+    def _themes(self, run: DeviceRun) -> ThemeList:
+        """The frontends' own lists of themes, asked for once for all the devices of a run, in `plan` and in `apply`."""
+        if self._theme_lists is None:
+            ctx = run.ctx
+            self._theme_lists = ThemeList(ctx.http, ctx.workspace.downloaded_themes, lambda text: print(text, file=ctx.err, flush=True))
+        return self._theme_lists
 
     def _left(self, run: DeviceRun, works: list[AppWork]) -> Leftovers:
         """What earlier runs left that holds a secret, this device's: in the originals of every app reap has facts of, wanted or not."""
@@ -521,7 +530,7 @@ class SettingsStep:
             if mapping.theme is not None and given and not any(within(stored.facts, mapping.theme.file, place) for place in pending):
                 # in a pending place its file waits for a pick, which a note says, and so does a theme in there
                 picking = work.moving.get(data_place(stored.facts))
-                theme = theme_wanted(reads, mapping.theme, given, run.ctx.workspace.themes_dir, picking)
+                theme = theme_wanted(reads, mapping.theme, given, run.ctx.workspace.themes_dir, self._themes(run), picking, planning=predicted)
                 wanted += theme.items
                 work.theme = theme.copy
                 work.notes += [item.text for item in theme.items if isinstance(item, Note)]
