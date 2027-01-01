@@ -56,6 +56,7 @@ from reap.appdata.mapping import (
     Shader,
     SystemFeed,
     SystemFiles,
+    ThemeKeys,
     check_mapping,
     load_mapping,
     raw_refusal,

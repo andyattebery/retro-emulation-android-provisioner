@@ -19,6 +19,7 @@ import yaml
 from reap.appdata.common import BUTTONS, SLOTS, _check, _path, _write_atomic, text
 from reap.appdata.scan import Facts, Key, StoredScan, bool_words, data_folder_moves, find_key, own_files, you_pick
 from reap.appdata.settings import Setting
+from reap.appdata.themes import THEME_CHOICES
 from reap.errors import ConfigError
 
 ROUTES = ("file", "import", "automation", "by_hand")
@@ -292,6 +293,38 @@ class Shader:
         return self.switch, self.unpacked, self.unpacked_to
 
 
+@dataclass(frozen=True)
+class ThemeKeys:
+    """How a frontend is told which theme to use (docs/topics/scanning.md#appyaml-the-mapping): in `file`, the key that holds the
+    theme's `name` and the one of each of its `choices`; `folders`, the places it keeps themes in, the one it prefers first;
+    `describes`, the file in a theme's folder that declares its choices; and `by_hand`, where in the app you get a theme."""
+
+    file: str
+    name: tuple[str, ...]
+    choices: dict[str, tuple[str, ...]]
+    folders: tuple[str, ...]
+    describes: str
+    by_hand: str
+
+    def __post_init__(self) -> None:
+        for field in ("file", "describes", "by_hand"):
+            value = getattr(self, field)
+            if not isinstance(value, str) or not value:
+                raise ValueError(f"{field} is non-empty text, not {value!r}")
+        if "/" in self.describes:
+            raise ValueError(f"describes is a file at the top of a theme's folder, not {self.describes!r}")
+        object.__setattr__(self, "name", _path(self.name))
+        if not isinstance(self.choices, dict) or set(self.choices) != set(THEME_CHOICES):
+            raise ValueError(f"choices gives a key for each of {', '.join(THEME_CHOICES)}, and for nothing else")
+        object.__setattr__(self, "choices", {choice: _named(choice, lambda key=key: _path(key)) for choice, key in self.choices.items()})
+        if not isinstance(self.folders, (list, tuple)) or not self.folders or not all(isinstance(place, str) for place in self.folders):
+            raise ValueError(f"folders is a list of places, not {self.folders!r}")
+        object.__setattr__(self, "folders", tuple(self.folders))
+
+    def keys(self) -> tuple[tuple[str, ...], ...]:
+        return self.name, *self.choices.values()
+
+
 def _byte_counts(name: str, value: Any) -> tuple[int, ...]:
     if not isinstance(value, (list, tuple)) or not all(type(size) is int and size > 0 for size in value):
         raise ValueError(f"{name} is a list of byte counts, not {value!r}")
@@ -422,7 +455,7 @@ class Mapping:
     that it takes buttons without the pad's name. `unbound` is what the app writes for a button bound to nothing, which a file route writes for a button setting's `none`.
     `by_hand` says every setting is set in the app, in place of routes. `emulator`, for a frontend, is where it keeps
     each system's emulator. `system_files` says whose files each of its system-files places takes. `shader` says how the
-    app takes a look from its own shader pack."""
+    app takes a look from its own shader pack, and `theme`, for a frontend with themes, how it is told which to use."""
 
     app: str
     reviewed: Reviewed | None
@@ -437,6 +470,7 @@ class Mapping:
     emulator: Emulator | None = None
     system_files: dict[str, SystemFiles] = field(default_factory=dict)
     shader: Shader | None = None
+    theme: ThemeKeys | None = None
 
     def shows(self) -> set[tuple[str, tuple[str, ...]]]:
         """(file, key) for every key a by-hand route or a by-hand binds block sends you to."""
@@ -452,7 +486,7 @@ class Mapping:
 
     def uses(self) -> set[tuple[str, tuple[str, ...]]]:
         """(file, key) for every key the mapping writes, reads or sends you to: each file route's, each by-hand route's that
-        names one, each of a bind slot's, the pad's name's, the emulator's, and the shader block's three."""
+        names one, each of a bind slot's, the pad's name's, the emulator's, the shader block's three, and the theme block's."""
         used = {(route.file, route.key) for route in self.settings.values() if route.route == "file"} | self.shows()
         if self.binds is not None:
             used |= {(self.binds.file, key) for keys in self.binds.slots.values() for key in keys}
@@ -462,6 +496,8 @@ class Mapping:
             used.add((self.emulator.file, self.emulator.key))
         if self.shader is not None:
             used |= {(ref.file, ref.key) for ref in self.shader.keys()}
+        if self.theme is not None:
+            used |= {(self.theme.file, key) for key in self.theme.keys()}
         return used
 
 
@@ -482,7 +518,7 @@ def _read_mapping(path: Path) -> tuple[str, dict[str, Any]]:
 
 _MAPPING_BLOCKS = (
     "reviewed", "first_run", "chords", "unbound", "binds", "pad", "data_folder", "by_hand", "emulator", "system_files", "shader",
-    "settings",
+    "theme", "settings",
 )
 
 
@@ -610,6 +646,7 @@ def load_mapping(apps_dir: Path, app: str) -> Mapping | None:
         emulator=block("emulator", lambda d: Emulator(**_map(d))),
         system_files=block("system_files", _system_files_from) or {},
         shader=block("shader", _shader_from),
+        theme=block("theme", lambda d: ThemeKeys(**_map(d))),
     )
 
 
@@ -750,11 +787,32 @@ def _shader_problems(mapping: Mapping, facts: Any, own: dict, settings: dict[str
     return problems
 
 
+def _theme_problems(mapping: Mapping, facts: Facts, own: dict, key_problem: Callable) -> list[str]:
+    """What is wrong with a mapping's theme block against the stored scan."""
+    theme = mapping.theme
+    problems = []
+    if facts.themes is None:
+        problems.append("the stored scan says nothing of themes")
+    if theme.file not in own or own[theme.file].scope is not None:
+        problems.append(f"file: {theme.file} isn't an unscoped file place with its own keys")
+    else:
+        for name, key in (("name", theme.name), *theme.choices.items()):
+            if problem := key_problem(theme.file, key):
+                problems.append(f"{name}: {problem}")
+            elif (type := find_key(facts, theme.file, key).type) != "string":
+                problems.append(f"{name}: {'/'.join(key)} is a {type} key, not a string one")
+    for place in theme.folders:
+        if place not in facts.places or facts.places[place].kind != "folder":
+            problems.append(f"folders: {place} isn't a folder place")
+    return problems
+
+
 def raw_refusal(app: str, mapping: Mapping | None, facts: Facts, key: Key) -> str | None:
     """Why `apps.<app>.raw` can't set a key, with what to set instead; None when it can (docs/topics/settings.md#an-apps-
     own-keys). A folder only a pick grants; a key that moves a folder reap has a setting for, which also makes the folder
-    and says what is left behind; the switch a look goes with; a button the by-hand layout names, since two lines would then
-    ask for one button; and any key of a binds file only the app writes."""
+    and says what is left behind; the switch a look goes with; a theme's name and its choices, which are written once the theme
+    is there; a button the by-hand layout names, since two lines would then ask for one button; and any key of a binds file only
+    the app writes."""
     if key.type == "picker_uri":
         return "only a pick in the app grants what this key names, so writing it does nothing"
     for place in facts.places.values():
@@ -763,6 +821,10 @@ def raw_refusal(app: str, mapping: Mapping | None, facts: Facts, key: Key) -> st
                 return f"this key moves the app's {place.purpose} folder; set apps.{app}.settings.folders.{place.purpose}"
     if mapping is not None and mapping.shader is not None and mapping.shader.switch == KeyRef(key.file, key.key):
         return f"reap turns shaders on and off with a look; set apps.{app}.settings.{mapping.shader.setting}"
+    if mapping is not None and mapping.theme is not None and key.file == mapping.theme.file:
+        line = next((name for name, path in (("name", mapping.theme.name), *mapping.theme.choices.items()) if path == key.key), None)
+        if line is not None:
+            return f"reap writes this key once the theme is on the device and has the choice; set apps.{app}.theme.{line}"
     layout = f"apps.{app}.settings.controls.layout"
     if mapping is not None and mapping.lays_out(key.file, key.key):
         return f"reap lists this button with the layout; set {layout}"
@@ -788,6 +850,8 @@ def check_mapping(mapping: Mapping, stored: StoredScan | None, settings: dict[st
                 problems.append(f"system_files.{name}: by_hand says where, so it takes systems, each with needs")
     if mapping.by_hand is not None and mapping.shader is not None:
         problems.append("shader: a by_hand mapping takes no shader block")
+    if mapping.by_hand is not None and mapping.theme is not None:
+        problems.append("theme: a by_hand mapping takes no theme block")
     if stored is None:
         if mapping.by_hand is None or names_more or mapping.refusals:
             problems.append("no stored scan to check the mapping against; without one a mapping says by_hand and nothing that names a file or key")
@@ -877,6 +941,8 @@ def check_mapping(mapping: Mapping, stored: StoredScan | None, settings: dict[st
                     problems.append(f"emulator.prefer.{app}: no command of any system is labelled {label}")
         if mapping.shader is not None:
             problems.extend(f"shader: {problem}" for problem in _shader_problems(mapping, facts, own, settings, key_problem))
+        if mapping.theme is not None:
+            problems.extend(f"theme: {problem}" for problem in _theme_problems(mapping, facts, own, key_problem))
         # a file route writes a button setting's `none` as the mapping's `unbound`, so the two go together
         writes_buttons = any(
             route.route == "file" and (setting := settings.get(name)) is not None and setting.type == "button"

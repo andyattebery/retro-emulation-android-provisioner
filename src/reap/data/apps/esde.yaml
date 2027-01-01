@@ -2,6 +2,13 @@
 reviewed: {"release": "v3.5.0", "commit": "50e4b600ae533d772bae3ff880d11a09b05dbe84", "version": "3.5.0"}
 first_run: {asks: pick, checked_on: "3.5.0"}
 emulator: {file: gamelist.xml, key: [alternativeEmulator, label]}
+theme:
+  file: es_settings.xml
+  name: Theme
+  choices: {variant: ThemeVariant, color_scheme: ThemeColorScheme, font_size: ThemeFontSize, aspect_ratio: ThemeAspectRatio, transitions: ThemeTransitions}
+  folders: [downloaded_themes, themes]  # ES-DE takes a theme in both from the first
+  describes: capabilities.xml
+  by_hand: Main menu > UI Settings > Theme downloader
 settings:
   controls.layout: {route: file, file: es_settings.xml, key: InputSwapButtons, encoder: text, values: {xbox: "false", nintendo: "true"}}
   controls.on_screen: {route: file, file: es_settings.xml, key: InputTouchOverlay, encoder: text, values: {shown: "true", hidden: "false"}}
