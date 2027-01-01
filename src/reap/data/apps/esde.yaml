@@ -7,6 +7,7 @@ theme:
   name: Theme
   choices: {variant: ThemeVariant, color_scheme: ThemeColorScheme, font_size: ThemeFontSize, aspect_ratio: ThemeAspectRatio, transitions: ThemeTransitions}
   folders: [downloaded_themes, themes]  # ES-DE takes a theme in both from the first
+  copy_to: themes  # a file adb makes in the other, ES-DE's downloader can't change
   describes: capabilities.xml
   by_hand: Main menu > UI Settings > Theme downloader
 settings:

@@ -12,7 +12,7 @@ SETTINGS = load_settings()
 STORED = load_stored(data_dir() / "apps", "esde")
 CHOICES = {"variant": "ThemeVariant", "color_scheme": "ThemeColorScheme", "font_size": "ThemeFontSize", "aspect_ratio": "ThemeAspectRatio",
            "transitions": "ThemeTransitions"}
-BLOCK = {"file": CFG, "name": "Theme", "choices": CHOICES, "folders": ["downloaded_themes", "themes"], "describes": "capabilities.xml", "by_hand": "Main menu"}
+BLOCK = {"file": CFG, "name": "Theme", "choices": CHOICES, "folders": ["downloaded_themes", "themes"], "copy_to": "themes", "describes": "capabilities.xml", "by_hand": "Main menu"}
 
 
 def mapping(tmp_path, extra="", **changed):
@@ -52,6 +52,7 @@ def test_a_scan_that_says_nothing_of_themes_and_a_by_hand_mapping_take_no_theme_
     ({"describes": "theme/capabilities.xml"}, "theme: describes is a file at the top of a theme's folder"),
     ({"folders": "themes"}, "theme: folders is a list of places"),
     ({"by_hand": ""}, "theme: by_hand is non-empty text"),
+    ({"copy_to": "data"}, "theme: copy_to is one of folders, not 'data'"),
 ])
 def test_a_theme_blocks_shape_is_checked(tmp_path, changed, problem):
     with pytest.raises(ConfigError) as info:

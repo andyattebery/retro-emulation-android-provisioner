@@ -17,6 +17,11 @@ class Workspace:
         return self.root / "secrets.yaml"
 
     @property
+    def themes_dir(self) -> Path:
+        """Where you keep a frontend's themes, for reap to copy to a device (docs/topics/writing.md#a-theme-copied-from-your-computer)."""
+        return self.root / "themes"
+
+    @property
     def var(self) -> Path:
         return self.root / "var"
 

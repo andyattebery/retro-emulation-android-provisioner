@@ -11,7 +11,7 @@ from pathlib import Path
 
 EMPTY = {
     "pack": None, "apps": {}, "cores": {}, "retroarch": {}, "obtainium_import": None, "settings": {}, "places": {},
-    "presets": {}, "options": {},
+    "presets": {}, "options": {}, "themes": {},
 }
 
 
@@ -232,6 +232,11 @@ class DeviceState:
                 record["begun"] = {
                     name: [old, new, was_typed and names[name]] for name, (old, new, was_typed) in record.get("begun", {}).items() if name in names
                 }
+
+    def record_theme(self, app: str, name: str, source: str) -> None:
+        """A theme reap copied to the device from `source`, its folder in the workspace. Nothing goes by it: the folders on the device say
+        what is there."""
+        self.data["themes"].setdefault(app, {}).setdefault("copied", {})[name] = {"from": source, "at": now()}
 
     def save(self) -> None:
         """Writes the file only where something changed since this run last read or wrote it: during the long copy of a library
