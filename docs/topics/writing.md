@@ -318,7 +318,7 @@ with what the app has, and says only this:
   show it. There are two such files: one on the computer, in `var/tmp/<serial>/`, which only you can read, and `<file>.reap-tmp` beside
   the app's own. Each is removed when its step is over, however it ended.
 - **What a stopped run leaves:** a device unplugged at the wrong moment keeps `<file>.reap-tmp`, and a reap that was killed can
-  leave either. `plan` looks for both, beside each file that can hold a secret, and lists them; `apply` removes them first:
+  leave either. `plan` looks for both, beside each file it reads that can hold a secret, and lists them; `apply` removes them first:
 
   ```
     remove           esde           es_settings.xml.reap-tmp, a copy that a stopped run left

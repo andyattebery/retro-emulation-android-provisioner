@@ -99,6 +99,8 @@ def _printed(words: tuple[str, ...]) -> str:
         done = subprocess.run(list(words), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, check=False)
     except OSError as exc:
         raise SecretError(f"its command can't be started: {words[0]}: {exc.strerror or 'not a program'}") from None
+    except ValueError:  # a NUL in it, which YAML's "\0" gives
+        raise SecretError("its command line holds a character no command can") from None
     if done.returncode != 0:
         raise SecretError(f"its command failed (exit {done.returncode}); run it yourself to see why")
     try:

@@ -89,6 +89,7 @@ def test_what_cant_be_looked_up_says_where_reap_looked_and_no_more(tmp_path):
     for name in ("ESC", "BYTE"):
         assert refused(secrets, f"env:{name}").startswith(f"{name} in the environment holds a control character or a byte")
     assert refused(secrets, "command:no-such-program-here get x") == "its command can't be started: no-such-program-here: No such file or directory"
+    assert refused(secrets, f"command:echo {MARK}\0") == "its command line holds a character no command can"
     noisy = f"import sys; print('{MARK}'); print('{MARK}', file=sys.stderr); raise SystemExit(7)"
     assert refused(secrets, python(noisy.replace(MARK, "zq' 'MARKEDzq"))) == "its command failed (exit 7); run it yourself to see why"
     assert refused(secrets, python("print()")) == "what its command printed is empty"
