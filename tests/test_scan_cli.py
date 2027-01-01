@@ -599,8 +599,8 @@ class BranchCache:
     def fetch_files(self, url, commit, paths):
         """Nothing to bring: read has every file."""
 
-    def lines_holding(self, url, commit, texts, paths):
-        return [(path, line) for path in paths for line in self.read(url, commit, path).split("\n") if any(text in line for text in texts)]
+    def lines_holding(self, url, commit, texts, endings, prefix=""):
+        return [(path, line) for path in self.paths(url, commit, prefix) if path.startswith(prefix) and path.endswith(endings) for line in self.read(url, commit, path).split("\n") if any(text in line for text in texts)]
 
     def paths(self, url, commit, prefix=""):
         return sorted(self.heads[commit.removesuffix("-head")])

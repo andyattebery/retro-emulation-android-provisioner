@@ -28,8 +28,8 @@ class CountingCache:
     def fetch_files(self, url, commit, paths):
         self.fetched.append((url, commit, list(paths)))
 
-    def lines_holding(self, url, commit, texts, paths):
-        return [(path, FILES[path]) for path in paths if any(text in FILES[path] for text in texts)]
+    def lines_holding(self, url, commit, texts, endings, prefix=""):
+        return [(path, FILES[path]) for path in self.paths(url, commit, prefix) if path.endswith(endings) and any(text in FILES[path] for text in texts)]
 
     def paths(self, url, commit, prefix=""):
         return [path for path in sorted(FILES) if path.startswith(prefix)]

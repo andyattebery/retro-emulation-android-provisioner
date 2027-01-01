@@ -528,9 +528,6 @@ From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-w
   git is installed is the other way. (src/reap/themelist.py; tasks/2027-01-01-esde-theme-fetched.md, "Decisions")
 - 2027-01-01 esde theme fetched → whoever meets it: a theme whose repository holds a link is refused, and downloaded again by each run until it is in `themes/` with the link replaced. None of the themes
   looked at has one. (src/reap/themelist.py, `_unpack`)
-- 2027-01-01 esde theme fetched → whoever next scans ES-DE, with a fix that stands alone: `reap-scan apps scan esde` fails where `var/sources/` hasn't had ES-DE in it before, with
-  `could not fetch … from promisor remote`. The sweep for a file that sets a key fetches the files under ES-DE's own folders, then has git search every `*.cpp` and `*.h` of the commit, `external/` too. From before this
-  piece; a cache filled by earlier scans hides it. (src/reap/scan/gitcache.py, `lines_holding`; src/reap/scan/apps/esdemenus.py)
 - 2026-12-31 esde theme copied → whoever meets it: a theme's copy that was stopped isn't looked for in a data folder ES-DE has left since, and can be hundreds of MB.
   (src/reap/settings/theme_copy.py, `left_themes`)
 - 2026-12-31 esde theme copied → whoever next works on `--move-files`: where the old data folder can't be listed, its pick is held back, and the theme's line still says to pick it. The
