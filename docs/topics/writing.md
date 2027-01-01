@@ -418,7 +418,7 @@ A value **nobody typed**: a built-in one, or one a rule worked out.
 - **The emulator for each system** is in ES-DE's gamelists and not in this file, so it is [written as it was](#a-frontends-emulator-for-each-system).
 - **A theme that is gone.** ES-DE puts `Theme` back to `linear-es-de` when it doesn't find the theme's folder, and that is no change of yours. So whenever reap
   finds the folder of the theme your config names missing from the device, it takes the theme's keys off its record, and writes them afresh once the theme is
-  back, or in the run that copies it. Where nothing is copied in this run, a line says so once:
+  back, or in the run that copies it. They come off even in a run that can't read the settings file. Where nothing is copied in this run, a line says so once:
 
   ```
     record           esde           es_settings.xml          Theme, ThemeVariant   (off the record until the theme is back)
@@ -426,16 +426,16 @@ A value **nobody typed**: a built-in one, or one a rule worked out.
 
   reap can't tell a folder that went and came back between two runs, with ES-DE opened in between. That shows as the note above, and choosing the theme
   in ES-DE ends it.
-- **A file that isn't there holds nothing of yours:** each key is listed, and written once the app has made the file again. So it is where the app has its file in
-  another folder now while the one on record is still in the old one. A file that moved, with `--move-files` or by hand, keeps its record. One the app made afresh
-  between two runs, in the same place, looks like settings you put back to their defaults, and they are left, with the notes.
-- **A card that is out is no change.** Where the file on record is on one, the record waits for the card, the theme's keys included. An older file reap finds elsewhere meanwhile, while
-  ES-DE still holds the card's folder by your pick, has nothing on record.
+- **A file that isn't there holds nothing of yours:** each key is listed, and written once the app has made the file again.
+- **The record goes with the file.** It is by the file's path. Where the app's file is at a path with none, and a file on record isn't where it was any more, it has moved, with `--move-files`
+  or by hand, and its record counts. Where the one on record is still in the old folder, this is another file, and nothing is on record of it.
+- **Settings ES-DE made afresh between two runs,** in the same place or in another once the old one is gone, look like ones you put back to their defaults: they are left, with the notes.
+- **A card that is out is no change.** The record of a file on it stays as it is. An older file reap finds elsewhere meanwhile goes by a copy of that record.
 - **A reinstalled app starts anew:** its records are dropped, as for the other sections of `state.json`, though ES-DE's file outlives it in shared storage. So the next `apply` writes the
   config's values, and `plan` lists them first.
 - **`apply` writes no key that `plan` didn't list,** in such a file, those outside the rule included: one that comes up in between fails with `not in the plan; run plan again`. One `plan` listed that
-  has another value by then fails with `wasn't written: changed on the device since the plan; run plan again`. The file is read once more with
-  the app closed, and where a key to write has changed even then, nothing of the file is written.
+  goes by the rule and has another value by then fails with `wasn't written: changed on the device since the plan; run plan again`. The file is read once more with
+  the app closed, and where such a key has changed even then, nothing of the file is written.
 
 ### What is yours to do
 
@@ -1600,9 +1600,8 @@ per-system files](#retroarchs-per-core-and-per-system-files)), and `none` there 
   your config no longer names for a file there too: one you put back counts as new, while the value in the file still counts as reap's. So does a value of reap's that a new
   system's file has from its core's. A file made again starts a new record
   ([RetroArch's core options files](#retroarchs-core-options-files)).
-- **`kept` in `state.json`,** by app key: `first_install_time`, as for `options`, and `files.<file>`, by the file's name in the stored scan: `path`, where it was;
-  `values`, `untyped` and `begun`, by key path, as in `options`; and `at`. By name and not by path, so the record stays with a data folder that moves. No secret is in it
-  ([A key you changed on the device](#a-key-you-changed-on-the-device)).
+- **`kept` in `state.json`,** by app key: `first_install_time`, as for `options`, and `files.<path on the device>`: `place`, the file's name in the stored scan; `values`,
+  `untyped` and `begun`, by key path, as in `options`; and `at`. No secret is in it ([A key you changed on the device](#a-key-you-changed-on-the-device)).
 - **`themes` in `state.json`,** by app key: `copied.<theme>`, for each theme reap copied to the device: `from`, its folder in your workspace, and `at`, when. It
   says which themes came from reap; reap goes by the folders on the device, not by this.
 - **Originals,** in `var/devices/<serial>/originals/<package>/<path on the device>`: each file as it

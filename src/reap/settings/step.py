@@ -683,13 +683,15 @@ class SettingsStep:
                 continue
             doc = reads.document(file, scoped)
             shown = shown_name(file, located.path, scoped)
+            ruled = self._file_keys(run, reads, work, file, located.path, doc, theme, shown in reads.problems) if file in mapping.kept_on_device else None
             if shown in reads.problems:  # neither absent nor written
+                if ruled is not None:
+                    ruled.add_to(work, None)
                 continue
             place, kept, old, secret = facts.places[file], [], {}, set()
             keys_in = file if place.keys_from == "own" else place.keys_from  # a place that takes another file's keys
             made_in = posixpath.dirname(located.path) if place.made is not None else None
             compared = doc is not None or scoped is not None or made_in is not None  # one the first run makes gets every key
-            ruled = self._file_keys(run, reads, work, file, located.path, doc, theme) if file in mapping.kept_on_device else None
             for change in group:
                 stored = find_key(facts, keys_in, change.key)
                 current = doc.get(change.key) if doc is not None else None
@@ -719,15 +721,15 @@ class SettingsStep:
 
     @staticmethod
     def _file_keys(
-        run: DeviceRun, reads: Reads, work: AppWork, file: str, path: str, doc: Document | None, theme: ThemeWanted | None,
+        run: DeviceRun, reads: Reads, work: AppWork, file: str, path: str, doc: Document | None, theme: ThemeWanted | None, unread: bool,
     ) -> FileKeys:
         """One file's keys by the rule for what you changed on the device, with what is on record of it."""
         keys = work.mapping.theme if work.mapping.theme is not None and work.mapping.theme.file == file else None
         given = (run.values["apps"].get(work.key) or {}).get("theme") or {}
         return FileKeys(
-            reads, work, file, path, doc, run.state.kept_recorded(work.key, work.first_install_time).get(file),
+            reads, work, file, path, doc, run.state.kept_recorded(work.key, work.first_install_time),
             held=named_keys(keys, given) if keys is not None else (),
-            missing=keys.keys() if keys is not None and theme is not None and theme.missing else (),
+            missing=keys.keys() if keys is not None and theme is not None and theme.missing else (), unread=unread,
         )
 
     def apply(self, run: DeviceRun, plan: StepPlan, earlier: dict[str, StepPlan]) -> list[Outcome]:
@@ -778,10 +780,9 @@ class SettingsStep:
             run.state.forget_settings(key)  # reinstalled: what was listed for it is listed again
         run.state.keep_options(key, now.in_effect, now.first_install_time)  # one you took out of the config is new when it's put back
         for file in now.kept:
-            if file.gone:
-                run.state.forget_kept(key, file.place)
-            else:
-                run.state.keep_kept(key, file.place, file.path, file.in_effect, now.first_install_time, drop=file.off)
+            run.state.keep_kept(key, file.path, file.in_effect, now.first_install_time, was=file.was, drop=file.off)
+            for path in file.gone:
+                run.state.forget_kept(key, path)
         outcomes = [Outcome(False, problem) for problem in now.problems]
         outcomes += [
             Outcome(True, f"{key}: {join_and(list(file.off))} of {file.place} off the record until the theme is back")
@@ -790,7 +791,7 @@ class SettingsStep:
         if now.waits:
             outcomes.append(Outcome(True, now.waits, pending=True))
         now.files, late = only_planned(now.files, planned.files)
-        now.files, unlisted, changed = held_to_plan(now.files, planned.files, now.kept)
+        now.files, unlisted, changed = held_to_plan(now.files, planned.files, now.kept, self.apps.stored(key).facts) if now.kept else (now.files, [], [])
         outcomes += [
             Outcome(False, f"{key}: {what} wasn't written: changed on the device since the plan; run plan again") for what in changed
         ]
@@ -1003,7 +1004,7 @@ class SettingsStep:
         original = workspace.device_dir(run.facts.serial) / "originals" / work.package / file.path.lstrip("/")
         record = (work.key, file.path, file.whole.decode("utf-8"), work.first_install_time) if file.whole is not None else None
 
-        ruled = [change for change in file.changes if file.kept is not None and file.kept.recorded and change.key in file.kept.before]
+        ruled = [change for change in file.changes if file.kept is not None and change.key in file.kept.before]
         made = False  # whether reap makes the options file: one the app saved as it closed is the app's
 
         def writing() -> None:  # a write that stops part way leaves a preset that is still reap's, or options that may be

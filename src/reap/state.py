@@ -31,17 +31,19 @@ def write_json_atomic(path: Path, data, *, indent: int | None = 2) -> None:
 
 @dataclass(frozen=True)
 class OptionsRecord:
-    """What reap knows of one core options file, or of an app's file whose keys it leaves once you changed them on the device: `values`, by option or key path, the value it last wrote there or found there as wanted; `made`,
-    whether it made the file; `there`, whether the file was there then, since a value can be right without one; `begun`, each option of a write it never saw finished, with the value before, the one to come and whether you typed that; and
-    `untyped`, the value of each that nobody typed for that file, or that your config has stopped naming: what tells a value of reap's
-    own, and not one to hold you to. `path` is where an app's file was; a core options file is on record by its path."""
+    """What reap knows of one core options file, or of an app's file whose keys it leaves once you changed them on the device: `values`, by option or
+    key path, the value it last wrote there or found there as wanted; `made`, whether it made the file; `there`, whether the file was there then, since a
+    value can be right without one; `begun`, each option of a write it never saw finished, with the value before, the one to come and whether you typed
+    that; and `untyped`, the value of each that nobody typed for that file, or that your config has stopped naming: what tells a value of reap's own, and
+    not one to hold you to. For an app's file, `place` is which of its files it is, and `at` when reap last recorded a key of it."""
 
     values: dict[str, str] = field(default_factory=dict)
     made: bool = False
     begun: dict[str, tuple[str | None, str, bool]] = field(default_factory=dict)
     untyped: dict[str, str] = field(default_factory=dict)
     there: bool = True
-    path: str | None = None
+    place: str | None = None
+    at: str = field(default="", compare=False)
 
     def known(
         self, held: Callable[[str], str | None], typed: bool, same: Callable[[str, str], bool] = operator.eq,
@@ -201,7 +203,7 @@ class DeviceState:
         return self._recorded("options", app, first_install_time)
 
     def kept_recorded(self, app: str, first_install_time: str | None) -> dict[str, OptionsRecord]:
-        """The app's files whose keys are left once you changed them on the device, by place (docs/topics/writing.md#a-key-you-changed-on-
+        """The app's files whose keys are left once you changed them on the device, by path on the device (docs/topics/writing.md#a-key-you-changed-on-
         the-device). None of them under another firstInstallTime, as for the options."""
         return self._recorded("kept", app, first_install_time)
 
@@ -212,7 +214,7 @@ class DeviceState:
         return {
             name: OptionsRecord(
                 dict(record["values"]), record.get("made", False), {key: tuple(each) for key, each in record.get("begun", {}).items()},
-                dict(record.get("untyped", {})), record.get("there", True), record.get("path"),
+                dict(record.get("untyped", {})), record.get("there", True), record.get("place"), record.get("at", ""),
             )
             for name, record in entry.get("files", {}).items()
         }
@@ -260,10 +262,8 @@ class DeviceState:
                 _keep(entry["files"][path], names)
 
     def _kept(self, app: str, place: str, path: str, first_install_time: str | None) -> dict:
-        """One kept file's record, to add to, with where the file is now."""
-        record = self._files("kept", app, first_install_time).setdefault(place, {"values": {}})
-        record["path"] = path
-        return record
+        """The record of one of the app's files whose keys are left, the one of `place` at `path`, to add to."""
+        return self._files("kept", app, first_install_time).setdefault(path, {"place": place, "values": {}})
 
     def begin_kept(
         self, app: str, place: str, path: str, changes: dict[str, tuple[str | None, str, bool]], first_install_time: str | None,
@@ -280,20 +280,25 @@ class DeviceState:
         _settle(record, values, typed)
 
     def keep_kept(
-        self, app: str, place: str, path: str, in_effect: dict[str, bool], first_install_time: str | None, drop: Collection[str] = (),
+        self, app: str, path: str, in_effect: dict[str, bool] | None, first_install_time: str | None, was: str | None = None,
+        drop: Collection[str] = (),
     ) -> None:
-        """Of such a file's record, what still counts: of the keys, those `in_effect` as `keep_options` has it, and none of those in `drop`."""
-        if place not in self.kept_recorded(app, first_install_time):
+        """Of such a file's record, what still counts: of the keys, those `in_effect` as `keep_options` has it, or all, where that is None, and none of
+        those in `drop`. `was` is the path the record is under now, where the file has moved since: it is copied from there."""
+        if (was or path) not in self.kept_recorded(app, first_install_time):
             return
-        record = self._kept(app, place, path, first_install_time)
+        files = self._files("kept", app, first_install_time)
+        if was is not None:
+            files[path] = json.loads(json.dumps(files[was]))
         for name in drop:
             for past in ("values", "untyped", "begun"):
-                record.get(past, {}).pop(name, None)
-        _keep(record, in_effect)
+                files[path].get(past, {}).pop(name, None)
+        if in_effect is not None:
+            _keep(files[path], in_effect)
 
-    def forget_kept(self, app: str, place: str) -> None:
-        """Drop such a file's record: the file is gone, or is another one."""
-        (self.data["kept"].get(app) or {}).get("files", {}).pop(place, None)
+    def forget_kept(self, app: str, path: str) -> None:
+        """Drop such a file's record: the file is gone."""
+        (self.data["kept"].get(app) or {}).get("files", {}).pop(path, None)
 
     def record_theme(self, app: str, name: str, source: str) -> None:
         """A theme reap copied to the device from `source`, its folder in the workspace. Nothing goes by it: the folders on the device say

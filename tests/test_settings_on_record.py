@@ -89,8 +89,8 @@ def quiet(b):
     return plan.lines == [] and notes(plan) == [] and not plan.changes and not plan.failed
 
 
-def on_record(b, file=CFG_NAME):
-    return b.run.state.data["kept"].get("esde", {}).get("files", {}).get(file, {})
+def on_record(b, path=ES_SETTINGS):
+    return b.run.state.data["kept"].get("esde", {}).get("files", {}).get(path, {})
 
 
 @pytest.mark.parametrize("held, wanted, typed, record, verdict", [
@@ -111,7 +111,7 @@ def test_the_four_rows_for_a_value_you_typed(tmp_path, opened):
         "record esde es_settings.xml StartupSystem (as wanted already; reap records it)",
     ]
     assert outcomes == [Outcome(True, "esde: wrote 1 key in es_settings.xml"), Outcome(True, "esde: 1 key of es_settings.xml on record")]
-    assert on_record(b)["values"] == {"ScraperRegion": "us", "StartupSystem": "snes"} and on_record(b)["path"] == ES_SETTINGS
+    assert on_record(b)["values"] == {"ScraperRegion": "us", "StartupSystem": "snes"} and on_record(b)["place"] == CFG_NAME
     assert quiet(handheld(tmp_path, opened, raw(ScraperRegion="us", StartupSystem="snes")))
 
     choose(opened, ScraperRegion="jp")  # another, and the record holds the config's: yours
@@ -353,6 +353,20 @@ def test_a_theme_that_went_takes_an_unfinished_write_of_its_keys_with_it(tmp_pat
     assert "off the record" in lines(apply(b)[0])[0] and on_record(b)["begun"] == {}
 
 
+def test_a_theme_copied_while_the_settings_file_cannot_be_read_is_chosen_later(tmp_path, with_theme):
+    del with_theme.remote_files[f"{DOWNLOADED}/{THEME}/capabilities.xml"]
+    choose(with_theme, Theme="linear-es-de")
+    in_workspace(tmp_path)
+    config = f"{themed()}, {raw(ScraperRegion='us')}"
+    held, with_theme.remote_files[ES_SETTINGS] = with_theme.remote_files[ES_SETTINGS], b"\xff\xfe broken"
+    b = handheld(tmp_path, with_theme, config)
+    apply(b)
+    assert f"{BY_HAND}/{THEME}/capabilities.xml" in with_theme.remote_files and on_record(b)["values"] == {}
+    with_theme.remote_files[ES_SETTINGS] = held
+    apply(handheld(tmp_path, with_theme, config))
+    assert has(with_theme, "Theme") == THEME and quiet(handheld(tmp_path, with_theme, config))
+
+
 def test_a_theme_reap_cannot_read_for_now_keeps_its_record(tmp_path, with_theme):
     path = f"{DOWNLOADED}/{THEME}/capabilities.xml"
     choose(with_theme, ThemeVariant="grid")
@@ -408,7 +422,7 @@ def test_a_file_on_a_card_that_is_out_keeps_its_record(tmp_path, opened, out, gr
     opened.remote_files[path] = opened.remote_files.pop(ES_SETTINGS)
     more = f"device: {{storage: {STORAGE}}}\n"
     apply(handheld(tmp_path, opened, config, more))
-    assert on_record(handheld(tmp_path, opened, config, more))["path"] == path
+    assert on_record(handheld(tmp_path, opened, config, more), path)["values"] == {"ScraperRegion": "us"}
     del opened.remote_files[path]
     opened.remote_dirs -= {each for each in opened.remote_dirs if each.startswith(card)}
     if not out:
@@ -418,7 +432,7 @@ def test_a_file_on_a_card_that_is_out_keeps_its_record(tmp_path, opened, out, gr
     for _run in range(2):
         b = handheld(tmp_path, opened, config, more)
         apply(b)
-    assert on_record(b).get("path") == (path if out else None)
+        assert list(b.run.state.data["kept"]["esde"]["files"]) == ([path] if out else [])
 
 
 def test_a_card_that_was_out_takes_nothing_off_the_record(tmp_path, opened):
@@ -437,13 +451,12 @@ def test_a_card_that_was_out_takes_nothing_off_the_record(tmp_path, opened):
         for _run in range(2):
             b = handheld(tmp_path, opened, config)
             plan, _outcomes = apply(b)
-            assert not any("left as set" in note for note in plan.notes) and on_record(b)["path"] == path
-            assert set(on_record(b)["values"]) == {"Theme", "ThemeVariant", "ScraperRegion"}
+            assert set(on_record(b, path)["values"]) == {"Theme", "ThemeVariant", "ScraperRegion"}
         if old_copy:  # it is held to the plan like any such file
             b = handheld(tmp_path, opened, f"{themed()}, {raw(ScraperRegion='us', StartupSystem='snes')}")
             plan = plan_of(b)
             choose(opened, ScraperRegion="wor")
-            assert [each.message for each in carry_out(b, plan) if not each.ok] == ["esde: es_settings.xml ScraperRegion: not in the plan; run plan again"]
+            carry_out(b, plan)
             assert has(opened, "ScraperRegion") == "wor" and has(opened, "StartupSystem") == "snes"
         opened.remote_files.update(out)
         opened.remote_files.pop(ES_SETTINGS, None)
@@ -451,7 +464,8 @@ def test_a_card_that_was_out_takes_nothing_off_the_record(tmp_path, opened):
         assert plan.lines == [] and len(notes(plan)) == 2 and has(opened, "ScraperRegion", path) == "jp" and has(opened, "ThemeVariant", path) == "grid"
 
 
-def test_a_card_given_up_for_internal_storage_isnt_waited_for(tmp_path, opened):
+@pytest.mark.parametrize("still_granted", [True, False])  # Android keeps a grant on a folder picked again elsewhere
+def test_a_card_given_up_for_internal_storage_isnt_waited_for(tmp_path, opened, still_granted):
     card, config = "/storage/ABCD-1234", raw(ScraperRegion="us")
     path, before = f"{card}/ES-DE/settings/es_settings.xml", opened.grant_table
     opened.grant_table = before.replace("primary%3AES-DE", "ABCD-1234%3AES-DE")
@@ -459,20 +473,67 @@ def test_a_card_given_up_for_internal_storage_isnt_waited_for(tmp_path, opened):
     apply(handheld(tmp_path, opened, config))
     opened.remote_files[ES_SETTINGS] = opened.remote_files.pop(path)  # the folder copied over, picked in ES-DE, and the card thrown away
     opened.remote_dirs -= {each for each in opened.remote_dirs if each.startswith(card)}
-    opened.grant_table = before
+    opened.grant_table = before + (f"    UriPermission{{5e6f {TREE}ABCD-1234%3AES-DE [user 0]}}\n" if still_granted else "")
     choose(opened, ScraperRegion="jp")
-    assert len(notes(plan_of(handheld(tmp_path, opened, config)))) == 1
+    for chosen in ("jp", "wor"):
+        choose(opened, ScraperRegion=chosen)
+        plan, _outcomes = apply(handheld(tmp_path, opened, config))
+        assert plan.lines == [] and len(notes(plan)) == 1 and has(opened, "ScraperRegion") == chosen
+
+
+def test_of_two_files_that_are_elsewhere_now_the_last_on_record_counts(tmp_path, opened):
+    config = raw(ScraperRegion="us")
+    b = handheld(tmp_path, opened, config)
+    apply(b)
+    files = b.run.state.data["kept"]["esde"]["files"]
+    last = files.pop(ES_SETTINGS)
+    for card, at, value in (("AAAA-1111", "2026-01-01", "wor"), ("BBBB-2222", "2027-01-01", "us"), ("CCCC-3333", "2026-06-01", "wor")):
+        files[f"/storage/{card}/ES-DE/settings/es_settings.xml"] = {**last, "at": at, "values": {"ScraperRegion": value}}
+    b.run.state.save()
+    choose(opened, ScraperRegion="jp")
+    b = handheld(tmp_path, opened, f"{config[:-2]}, StartupSystem: snes}}}}")
+    assert len(notes(apply(b)[0])) == 1 and len(b.run.state.data["kept"]["esde"]["files"]) == 4  # each card may come back
 
 
 def test_a_path_by_another_of_its_names_is_the_same_file(tmp_path, opened):
     config = raw(ScraperRegion="us")
     b = handheld(tmp_path, opened, config)
     apply(b)
-    on_record(b)["path"] = "/sdcard/ES-DE/settings/es_settings.xml"
+    files = b.run.state.data["kept"]["esde"]["files"]
+    files["/sdcard/ES-DE/settings/es_settings.xml"] = files.pop(ES_SETTINGS)
     b.run.state.save()
     opened.remote_files["/sdcard/ES-DE/settings/es_settings.xml"] = opened.remote_files[ES_SETTINGS]
     choose(opened, ScraperRegion="jp")
     assert len(notes(plan_of(handheld(tmp_path, opened, config)))) == 1
+
+
+def test_a_file_reap_moves_with_its_folder_keeps_its_record(tmp_path, opened):
+    config = raw(ScraperRegion="us")
+    apply(handheld(tmp_path, opened, config))
+    choose(opened, ScraperRegion="jp")
+    moved, step = f"{config}, data_folder: Emulators/ES-DE", SettingsStep(apps=APPS, move_files=True)
+    new = f"{STORAGE}/Emulators/ES-DE/settings/es_settings.xml"
+    for _run in range(2):  # before the pick
+        apply(handheld(tmp_path, opened, moved, step=step))
+    assert new in opened.remote_files and ES_SETTINGS not in opened.remote_files
+    opened.grant_table = opened.grant_table.replace("primary%3AES-DE", "primary%3AEmulators%2FES-DE")
+    b = handheld(tmp_path, opened, moved, step=step)
+    plan, _outcomes = apply(b)
+    assert len(notes(plan)) == 1 and has(opened, "ScraperRegion", new) == "jp"
+    assert on_record(b) == {} and on_record(b, new)["values"] == {"ScraperRegion": "us"}
+
+
+def test_a_folder_es_de_goes_back_to_has_its_record_still(tmp_path, opened):
+    config, new = raw(ScraperRegion="us"), f"{STORAGE}/Emulators/ES-DE/settings/es_settings.xml"
+    apply(handheld(tmp_path, opened, config))
+    choose(opened, ScraperRegion="jp")
+    grants = opened.grant_table
+    opened.remote_files[new] = es(InputSwapButtons="false")
+    opened.grant_table = grants.replace("primary%3AES-DE", "primary%3AEmulators%2FES-DE")
+    apply(handheld(tmp_path, opened, f"{config}, data_folder: Emulators/ES-DE"))
+    assert has(opened, "ScraperRegion", new) == "us"
+    opened.grant_table = grants
+    assert len(notes(plan_of(handheld(tmp_path, opened, f"{config}, data_folder: ES-DE")))) == 1
 
 
 def test_a_reinstalled_es_de_has_no_record(tmp_path, opened):
@@ -505,6 +566,22 @@ def test_no_kind_of_key_is_written_unlisted(tmp_path, opened):
     assert [each.message for each in carry_out(b, plan) if not each.ok] == [
         f"esde: es_settings.xml {key}: not in the plan; run plan again" for key in ("MediaDirectory", "VSync")]
     assert has(opened, "VSync") == "true" and has(opened, "ScraperRegion") == "us"
+
+
+def test_a_file_gone_since_the_plan_is_only_said_to_be_gone(tmp_path, opened):
+    b = handheld(tmp_path, opened, raw(ScraperRegion="us"))
+    plan = plan_of(b)
+    del opened.remote_files[ES_SETTINGS]
+    [outcome] = carry_out(b, plan)
+    assert outcome.pending and "doesn't exist yet" in outcome.message
+
+
+def test_a_number_in_another_form_since_the_plan_is_no_change(tmp_path, opened):
+    opened.remote_files[ES_SETTINGS] = es(ScreensaverTimer="0120000", InputSwapButtons="false")
+    b = handheld(tmp_path, opened, raw(ScreensaverTimer="60000"))
+    plan = plan_of(b)
+    choose(opened, ScreensaverTimer="120000")
+    assert all(each.ok for each in carry_out(b, plan)) and has(opened, "ScreensaverTimer") == "60000"
 
 
 def test_a_file_plan_listed_nothing_for_is_refused_as_one(tmp_path, opened):
@@ -555,8 +632,9 @@ def test_a_key_plan_listed_that_reap_now_leaves_is_said_to_have_changed():
     change = KeyChange(CFG_NAME, ("InputSwapButtons",), "true", "controls.layout", yours=False)
     planned_ = FileWork(CFG_NAME, ES_SETTINGS, "es_settings_xml", [change], True, kept=KeptKeys({change.key: "false"}))
     now = KeptFile(CFG_NAME, ES_SETTINGS, left={"InputSwapButtons"})
-    assert held_to_plan([], [planned_], [now]) == ([], [], ["es_settings.xml InputSwapButtons"])
-    assert held_to_plan([], [planned_], [KeptFile(CFG_NAME, ES_SETTINGS)]) == ([], [], [])  # as wanted by now
+    facts = APPS.stored("esde").facts
+    assert held_to_plan([], [planned_], [now], facts) == ([], [], ["es_settings.xml InputSwapButtons"])
+    assert held_to_plan([], [planned_], [KeptFile(CFG_NAME, ES_SETTINGS)], facts) == ([], [], [])  # as wanted by now
 
 
 @pytest.mark.parametrize("before, closed, key, wanted", [

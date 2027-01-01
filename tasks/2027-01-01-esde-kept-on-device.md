@@ -14,10 +14,11 @@ Branch `claude/quirky-lalande-19aa5e`.
 
 - **The record has the options' shape,** `values`, `untyped` and `begun` for each file, and not the design's `{value, typed, at}` for each key. Why: an unfinished write
   has to be told from a change of yours, and one reader and one rule then serve both.
-- **It is kept by the file's place and not its path,** with the path beside it. Why: ES-DE's data folder moves, and a record by path would be lost with the move, so the next
-  `apply` would write over what you changed. A file in another folder while the one on record is still there is another file.
+- **It is kept by the file's path, as the options' is, and follows the file when it moves.** It was by the file's place first, with one path beside it. That lost the record with a card that was out,
+  and the first mend, going by the folders ES-DE still holds by a pick, wrote over every change once ES-DE had left a card for good, since Android keeps such a grant. By path each file has
+  its own record, and nothing has to be guessed: a file with none takes that of one that isn't where it was. The cost: settings made afresh elsewhere look like settings put back.
 - **A file that is gone takes its record with it,** unless it was on a card that is out. Else ES-DE's fresh defaults would count as your changes, and nothing would be written.
-- **A key `plan` didn't list isn't written** in such a file, nor one that has another value by then. The backlog had this open for every key; it is settled here for the files under the rule,
+- **A key `plan` didn't list isn't written** in such a file, nor one under the rule that has another value by then. The backlog had this open for every key; it is settled here for the files under the rule,
   since otherwise a value chosen between `plan` and `apply` would be written over. The file is read again with ES-DE closed, for the same reason.
 - **What is on record stays while reap can't work a key out:** a theme it can't read for a run, a choice the theme hasn't got.
 - **The theme's keys come off the record with a line, once.** The design has no line for it; but it is a change `apply` makes, and where a theme can't be copied for want of room it is the only one.

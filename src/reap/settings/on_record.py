@@ -9,9 +9,9 @@ from collections.abc import Callable, Collection
 from dataclasses import replace
 from functools import partial
 
-from reap.appdata import Facts, Key, same_value
+from reap.appdata import Facts, Key, find_key, same_value
 from reap.config.paths import alike, volume_of
-from reap.settings.files import AppWork, FileWork, KeptFile, KeptKeys, Reads, reads_as
+from reap.settings.files import AppWork, FileWork, KeptFile, KeptKeys, Reads, one_value, reads_as
 from reap.settings.formats import Document
 from reap.settings.wanted import KeyChange
 from reap.state import OptionsRecord
@@ -50,41 +50,38 @@ def _by(change: KeyChange) -> str:
     return "as reap works it out" if change.why is not None else "as reap's built-in value"
 
 
+def _volume_in(reads: Reads, path: str) -> bool:
+    """Whether the volume a path is on is in the device: a card may be out, and its files aren't gone then."""
+    return volume_of(path) == "primary" or reads.exists("/".join(path.split("/")[:3]))
+
+
 class FileKeys:
-    """One file whose keys are left once you changed them on the device, in one run: `doc`, None where it isn't there, and the `record` of it,
-    if any. `missing` are the keys of a frontend's theme, where the one your config names isn't on the device: what is on record of
-    them counts for nothing. `held` are keys your config names whose value reap can't work out now, so they stay on record."""
+    """One file whose keys are left once you changed them on the device, in one run: `doc`, None where it isn't there, and the `records` of the app's such
+    files, by path. `missing` are the keys of a frontend's theme, where the one your config names isn't on the device: what is on record of
+    them counts for nothing. `held` are keys your config names whose value reap can't work out now, so they stay on record. `unread`: the file is there, and
+    reap can't read it, so only what is `missing` comes off."""
 
     def __init__(
-        self, reads: Reads, work: AppWork, place: str, path: str, doc: Document | None, record: OptionsRecord | None,
-        held: Collection[tuple[str, ...]] = (), missing: Collection[tuple[str, ...]] = (),
+        self, reads: Reads, work: AppWork, place: str, path: str, doc: Document | None, records: dict[str, OptionsRecord],
+        held: Collection[tuple[str, ...]] = (), missing: Collection[tuple[str, ...]] = (), unread: bool = False,
     ):
         self.facts: Facts = reads.facts
         self.work, self.there = work, doc is not None
         self.off = {named(key) for key in missing}
-        self.away = record is not None and self._away(reads, path, doc, record)
-        gone = record is not None and not self.away and self._gone(reads, path, doc, record)
-        self.record = record if record is not None and not gone and not self.away else OptionsRecord()
+        mine = {where: record for where, record in records.items() if record.place == place}
+        here = [where for where in mine if alike(where) == alike(path)]
+        absent = [where for where in mine if where not in here and not reads.exists(where)]
+        at = None
+        if self.there or unread:  # its own record, or, for a file that moved, the last made of those whose file isn't where it was
+            at = here[0] if here else max(absent, key=lambda where: mine[where].at, default=None)
+        gone = [where for where in (absent if self.there or unread else [*absent, *here]) if _volume_in(reads, where)]
+        self.record = mine[at] if at is not None else OptionsRecord()
         on_record = {*self.record.values, *self.record.untyped, *self.record.begun}
-        self.file = KeptFile(place, path, gone=gone, off=tuple(sorted(self.off & on_record)))
-        self.file.in_effect.update({named(key): True for key in held if named(key) not in self.off})
+        self.file = KeptFile(place, path, None if unread else {}, off=tuple(sorted(self.off & on_record)), was=at if at != path else None, gone=tuple(gone))
+        if not unread:
+            self.file.in_effect.update({named(key): True for key in held if named(key) not in self.off})
         self.moves = {mover.key for each in self.facts.places.values() for mover in each.moved_by if mover.file == place}
         self.before: dict[tuple[str, ...], str | None] = {}
-
-    @staticmethod
-    def _gone(reads: Reads, path: str, doc: Document | None, record: OptionsRecord) -> bool:
-        """Whether the file on record is gone, or is another than the app's now: the app has made one elsewhere, and the old one is still
-        there. One that moved is the same file."""
-        return doc is None or (alike(record.path) != alike(path) and reads.exists(record.path))
-
-    @staticmethod
-    def _away(reads: Reads, path: str, doc: Document | None, record: OptionsRecord) -> bool:
-        """Whether the file on record is on a card that is out. One reap finds elsewhere meanwhile isn't the app's while the app still holds the
-        card's folder by a pick."""
-        if volume_of(record.path) == "primary" or reads.exists("/".join(record.path.split("/")[:3])):
-            return False
-        held = any(f"{alike(record.path)}/".startswith(f"{alike(grant)}/") for grant in reads.ctx.grants)
-        return doc is None or (alike(record.path) != alike(path) and held)
 
     def covers(self, stored: Key | None) -> bool:
         """Whether a key goes by the rule: no secret, none that moves a folder, and none the app never saves."""
@@ -121,18 +118,18 @@ class FileKeys:
         return on_record is None or not same(on_record, change.value)
 
     def add_to(self, work: AppWork, file: FileWork | None) -> None:
-        """What came of the file, put with the app's work, and with the `file` to write where there is one. The record of a file on a card that is out is
-        left as it is."""
-        if not self.away:
-            work.kept.append(self.file)
+        """What came of the file, put with the app's work, and with the `file` to write where there is one."""
+        work.kept.append(self.file)
         if file is not None:
-            file.kept = KeptKeys(self.before, recorded=not self.away)
+            file.kept = KeptKeys(self.before)
 
 
-def held_to_plan(files: list[FileWork], planned: list[FileWork], kept: list[KeptFile]) -> tuple[list[FileWork], list[str], list[str]]:
+def held_to_plan(
+    files: list[FileWork], planned: list[FileWork], kept: list[KeptFile], facts: Facts,
+) -> tuple[list[FileWork], list[str], list[str]]:
     """`files`, each whose keys are left once you changed them without the keys `plan` didn't list, and without those under the rule that have another
     value on the device than `plan` showed; then what each of the two are, those `plan` listed and reap now leaves among the second. A file `plan` didn't
-    list at all is the step's to refuse."""
+    list at all is the step's to refuse, and one that is gone since has no key of its to say."""
     listed = {(file.place, change.key): file for file in planned if file.kept is not None for change in file.changes}
     places = {file.place for file in planned}
     late, changed = [], [
@@ -147,8 +144,8 @@ def held_to_plan(files: list[FileWork], planned: list[FileWork], kept: list[Kept
         for change in file.changes:
             was = listed.get((file.place, change.key))
             if was is None:
-                late.append(f"{file.place} {named(change.key)}")
-            elif was.kept.before.get(change.key) != file.kept.before.get(change.key):
+                late += [f"{file.place} {named(change.key)}"] if file.present else []
+            elif not one_value(find_key(facts, file.place, change.key), was.kept.before.get(change.key), file.kept.before.get(change.key)):
                 changed.append(f"{file.place} {named(change.key)}")
             else:
                 going.append(change)

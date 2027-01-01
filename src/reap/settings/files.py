@@ -66,25 +66,26 @@ class Recorded:
 @dataclass(frozen=True)
 class KeptKeys:
     """The keys to write in a file that go by the rule for what you changed on the device (reap.settings.on_record): `before`, by key path, what each
-    counts as until it is written, its default where the file has no line for it; `recorded`, whether what is written goes on record."""
+    counts as until it is written, its default where the file has no line for it."""
 
     before: dict[tuple[str, ...], str | None]
-    recorded: bool = True
 
 
 @dataclass
 class KeptFile:
-    """What is to become of the record of a file whose keys are left once you changed them on the device, by the file's `place` and its `path` now:
-    `in_effect`, each key with a wanted value, with whether you typed it; `right`, the value of each that is as wanted and isn't on record so; `left`, those reap
-    leaves; `off`, those on record that count for nothing, since the theme they are for is gone; `gone`, that the record is of a file that isn't there any more."""
+    """What is to become of the record of a file whose keys are left once you changed them on the device, by the file's `place` and its `path`:
+    `in_effect`, each key with a wanted value, with whether you typed it, None for a file reap can't read; `right`, the value of each that is as wanted and
+    isn't on record so; `left`, those reap leaves; `off`, those on record that count for nothing, since the theme they are for is gone; `was`, the path the
+    record is under, where the file has moved since; and `gone`, the paths of records whose file isn't there any more."""
 
     place: str
     path: str
-    in_effect: dict[str, bool] = field(default_factory=dict)
+    in_effect: dict[str, bool] | None = field(default_factory=dict)
     right: dict[str, str] = field(default_factory=dict)
     left: set[str] = field(default_factory=set)
     off: tuple[str, ...] = ()
-    gone: bool = False
+    was: str | None = None
+    gone: tuple[str, ...] = ()
 
 
 @dataclass
@@ -341,6 +342,11 @@ class Reads:
         return doc.get(key) if doc is not None else None
 
 
+def one_value(stored: Key | None, one: str | None, other: str | None) -> bool:
+    """Whether what a key has at two times is one value to the app, None being no value at all."""
+    return one == other or (one is not None and other is not None and same_value(stored, one, other))
+
+
 def reads_as(current: str | None, stored: Key | None, unbound: str | None, below: str | None = None) -> str | None:
     """What a key's value in a file comes to: an absent key as `below`, where there is a file below, else as the stored key's default, else, for a button
     or binding key, as the mapping's unbound; None where nothing says."""
@@ -388,7 +394,7 @@ def rewrite(
     for key in [change.key for change in file.changes if file.kept is not None and change.key in file.kept.before]:
         was, stored = file.kept.before[key], find_key(facts, file.place, key)
         now = reads_as(doc.get(key), stored, None)
-        if doc.get(key) != file.old[key] and not (now == was or (None not in (now, was) and same_value(stored, now, was))):  # saved as the app closed
+        if doc.get(key) != file.old[key] and not one_value(stored, now, was):  # the app saved it as it closed
             raise FormatError(f"{'/'.join(key)} changed on the device since it was read; run plan again")
     if not created and not original.exists():
         original.parent.mkdir(parents=True, exist_ok=True)
