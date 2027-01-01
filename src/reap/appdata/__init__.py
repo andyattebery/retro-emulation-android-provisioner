@@ -10,6 +10,7 @@
 - `coremap`: a core's mapping, data/cores/<core>.yaml, and its check against the core's options and the settings list;
 - `shaders`: an app's shader facts, data/shaders/<app>.json, and a preset as RetroArch loads it;
 - `presets`: a shader preset file on a device, by what RetroArch would load from it;
+- `themes`: what a frontend's stored scan says of its themes, and what one theme declares;
 - `apps`: Apps, which loads each of an app's files once;
 - `common`: what those share.
 
@@ -120,6 +121,7 @@ from reap.appdata.scan import (
     spelled,
     system_item,
     system_json,
+    theme_item,
     written_copies,
     you_pick,
 )
@@ -166,3 +168,4 @@ from reap.appdata.shaders import (
     save_shaders,
     shader_path,
 )
+from reap.appdata.themes import THEME_CHOICES, Theme, ThemeChoice, Themes, ThemeWords, UnreadableTheme, read_capabilities, theme_json, theme_line, themes_json

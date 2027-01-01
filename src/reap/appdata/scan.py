@@ -19,6 +19,7 @@ from typing import Any
 
 from reap.appdata.common import _QUOTE_IT, _check, _drop_none, _json, _lines, _path, _write_atomic, text
 from reap.appdata.native import Native, native_from, native_json
+from reap.appdata.themes import Themes, dump_themes, themes_from
 from reap.errors import ConfigError
 
 FORMAT = 5
@@ -360,9 +361,14 @@ def system_item(name: str) -> str:
     return f"system {name}"
 
 
+def theme_item(name: str) -> str:
+    """The `where` entry of a theme in the source."""
+    return f"theme {name}"
+
+
 @dataclass(frozen=True)
 class Facts:
-    """What a scan finds and what the stored scan keeps: the same fields."""
+    """What a scan finds and what the stored scan keeps: the same fields. `themes` is for a frontend that has them."""
 
     build: Build
     version: str
@@ -371,6 +377,7 @@ class Facts:
     keys: tuple[Key, ...]
     systems: dict[str, System] | None = None
     native: Native | None = None
+    themes: Themes | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "keys", tuple(sorted(self.keys, key=lambda k: (k.file, k.key))))
@@ -572,6 +579,7 @@ def dump_stored(stored: StoredScan) -> str:
         f'  "input": {_json(input)},',
         f'  "native": {_json(native_json(facts.native))},',
         *systems,
+        *(dump_themes(facts.themes) if facts.themes is not None else []),
         '  "keys": [',
         *_lines(keys),
         "  ]",
@@ -669,6 +677,7 @@ def load_stored(apps_dir: Path, app: str) -> StoredScan | None:
             tuple(_key_from(k) for k in data["keys"]),
             {name: _system_from(system) for name, system in data["systems"].items()} if data["systems"] is not None else None,
             native_from(data["native"], "native"),
+            themes_from(data["themes"]) if "themes" in data else None,
         )
         stored = StoredScan(data["app"], Source(**data["source"]), facts)
     except ConfigError:

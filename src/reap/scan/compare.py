@@ -7,7 +7,10 @@ import json
 from dataclasses import dataclass, field
 from typing import Any
 
-from reap.appdata import Input, Native, Place, Scan, Key, StoredScan, dump_stored, input_json, place_item, place_json, key_item, key_json, system_item, system_json
+from reap.appdata import (
+    Input, Key, Native, Place, Scan, StoredScan, Themes, dump_stored, input_json, key_item, key_json, place_item, place_json, system_item,
+    system_json, theme_item, theme_json, themes_json,
+)
 
 
 @dataclass
@@ -104,6 +107,20 @@ def native_diff(before: Native | None, after: Native | None) -> str:
     )
 
 
+def _compare_themes(report: Report, before: Themes | None, after: Themes | None, scan: Scan, was: str) -> None:
+    """What the source says of the frontend's themes, a line for each field, and each theme in it New, Gone or Changed."""
+    old, new = themes_json(before) if before else {}, themes_json(after) if after else {}
+    if diff := ", ".join(f"{name} {_json(old.get(name))} -> {_json(new.get(name))}" for name in {**old, **new} if old.get(name) != new.get(name)):
+        report.changed.append(f"themes: {diff}{_at(scan, 'themes')}")
+    old_themes, new_themes = before.bundled if before else {}, after.bundled if after else {}
+    report.new += [f"{theme_item(name)}{_at(scan, theme_item(name))}" for name in sorted(new_themes.keys() - old_themes.keys())]
+    report.gone += [f"{theme_item(name)} {was}" for name in sorted(old_themes.keys() - new_themes.keys())]
+    for name in sorted(old_themes.keys() & new_themes.keys()):
+        one, other = theme_json(old_themes[name]), theme_json(new_themes[name])
+        if diff := ", ".join(f"{field} {_json(one[field])} -> {_json(other[field])}" for field in one if one[field] != other[field]):
+            report.changed.append(f"{theme_item(name)}: {diff}{_at(scan, theme_item(name))}")
+
+
 def compare(
     app: str, release: str, commit: str, stored: StoredScan | None, scan: Scan, uses: set[tuple[str, tuple[str, ...]]],
     shows: set[tuple[str, tuple[str, ...]]] | frozenset[tuple[str, tuple[str, ...]]] = frozenset(),
@@ -154,6 +171,7 @@ def compare(
         before, after = system_json(old_systems[name]), system_json(new_systems[name])
         if before != after:
             report.changed.append(f"{system_item(name)}: {_json(before)} -> {_json(after)}{_at(scan, system_item(name))}")
+    _compare_themes(report, stored.facts.themes, scan.facts.themes, scan, was)
     if stored.facts.build != scan.facts.build:
         fields = ", ".join(
             f"{name} {_json(getattr(stored.facts.build, name))} -> {_json(getattr(scan.facts.build, name))}"
