@@ -1,0 +1,41 @@
+# ES-DE's menus read, and `reap config keys` (piece 7)
+
+## Status: In progress
+Started: ~2026-12-31 23:17 CST · Updated: 2026-12-31 23:23 CST
+The design, its research and ES-DE's menu files are read; the docs come next.
+
+## Goal
+
+Build piece 7, and only piece 7, of `plans/2026-12-31-esde-settings-design.md`: ES-DE's scanner reads each menu key's choices, name on
+screen and menu; a menu file it doesn't parse stops the scan; a raw key's wrong choice is refused when the config loads; and
+`reap config keys <app> [word]` lists any scanned app's keys. Plan: `plans/2026-12-31-esde-menus-and-config-keys.md`. Branch
+`claude/epic-davinci-119896`.
+
+## Decisions
+
+- **Seven menu files, not five.** The design and its research counted five. `GuiSystemStatusOptions.cpp` (5 keys) and `GuiGameImporter.cpp`
+  (7 keys) also set keys from a menu. A count by hand missed them, which is the case the sweep is for.
+- **The sweep's mark is a call that sets a key** (`setBool(`, `setInt(`, `setFloat(`, `setString(`), in any C++ file under `es-app/src` and
+  `es-core/src`. Every menu has to make one. A file that has one is parsed, or named in the scanner as no menu with why, and a named one may hold
+  none of ES-DE's controls. Looking for the controls alone would miss a menu with a new kind of control.
+- **A key is tied to its row by the code that saves it:** the call that sets the key from the control. The name on screen, the choices and the menu follow
+  from the control. A switch is checked a second way, by the key it starts from, so a row that shows a key the other way round is a scanner problem.
+- **A choice list ES-DE builds as it runs is named in the scanner** (the theme's, the collections, the start-up system, the importer's system). Such a
+  key keeps its name and menu, and has no choices. Any other list the reader can't read word for word is a scanner problem, and so is a named list
+  that has become readable. The design: "a list it can't tie is a scanner problem, not a guess".
+- **`held_as`, a new field of a key.** `es_settings.xml` names each element after the key's type, and two keys with choices are whole numbers in it
+  (`ScreenRotate`, and `ScraperFilter`, which ES-DE never saves). As an enum alone, reap would add `<string name="ScreenRotate">`, which ES-DE reads
+  into another map and ignores. Rejected: letting an `int` have `values`, since every other app's scan has such a key as an enum.
+- **Names are kept as ES-DE's screen shows them, in capitals.** The design's example has them in sentence case; a scanner that changed the case would
+  write `Wi-fi` and `Vram limit`, names no screen shows.
+- **The command shows a choice's name beside it** (`us (USA)`), which the design's example leaves out: for an app whose choices are numbers, ARMSX2's
+  `0` to `5`, the number alone says nothing. It is how `reap config options` shows them.
+
+## Progress
+
+- ~2026-12-31 23:20 CST: pieces 1 and 3 are in `main`, which this branch starts at. Told piece 5's session which files this piece changes.
+- 2026-12-31 23:23 CST: read the seven menu files at v3.5.0 from a copy of reap's git cache, to plan the reader. Nothing read there was typed into reap's data.
+
+## Open / blocked
+
+Nothing.
