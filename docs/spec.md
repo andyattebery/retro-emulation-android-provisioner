@@ -12,7 +12,8 @@ partly built, and so is copying your library (feature 15). Updated 2026-12-31.
   keys, secrets by name, ES-DE's theme, a core's options and `data_folder`, `reap config show` and `reap config options`.
 - **Knowing each app's keys (13) is built for nine apps:** RetroArch, ES-DE, PPSSPP, melonDS, WatermelonDS, hakuX, ARMSX2,
   Dolphin and Flycast each have a scanner, a stored scan and a mapping. DuckStation and NetherSX2, with no public source,
-  have a mapping that says every setting is by hand. Also built are the cores' facts (`reap-scan cores`), the folder table
+  have a mapping that says every setting is by hand. Obtainium, which is no emulator, has a scanner and a stored scan too, and
+  reap sets nothing in it. Also built are the cores' facts (`reap-scan cores`), the folder table
   (`reap-scan folders import`), the model probe (`reap-scan models`) and the shader pack's facts (`reap-scan shaders`).
   The four target models' controller facts are imported from the earlier probe; reap has probed the Nova's triggers and
   read the RP5's screen.
@@ -202,7 +203,8 @@ checked, and on which device.
   confirm for each, and `plan` says how many. `apply` waits up to a minute for the tap and reads Obtainium's own app list to
   see that it took. A missed tap stays in `plan` until the list has the apps. A new pack release sends only the entries it adds
   or changes, so an app you removed from Obtainium stays removed. A reset device or a reinstalled Obtainium gets the whole pack again. Where
-  reap can't read the list, it says so and goes by its record of what it sent.
+  reap can't read the list, it says so and goes by its record of what it sent. A scanner reads Obtainium's own settings and its
+  import from a file, and nothing uses either yet.
 - **Why:** the device can then keep itself updated without a computer, as the pack intends. A new pack
   release can only be taken up by importing its entries again, so reap sends them as published rather
   than building a list of its own.

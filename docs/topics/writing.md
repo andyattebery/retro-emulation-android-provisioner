@@ -221,7 +221,8 @@ lasts only until the app next saves: reap writes it like any other key, and `pla
   `folders.roms` names its systems' own folders ([The ROM folder an app is asked
   for](#the-rom-folder-an-app-is-asked-for)), and so does its `folders.system_files` ([System files](#system-files)). A
   wanted emulator (an app a system names as its `emulator`) with no mapping at all gets one note: `<app>: reap has no
-  facts about its settings`. Any other app with no mapping, such as Obtainium, gets none.
+  facts about its settings`. Any other app with no mapping gets none, and one whose mapping holds
+  nothing but its review, such as Obtainium's, is passed over, with no build check.
 
 reap can't read private storage, so for these routes it records the instruction it listed, and lists it again only when that
 text changes ([What reap records](#what-reap-records)), unless a settings copy shows what the app has (below). That keeps

@@ -151,6 +151,25 @@ shown reap seeing it ([devices.md](devices.md#open-checks), check 62).
   record alone: the pack is sent when the first of the reasons above that needs no list holds, and the tap is under `check` in
   `reap by-hand`. `plan` notes that it can't see. Then clearing Obtainium's data goes unseen too: use `--reimport`.
 
+## Its settings and its import
+
+What reap knows of Obtainium comes from its source, through a scanner ([scanning.md](scanning.md#building-or-fixing-a-scanner)), in
+`data/apps/obtainium.scan.json`. Nothing uses these facts yet: reap sets nothing in Obtainium.
+
+- **The settings** are in private storage, which adb can't reach, so the scan lists each key with its type and its default for the
+  import's sake. They go by Obtainium's own names, such as `github-creds`; in the file Flutter's preferences plugin puts `flutter.` before
+  each. Every key ending in `-creds` is secret, by Obtainium's own rule: its export leaves those out, and each password field of its
+  Source-specific screen is one.
+- **The import** ("Obtainium import") reads a JSON file you pick, `{"apps": […], "settings": {…}}`. Each setting in it replaces that
+  one, and the rest stay as they are. The scan has it as a settings copy the app reads when asked
+  ([scanning.md](scanning.md#places)), with the labels to tap, Settings > Import/export > Obtainium import, what it says at the end,
+  "Imported 84 apps + settings", and the Continue it asks for first when the file has an app that is in the list already.
+- **What reap goes by in the app list** ([Reading the list back](#reading-the-list-back)) is checked by the same scan: the folder, a file
+  named by each app's id, the entry's names reap compares, what a placeholder id looks like, and that `versionDetection` can be turned
+  off by Obtainium itself. A release that changes one stops its scan.
+
+With `apps.obtainium.raw`, which would set one of its keys, the config is refused: reap sets none of them.
+
 ## Updates
 
 - Obtainium updates the apps it tracks from the same pack entries, so it uses the same sources and the
