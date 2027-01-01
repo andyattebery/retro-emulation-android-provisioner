@@ -70,7 +70,7 @@ What `plan` prints for the step, in the column style of every step (an action, t
   pick             ppsspp         pick /storage/emulated/0/Emulators/PPSSPP as ppsspp's data folder
   pick             armsx2         pick /storage/emulated/0/ROMs/ps2 as armsx2's roms folder (it has ROMs/psx)
   copy             retroarch      3 files /storage/emulated/0/BIOS/sega_cd -> /storage/emulated/0/RetroArch/system   (once copied from your library)
-  fetch theme      esde           art-book-next-es-de from esde's theme list (github.com/anthonycaccese/art-book-next-es-de): downloaded to var/cache/themes/esde
+  fetch theme      esde           art-book-next-es-de from esde's theme list (github.com/anthonycaccese/art-book-next-es-de), downloaded to this computer
   copy theme       esde           art-book-next-es-de -> /storage/emulated/0/ES-DE/themes   (318.0 MB, 4,180 files)
   warning          duckstation    sony_playstation may not work without a file of 512 KiB, 4089584 bytes or 4 MiB: none in /storage/emulated/0/BIOS/sony_playstation
   by hand          melonds        controls.layout: Settings > Input > Key mapping, after Clear on each of these rows: A, B, X, Y = A on the south button, B east, X west, Y north
@@ -860,7 +860,7 @@ A theme that is neither on the device nor in your workspace's `themes/` is looke
 stored scan ([scanning.md](scanning.md#themes)), and downloaded to your computer:
 
 ```
-  fetch theme      esde           art-book-next-es-de from esde's theme list (github.com/anthonycaccese/art-book-next-es-de): downloaded to var/cache/themes/esde
+  fetch theme      esde           art-book-next-es-de from esde's theme list (github.com/anthonycaccese/art-book-next-es-de), downloaded to this computer
   copy theme       esde           art-book-next-es-de -> /storage/emulated/0/ES-DE/themes   (318.0 MB, 4,180 files)
 ```
 
@@ -882,7 +882,7 @@ stored scan ([scanning.md](scanning.md#themes)), and downloaded to your computer
 
   A theme on a host without code is a problem that says to put its folder in `themes/`, with the `git clone` command that does.
 - **A name the list doesn't have** is the instruction it is [without a list](#a-frontends-theme). The list is asked once in a run, and again in the next.
-- **A list or a theme that can't be downloaded** is a problem with the host's answer, such as `HTTP 404`, and none of the theme's keys is listed. It is tried once in a run, for all its devices, and again in the next.
+- **A list or a theme that can't be downloaded** is a problem with the host's answer, such as `HTTP 404`, and none of the theme's keys is listed. It is tried once in a run, for all its devices, and again in the next. The file's other keys are written all the same.
 - **Nothing half there:** the archive and its files are in `var/cache/themes/<app>.part/` until the theme is whole, and get their place by one rename. That folder is removed however the download
   ends, and one that a killed run left is removed by the next download. Two runs that download a theme for the same app at once can fail each other, each saying so.
 - **What is refused:** an archive that is cut short or can't be unpacked, one with a path that leads out of its folder, one that holds a link, and a theme with no `capabilities.xml` at
