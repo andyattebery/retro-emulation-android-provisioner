@@ -101,7 +101,8 @@ there ([install.md](install.md#storage-access)).
 - **`menu_path`:** where in the app a key with a `label` is: the titles above it, from the settings' own down, such as
   `["All Settings", "Renderer", "Display & Resolution"]`. Only ARMSX2's and hakuX's scanners give it; melonDS's and
   WatermelonDS's, which read preference screens, don't.
-- **`secret`:** `true` for a password, a token, a stream key or a user name. reap never prints its value.
+- **`secret`:** `true` for a password, a token, a stream key or a user name. reap never prints its value, and a config names it
+  instead of holding it ([configuration.md](configuration.md#secrets)).
 - **`saved`:** `false` for a key the app reads from its file but never writes back. What a value written to
   it lives through depends on its file's `keeps_foreign` ([Places](#places)): where the app keeps the lines
   it doesn't write, the value lasts; where it rewrites the file from its own state, or the scan doesn't say,

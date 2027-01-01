@@ -9,7 +9,7 @@ only summarises. How the code is organised is in [architecture.md](architecture.
 partly built, and so is copying your library (feature 15). Updated 2026-12-27.
 
 - **Declaring settings (12) is built:** `settings.json`, the default scheme, validation of settings, overrides, an app's own
-  keys, a core's options and `data_folder`, `reap config show` and `reap config options`.
+  keys, secrets by name, a core's options and `data_folder`, `reap config show` and `reap config options`.
 - **Knowing each app's keys (13) is built for nine apps:** RetroArch, ES-DE, PPSSPP, melonDS, WatermelonDS, hakuX, ARMSX2,
   Dolphin and Flycast each have a scanner, a stored scan and a mapping. DuckStation and NetherSX2, with no public source,
   have a mapping that says every setting is by hand. Also built are the cores' facts (`reap-scan cores`), the folder table
@@ -69,6 +69,8 @@ checked, and on which device.
 - **Target model:** a model with a built-in profile, and one reap is checked against. The checks test
   Android and app behaviour rather than the handheld, so while the target models share an Android
   version, one test device stands for all of them ([devices.md](topics/devices.md#target-models)).
+- **Secret:** a value reap never prints: a password, a token, a stream key, or the name that goes with one. The config names it
+  and never holds it.
 - **Setting:** one of reap's own settings, such as `hotkeys.save_state`, written once in reap's terms and
   defined in `settings.json`. reap translates it into each app's keys.
 - **Key:** an entry in an app's own file, located by its **key path**: the section and name in an INI
@@ -251,6 +253,10 @@ checked, and on which device.
     drawn, is left to each app until you set it.
   - Each app, core and system can override the settings for itself (folders only per app). An app also takes its
     own keys, which beat a setting that writes the same key.
+  - A secret key of an app's own, such as a password, takes the name of a secret and never the value: `secret:<name>` for an
+    entry of `secrets.yaml`, `env:<NAME>` for an environment variable, `command:<command line>` for what a password manager's own
+    command prints, or `none`. A value typed there is refused. `secrets.yaml` is beside `config.yaml`, and where your workspace
+    is in git, reap reads it only if git ignores it.
   - A RetroArch core takes its own options, by the core's names for them and for their values, for the core or for one system
     on it. `reap config options <core>` lists a core's options, their choices and their defaults. An option or a value the
     core hasn't got is refused before anything reaches a device: a core's when the config loads, a system's once the tiers have
@@ -288,6 +294,7 @@ checked, and on which device.
   - one scheme across every emulator, so muscle memory carries over;
   - the defaults make a near-empty config useful;
   - a misspelt key fails before anything reaches a device;
+  - a config that holds no password can be committed and shared as it is;
   - a system's option for a core it no longer runs on is unused and not an error, because the waterfall has no unset: a line a
     lower tier set would otherwise fail every switch of the system's core.
 - **Details:** [settings.md](topics/settings.md), [configuration.md](topics/configuration.md)
@@ -373,6 +380,9 @@ checked, and on which device.
   - Where the app keeps a settings copy of the key, reap reads the setting back from it. A step the copy shows done isn't
     listed. One it shows undone, for a value of yours, is listed on every run until it's done, with the value the app has.
   - A key of the app's own goes the same two ways: a file adb can write, listed old → new, or an instruction.
+  - A secret is looked up when the plan is worked out, only for a device that needs it, and compared with the device's in memory.
+    `plan` says only that the device has none, an empty one or another. It reaches the device inside a file, never on a
+    command line, and reap's own copy of that file is removed however the write ends. It is in no record and no kept copy.
   - A look goes into RetroArch's preset file for the system's folder, the core or the whole app, written whole, and
     shaders are switched on in that level's file alone. A look of several presets is one file that lists every pass,
     and reap refuses a list RetroArch wouldn't load whole. reap records each preset it wrote. One you changed on the device
@@ -382,14 +392,14 @@ checked, and on which device.
     core's. reap writes an option you named the first time and whenever you change it in the config, and records it. One you changed in
     RetroArch's menu since is left, and `plan` says what differs. A value nobody typed, such as a resolution reap worked out, goes only over the option's
     default or reap's own.
-  - reap keeps a copy of every file before it first changes it.
+  - reap keeps a copy of every file before it first changes it, with each secret in it emptied.
 - **Why:** it's the same promise as installing:
   - you see every change first;
   - a second `plan` lists nothing but what is left for you to do;
   - the person who holds the device may not be the one who ran reap, so what is theirs can be asked for again;
   - a core's options are what you try out in RetroArch's menu while a game runs, so what you settled on there stays;
   - a changed file can be put back.
-- **Details:** [writing.md](topics/writing.md)
+- **Details:** [writing.md](topics/writing.md), [configuration.md](topics/configuration.md#secrets)
 
 ### 15. Copying your library
 

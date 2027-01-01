@@ -143,6 +143,8 @@ reap validates each tier and each device's merged result before doing anything:
   ([pack.md](pack.md#releases)).
 - **Repeated keys:** a key written twice in the same map is an error. Plain YAML would keep the last
   one and silently drop the others.
+- **YAML that can't be read** is an error that gives the file, the line and the column, and never the line's text, since a
+  password may be on it.
 - **Types:** a true/false value must be `true` or `false`. These must be text, so quote one that
   YAML would read as a number: the names of apps, cores and chipset families, a profile's `name`,
   `emulator`, `core`, `package`, `pack.version` and `extra_apks.dir`.
@@ -210,8 +212,9 @@ reap validates each tier and each device's merged result before doing anything:
     Hexadecimal digits must be text, so quote them, because YAML reads `0x1F` as a number. Likewise an
     unquoted `off`, `on`, `yes` or `no` reads as true or false, and a bare number or `0x…` as a number, so
     quote such a value when it is meant as text, such as an enum's `off`. Where the key takes text, one YAML read as true, false
-    or a decimal is refused, and so is any unquoted number for a password or other secret, whose change `plan` couldn't show, or
-    for an axis, whose sign it drops: `'+6'`.
+    or a decimal is refused, and so is any unquoted number for an axis, whose sign it drops: `'+6'`.
+  - A key the stored scan marks `secret` takes the name of a secret, never the value ([Secrets](#secrets)). What the name gives is
+    checked against the rules above once it's looked up.
   - A bind in Flycast's file for the pad is an input as Flycast names it, `109` or `18+`, or different ones joined by commas;
     anything else is refused, since Flycast or reap couldn't read the file again.
   - Five kinds of key are refused ([settings.md](settings.md#an-apps-own-keys)): one that moves a folder reap has a setting
@@ -241,6 +244,63 @@ reap validates each tier and each device's merged result before doing anything:
 - **`controller` and `screen`:** each is allowed only in a profile that matches by model or by serial, because it
   describes one model's pad or screens, or one unit's ([devices.md](devices.md#controllers)). Each is checked as
   the same block of a models file is ([scanning.md](scanning.md#the-facts)).
+
+## Secrets
+
+A secret key takes one of these, and nothing else:
+
+| you write | reap takes the value from |
+|---|---|
+| `secret:<name>` | the entry `<name>` of `secrets.yaml` |
+| `env:<NAME>` | the environment variable |
+| `command:<command line>` | what the command prints, less one line ending |
+| `none` | nowhere: reap leaves what the app has |
+
+```yaml
+# config.yaml
+apps:
+  retroarch:
+    raw:
+      retroarch.cfg:
+        cheevos_username: secret:retroachievements_name
+        cheevos_password: command:pass show retroachievements
+```
+
+```yaml
+# secrets.yaml, beside config.yaml, never committed
+retroachievements_name: example
+```
+
+- **Which keys are secret:** each key under `apps.<app>.raw` that the app's stored scan marks `secret`
+  ([scanning.md](scanning.md#the-two-files-for-each-app)). They are passwords, tokens, stream keys, user names, and a few nicknames.
+- **A value typed there is refused** when the config loads. The message names the key and the forms, and never the value.
+- **There is no space after the first colon:** YAML reads `secret: name` as a map. Quote a command line that holds `: ` or ` #`.
+- **They merge like any value,** so a profile for one serial can name another account, or `none` where a lower tier names one.
+
+**`secrets.yaml`** is a flat map of names to text.
+
+- A name takes letters, digits, `_`, `-` and `.`.
+- Every value is the text as you typed it: `0123` and `yes` need no quotes. A value does need them where YAML itself does: one
+  that holds ` #` or `: `, or that starts with a mark such as `*`, `&`, `!`, `@` or `%`.
+- A list, a map, a name twice, or a name with nothing after it is refused, by its line.
+- **Where the workspace is in git, git has to ignore the file.** Otherwise reap refuses to read it, and names the line to add to
+  `.gitignore`. A file git already tracks is refused too, whatever `.gitignore` says. Where `git` isn't installed, reap can't ask
+  and reads the file.
+
+**A command** is split into words as a shell splits a line, with `~` for your home folder, and started with no shell: `|`, `$VAR`
+and `>` mean nothing in it. It gets no input, and what it says on standard error is dropped, so a password manager has to ask on
+the terminal itself or in a window of its own, or be unlocked first. One that fails is reported by its exit code alone: run it
+yourself to see why. A command that prints the secret somewhere else is beyond reap.
+
+**When a secret is looked up:** `plan`, `apply` and `by-hand` look each one up once in a run, and only for a device with the app that
+needs it. `config show` looks up nothing, and nor does any other command, but `reap doctor` checks what it can without running a
+command ([cli.md](cli.md#commands)).
+
+**A secret that can't be looked up,** or that comes out empty, is a problem that names the key and where reap looked. That key isn't
+written, and the rest are. An empty value is never written: it would clear the one in the app. So is a value the app's file can't hold
+a problem, which names the key and the rule it breaks, and one that holds a control character.
+
+Where a secret goes from there, and what `plan` says of it, is in [writing.md](writing.md#secrets).
 
 ## `reap config show`
 
@@ -280,8 +340,8 @@ A core's option is a row with the core's own word for its value: `cores.gambatte
 config.yaml top level`. A system's that does nothing shows `(unused)`, with
 the value as YAML read it ([settings.md](settings.md#a-cores-options)), and so does a built-in one for a system where you set that option for its core.
 
-A raw key that the app's stored scan marks `secret` shows `(secret)` instead of its value
-([settings.md](settings.md#an-apps-own-keys)).
+A secret key shows the name you gave it, which isn't the secret: `apps.retroarch.raw.retroarch.cfg.cheevos_password
+secret:retroachievements  config.yaml top level` ([Secrets](#secrets)).
 
 ## Key reference
 
@@ -303,7 +363,7 @@ A raw key that the app's stored scan marks `secret` shows `(secret)` instead of 
 | `apps.<app>.install` | bool | `false` (`true` for Obtainium) | Install even when no enabled system uses this app. |
 | `apps.<app>.hold` | bool | `false` | Never upgrade this app. |
 | `apps.<app>.settings` | the keys of `settings` | none | Settings for this app only ([settings.md](settings.md#overrides-for-one-app-core-or-system)). |
-| `apps.<app>.raw` | map: file, then key path | none | The app's own keys ([settings.md](settings.md#an-apps-own-keys)). |
+| `apps.<app>.raw` | map: file, then key path | none | The app's own keys ([settings.md](settings.md#an-apps-own-keys)). A secret one takes `secret:<name>`, `env:<NAME>`, `command:<command line>` or `none` ([Secrets](#secrets)). |
 | `apps.<app>.data_folder` | path, relative to `device.storage` unless it starts with `/` | none | The app's own data folder, for an app that lets it move ([settings.md](settings.md#an-apps-data-folder)). |
 | `cores.<core>.builds` | list of `{id, min_gles}` | `[{id: <core>}]` | Buildbot builds, in order of preference ([retroarch.md](retroarch.md#build-choice)). |
 | `cores.<core>.settings` | the keys of `settings` | none | Settings for this core only. |

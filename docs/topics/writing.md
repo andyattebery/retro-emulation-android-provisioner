@@ -78,7 +78,7 @@ What `plan` prints for the step, in the column style of every step (an action, t
 - **`controller mode`:** the mode, then the switch's table and key, as read and as wanted.
 - **`set`:** one managed key: the app, the file, the key path (sections joined by `/`, as in
   `ControlMapping/Pause`), and the value in the file, or `(absent)`, then the wanted value. A secret key
-  prints `(secret)` on both sides. A file of a core, a folder or a system shows as the last two parts of its
+  prints [what reap may say of it](#secrets). A file of a core, a folder or a system shows as the last two parts of its
   path, which tell it from the others of its kind: `Snes9x/Snes9x.cfg`, `psx/gamelist.xml`. A value a rule worked out has
   the rule's reason after it: `'false' -> 'true'   (4x is 93.4% of the screen)`, and an app's own key the line of your config it is from:
   `(apps.retroarch.raw)`. A shader preset's lines are in
@@ -93,6 +93,8 @@ What `plan` prints for the step, in the column style of every step (an action, t
   end names a wrong ROM folder the app holds ([The ROM folder an app is asked for](#the-rom-folder-an-app-is-asked-for)).
 - **`by hand`:** any other instruction. `(it has Auto)` at its end is the value the app has now, for a setting of yours a
   settings copy shows undone ([Reading a setting back](#reading-a-setting-back)).
+- **`remove`:** a copy of a file that a stopped run left, and **`empty`:** an original that still holds a secret
+  ([Secrets](#secrets)). `apply` sees to both before anything else.
 - **`warning`:** for an app, the items left in a folder a place leaves, a system that needs a system file and has none, and
   a system file of yours that can't be used as it is ([System files](#system-files)); for the step, once, the apps `apply`
   closes.
@@ -166,7 +168,7 @@ A route that waits on you makes `apply` exit 2 ([cli.md](cli.md#exit-codes)).
    file has rules of its own ([RetroArch's core options files](#retroarchs-core-options-files)).
    Such a file that isn't there is compared the same way, key by key. `plan` lists every key that differs. A number is
    compared as one, since an app saves it in a form of its own: RetroArch's `0.75` is `0.750000`, and `60.0988` is `60.098801`.
-   A secret key's values print as `(secret)`.
+   Of a secret key's value only [what it is beside yours](#secrets) is kept.
 5. **Write it,** in `apply`:
    1. check that what the plan predicted still holds: the app is installed and the file is still
       there. A file of a core, a folder or a system that isn't there is created instead, as is [one the app makes only as
@@ -174,10 +176,10 @@ A route that waits on you makes `apply` exit 2 ([cli.md](cli.md#exit-codes)).
       first with `mkdir -p`;
    2. close the app ([Closing an app](#closing-an-app)), then read the file again, since closing can
       rewrite it. A file to create that is there by then is read, kept and written like any other;
-   3. keep the original on the computer, if reap hasn't kept one for this file yet
+   3. keep the original on the computer, if reap hasn't kept one for this file yet, each secret in it emptied
       ([What reap records](#what-reap-records)). A file reap creates has none;
    4. push the new file next to the old one as `<file>.reap-tmp`, then copy its contents into the old file
-      and remove the copy. The file keeps the app's owner and mode. In an app's `Android/data` folder a
+      and remove the copy, whether or not that worked. The file keeps the app's owner and mode. In an app's `Android/data` folder a
       file adb creates belongs to the shell user, and the app couldn't write it back: RetroArch's
       `retroarch.cfg` on the Nova (check 13 in [devices.md](devices.md#results)). A file reap can't write into
       fails, and is never replaced. A file to create
@@ -249,7 +251,7 @@ by-hand line's or one of `apps.<app>.raw`, goes by what the copy shows:
   value doesn't, because you may have set the other one in the app on purpose.
 - **A line that repeats is pending each time,** so `apply` exits 2 until it's done.
 - **The value the app has** is shown as the instruction shows the wanted one: by the app's name for it, `on` or `off` for true
-  or false, `(secret)` for a secret key, and `(empty)` for no text. A number the app has no name for is shown to six places at
+  or false, and `(empty)` for no text; for a secret key, `(empty)` or `(another)`. A number the app has no name for is shown to six places at
   most, so a custom scale of 110%, saved as `1.100000023841858`, is `1.1`. It isn't part of the text reap records.
 - **Values are compared as the app takes them:** a number as a number, and true or false in the key's own words.
 - **A copy reap can't read or parse** is a note, not a problem, since reap writes nothing to it: `armsx2:
@@ -284,8 +286,7 @@ A key under `apps.<app>.raw` ([settings.md](settings.md#an-apps-own-keys)) goes 
   is left out for a value the app starts with, as for a setting, unless you were asked for another one before. Where the app
   keeps a settings copy of the key, the instruction goes by [what the copy shows](#reading-a-setting-back).
 - **One record for one key:** where a setting's line names the same key, or a folder's preference is that key, a raw key is recorded as that setting, so going from
-  either to the other lists what to do again. A secret one is listed and recorded as `(secret)`, so a changed password isn't
-  listed again; `reap by-hand` has it.
+  either to the other lists what to do again.
 - **A private key that a folder of yours would be set by,** such as melonDS's `save_state_location`, stands over that folder's
   instruction.
 - **Over a setting for the same key:** the setting's change, or its instruction, is dropped, and the line names it. A setting of
@@ -296,6 +297,47 @@ A key under `apps.<app>.raw` ([settings.md](settings.md#an-apps-own-keys)) goes 
   `retroarch: Snes9x/Snes9x.cfg sets <key> for the games it covers; reap leaves it`.
 - **Spelling:** the app's own ([scanning.md](scanning.md#the-two-files-for-each-app)). True or false in a key the scan has no default for is
   spelled as most of its file's other keys are.
+
+### Secrets
+
+A secret key's value is looked up by the name your config gives it ([configuration.md](configuration.md#secrets)). `plan` compares it in memory
+with what the app has, and says only this:
+
+```
+  set              esde           es_settings.xml          ScraperPasswordScreenScraper   (another) -> (secret)   (apps.esde.raw)
+```
+
+| on the left | the app has |
+|---|---|
+| `(absent)` | no such key in its file |
+| `(empty)` | the key, with no text |
+| `(another)` | another value |
+| no line at all | yours already |
+
+- **On its way to the app** a secret is only ever inside a file reap made, never on a command line, where a list of processes would
+  show it. There are two such files: one on the computer, in `var/tmp/<serial>/`, which only you can read, and `<file>.reap-tmp` beside
+  the app's own. Each is removed when its step is over, however it ended.
+- **What a stopped run leaves:** a device unplugged at the wrong moment keeps `<file>.reap-tmp`, and a reap that was killed can
+  leave either. `plan` looks for both, beside each file of an app that has a secret key, and lists them; `apply` removes them first:
+
+  ```
+    remove           esde           es_settings.xml.reap-tmp, a copy that a stopped run left
+  ```
+- **The original reap keeps** of a file has each secret emptied, whoever typed it. One kept by an older reap may still hold one:
+  `plan` lists it once, and `apply` empties it. It is the only change reap makes to an original.
+
+  ```
+    empty            esde           2 secrets in the original kept of es_settings.xml
+  ```
+- **No record holds one,** nor anything worked out from one. A secret that is yours to type in the app is listed and recorded as
+  `(secret)`, so a changed password isn't listed again; `reap by-hand` has it.
+- **Yours goes over the app's on every run where the two differ.** Name none, or `none`, and reap leaves what is there.
+- **An error never quotes** a line of a file that may hold a secret: it gives the line's number.
+- **In the app's own file** the secret is in whatever form the app keeps it, which for ES-DE and RetroArch is plain text.
+
+For an app whose file reap can't read, there is one way to tell whether a secret is the one reap last handed over: a salted, slow
+hash (`reap.secrets`). Nothing uses it yet. A random token can't be got back from it, but a short password could be guessed by someone
+who has the hash.
 
 ### What is yours to do
 
@@ -1396,7 +1438,8 @@ per-system files](#retroarchs-per-core-and-per-system-files)), and `none` there 
   system's file has from its core's. A file made again starts a new record
   ([RetroArch's core options files](#retroarchs-core-options-files)).
 - **Originals,** in `var/devices/<serial>/originals/<package>/<path on the device>`: each file as it
-  was before reap first changed it. reap never overwrites an original.
+  was before reap first changed it, less its [secrets](#secrets). Apart from emptying those, reap never changes an original. So
+  putting one back doesn't bring back an account you had typed in the app.
 
 The controller mode and every setting with a file route are read from the device on each run, so they aren't
 recorded. A core's options are the exception: they are read each run and recorded too.
@@ -1428,8 +1471,8 @@ These add to the rules in [install.md](install.md#safety-rules):
   there. One you changed between `plan` and `apply` is left, and its outcome fails: `wasn't written: it changed on the
   device since the plan; run plan again`. It is read once more with the app closed, and written only over the bytes it
   was decided on ([RetroArch's shader presets](#retroarchs-shader-presets));
-- it deletes no file on the device except its own temporary copies (`<file>.reap-tmp`: a settings file's is removed once
-  copied into the file, and stays for the next run to write over when that copy fails; a system file's takes the file's name,
+- it deletes no file on the device except its own temporary copies (`<file>.reap-tmp`: a settings file's is removed
+  whether or not it could be copied into the file, and one a lost device kept is removed by the next `apply`; a system file's takes the file's name,
   or is removed when the copy fails, and stays for the next copy to write over when the device is lost), and the files it
   moves with `--move-files`, never over a file already there and never out of a folder something else uses ([Moving files when
   a folder changes](#moving-files-when-a-folder-changes)). It writes into an app's file rather than replacing it, so the file
