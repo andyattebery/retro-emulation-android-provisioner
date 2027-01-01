@@ -431,6 +431,8 @@ apps:
   being chosen is refused too: ES-DE goes to it by itself, as for a game with no media.
 - **A choice you leave out** stays as ES-DE has it. One the theme hasn't got, left from another theme, does nothing: ES-DE picks for itself.
 - **No built-in value:** reap leaves ES-DE's theme alone until you name one.
+- **What you change in ES-DE afterwards stays:** reap writes the theme and its choices the first time and when you change them here, and leaves another theme or
+  choice you picked in ES-DE since, with a note ([writing.md](writing.md#a-key-you-changed-on-the-device)).
 - **It merges through the waterfall,** so a model's profile can give one handheld another variant. A profile that names another theme starts
   the choices afresh ([configuration.md](configuration.md#merging)).
 - **A theme's language and its variant triggers** stay ES-DE's own keys, `ThemeLanguage` and `ThemeVariantTriggers`, under
@@ -512,6 +514,8 @@ Rules:
   `auto_overrides_enable`: a run that turns it on writes the files for cores and systems on the next. The two keys that decide which options
   files RetroArch reads, `global_core_options` and `game_specific_options`, count in the run that writes them.
 - **Taking a raw key out of the config** leaves the app as it is, unless a setting goes to that key.
+- **A key you change in the app afterwards** is put back by the next `apply`, but in ES-DE's `es_settings.xml`, where it is left, with a note
+  ([writing.md](writing.md#a-key-you-changed-on-the-device)).
 
 ### Finding a key
 
