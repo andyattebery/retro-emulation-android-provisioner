@@ -1,8 +1,8 @@
 # ES-DE's menus read, and `reap config keys` (piece 7)
 
 ## Status: In progress
-Started: ~2026-12-31 23:17 CST · Updated: 2026-12-31 23:23 CST
-The design, its research and ES-DE's menu files are read; the docs come next.
+Started: ~2026-12-31 23:17 CST · Updated: 2026-12-31 23:35 CST
+The docs and the plan are written; the plan's pre-flight is next.
 
 ## Goal
 
@@ -35,6 +35,13 @@ screen and menu; a menu file it doesn't parse stops the scan; a raw key's wrong 
 
 - ~2026-12-31 23:20 CST: pieces 1 and 3 are in `main`, which this branch starts at. Told piece 5's session which files this piece changes.
 - 2026-12-31 23:23 CST: read the seven menu files at v3.5.0 from a copy of reap's git cache, to plan the reader. Nothing read there was typed into reap's data.
+
+- 2026-12-31 23:35 CST: the docs are committed (`98d3d18`). The plan is written, `plans/2026-12-31-esde-menus-and-config-keys.md`: four tasks, each a diff taken from a scratch
+  clone where both suites pass (3893 passed, 1 skipped). On ES-DE's own source the reader ties 161 of the 203 keys, 36 of them with choices; the 42 left are ones no
+  menu sets. `apps scan esde` says no change after `accept`, and `--reviewed` that it reproduces the stored scan.
+- 2026-12-31 23:35 CST: 66 plausible upstream edits replayed on the real source (a script outside the repo): a choice added, taken out, commented out, in a loop, behind an `if`, by a helper, by
+  an alias; a key saved another way; rows, entries and menu files new, renamed or gone; a new macro; a new way to set a key. Each stopped the scan or was read right.
+  The first run found two holes, a choice kept in a variable that is changed after, and a row whose key had gone unseen; both stop the scan now.
 
 ## Open / blocked
 
