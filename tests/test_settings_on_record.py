@@ -504,7 +504,12 @@ def test_a_path_by_another_of_its_names_is_the_same_file(tmp_path, opened):
     b.run.state.save()
     opened.remote_files["/sdcard/ES-DE/settings/es_settings.xml"] = opened.remote_files[ES_SETTINGS]
     choose(opened, ScraperRegion="jp")
-    assert len(notes(plan_of(handheld(tmp_path, opened, config)))) == 1
+    b = handheld(tmp_path, opened, config)
+    assert len(notes(plan_of(b))) == 1
+    b = handheld(tmp_path, opened, raw(ScraperRegion="wor"))
+    apply(b)  # by the path's own name from now on
+    choose(opened, ScraperRegion="jp")
+    assert len(notes(plan_of(handheld(tmp_path, opened, raw(ScraperRegion="wor"))))) == 1
 
 
 def test_a_file_reap_moves_with_its_folder_keeps_its_record(tmp_path, opened):

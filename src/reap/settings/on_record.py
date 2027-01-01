@@ -69,7 +69,7 @@ class FileKeys:
         self.work, self.there = work, doc is not None
         self.off = {named(key) for key in missing}
         mine = {where: record for where, record in records.items() if record.place == place}
-        here = [where for where in mine if alike(where) == alike(path)]
+        here = sorted((where for where in mine if alike(where) == alike(path)), key=lambda where: where != path)  # by this very name first
         absent = [where for where in mine if where not in here and not reads.exists(where)]
         at = None
         if self.there or unread:  # its own record, or, for a file that moved, the last made of those whose file isn't where it was
