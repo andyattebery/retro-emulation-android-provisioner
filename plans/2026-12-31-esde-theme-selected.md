@@ -2,6 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development to implement this plan task by task.
 
+**Status:** built on 2026-12-31 as written. The review's fixes came after, in a commit of their own (`tasks/2026-12-31-esde-theme-selected.md`), so
+the blocks below are not the last word on `themes.py`, `theme.py`, the scanner and their tests.
+
 **Goal:** `apps.esde.theme` chooses the theme ES-DE uses and its five looks, for a theme that is on the handheld.
 
 **Architecture:** ES-DE's scanner stores where its themes are and what its source says of them. One reader of a theme's
@@ -58,10 +61,10 @@ aspect_ratios, transitions, suppressed_transitions)` with `takes(choice, words) 
 -> bool`; `ThemeWords(own_transitions, view_changes, font_sizes, aspect_ratios)`; `Themes(fallback, passed_over, words, list_, bundled)`; `read_capabilities(text, words) -> Theme`, which raises
 `UnreadableTheme`; `theme_line(themes, key, value) -> str | None`; `theme_item(name) -> str`; `Facts.themes: Themes | None`
 
-- [ ] **Step 1:** apply the block's `tests/` files. `uv run --isolated --python 3.13 pytest -q tests/test_appdata_themes.py tests/test_scan_compare.py`
+- [x] **Step 1:** apply the block's `tests/` files. `uv run --isolated --python 3.13 pytest -q tests/test_appdata_themes.py tests/test_scan_compare.py`
   fails to import the new names.
-- [ ] **Step 2:** apply the rest. The same command passes.
-- [ ] **Step 3:** both suites pass, then commit: `A stored scan can hold a frontend's themes, and reap reads what a theme declares`
+- [x] **Step 2:** apply the rest. The same command passes.
+- [x] **Step 3:** both suites pass, then commit: `A stored scan can hold a frontend's themes, and reap reads what a theme declares`
 
 `````diff
 diff --git a/src/reap/appdata/__init__.py b/src/reap/appdata/__init__.py
@@ -586,12 +589,12 @@ index 1623b99..ac5f959 100644
 
 **Consumes:** Task 1's `Themes`, `ThemeWords`, `read_capabilities`, `theme_item`. **Produces:** the places `themes` and `downloaded_themes`, and `themes`, in ES-DE's stored scan
 
-- [ ] **Step 1:** apply the block's `tests/` files. `uv run --isolated --python 3.13 pytest -q tests/test_scan_esde.py` fails.
-- [ ] **Step 2:** apply `src/reap/scan/apps/esde.py` only. The same command passes.
-- [ ] **Step 3:** generate the stored scan, never by hand: `uv run reap-scan apps accept esde` prints `esde: accepted v3.5.0 (50e4b60): 204 keys in 8
+- [x] **Step 1:** apply the block's `tests/` files. `uv run --isolated --python 3.13 pytest -q tests/test_scan_esde.py` fails.
+- [x] **Step 2:** apply `src/reap/scan/apps/esde.py` only. The same command passes.
+- [x] **Step 3:** generate the stored scan, never by hand: `uv run reap-scan apps accept esde` prints `esde: accepted v3.5.0 (50e4b60): 204 keys in 8
   places`. `git diff` of `esde.scan.json` is the block's. `esde.yaml` doesn't change. `uv run reap-scan apps scan esde` says `No change.`, and with
   `--reviewed` `reproduces the stored scan`.
-- [ ] **Step 4:** both suites pass, then commit: `ES-DE's scanner reads where its themes are, and what each one in its source declares`
+- [x] **Step 4:** both suites pass, then commit: `ES-DE's scanner reads where its themes are, and what each one in its source declares`
 
 `````diff
 diff --git a/src/reap/data/apps/esde.scan.json b/src/reap/data/apps/esde.scan.json
@@ -1057,9 +1060,9 @@ index 6d99072..9ae6d51 100644
 
 **Consumes:** `THEME_CHOICES`, `Facts.themes`. **Produces:** `ThemeKeys(file, name, choices, folders, describes, by_hand)` from `reap.appdata`; `Mapping.theme`
 
-- [ ] **Step 1:** apply the block's `tests/` files. `uv run --isolated --python 3.13 pytest -q tests/test_appdata_theme_block.py` fails.
-- [ ] **Step 2:** apply the rest. The same command passes.
-- [ ] **Step 3:** both suites pass, then commit: `ES-DE's mapping says which keys take its theme, and they are no raw keys`
+- [x] **Step 1:** apply the block's `tests/` files. `uv run --isolated --python 3.13 pytest -q tests/test_appdata_theme_block.py` fails.
+- [x] **Step 2:** apply the rest. The same command passes.
+- [x] **Step 3:** both suites pass, then commit: `ES-DE's mapping says which keys take its theme, and they are no raw keys`
 
 `````diff
 diff --git a/src/reap/appdata/__init__.py b/src/reap/appdata/__init__.py
@@ -1341,9 +1344,9 @@ index 0000000..0971333
 
 **Consumes:** `theme_line`, `THEME_CHOICES`, `Mapping.theme`. **Produces:** `run.values["apps"][app]["theme"]`, a map of text with a `name` wherever it holds anything
 
-- [ ] **Step 1:** apply the block's `tests/` files. `uv run --isolated --python 3.13 pytest -q tests/test_validate.py tests/test_merge.py`: three of the four new tests fail; the one on raw keys passes already, by Task 3.
-- [ ] **Step 2:** apply the rest. The same command passes.
-- [ ] **Step 3:** both suites pass, then commit: `A config can name ES-DE's theme and its choices`
+- [x] **Step 1:** apply the block's `tests/` files. `uv run --isolated --python 3.13 pytest -q tests/test_validate.py tests/test_merge.py`: three of the four new tests fail; the one on raw keys passes already, by Task 3.
+- [x] **Step 2:** apply the rest. The same command passes.
+- [x] **Step 3:** both suites pass, then commit: `A config can name ES-DE's theme and its choices`
 
 `````diff
 diff --git a/src/reap/config/merge.py b/src/reap/config/merge.py
@@ -1525,9 +1528,9 @@ index a8f0bbe..33bf436 100644
 
 **Consumes:** `ThemeKeys`, `Themes`, `read_capabilities`, `Reads`. **Produces:** `theme_wanted(reads, keys, given) -> ThemeWanted(items, problems)`; `only_planned(files, planned) -> (files, what was left out)`
 
-- [ ] **Step 1:** apply the block's `tests/` files. `uv run --isolated --python 3.13 pytest -q tests/test_settings_theme.py` fails.
-- [ ] **Step 2:** apply the rest. The same command passes.
-- [ ] **Step 3:** both suites pass, then commit: `reap chooses ES-DE's theme and its looks once the theme is on the device`
+- [x] **Step 1:** apply the block's `tests/` files. `uv run --isolated --python 3.13 pytest -q tests/test_settings_theme.py` fails.
+- [x] **Step 2:** apply the rest. The same command passes.
+- [x] **Step 3:** both suites pass, then commit: `reap chooses ES-DE's theme and its looks once the theme is on the device`
 
 `````diff
 diff --git a/src/reap/settings/step.py b/src/reap/settings/step.py

@@ -1,8 +1,8 @@
 # ES-DE's theme, selected (piece 3)
 
-## Status: In progress
-Started: 2026-12-31 21:45 CST · Updated: 2026-12-31 22:14 CST
-The plan is corrected after its pre-flight; the build is next.
+## Status: Done
+Started: 2026-12-31 21:45 CST · Updated: 2026-12-31 22:26 CST
+Built, reviewed and fixed on `claude/vibrant-pascal-dee0c1`; the orchestration session merges it. No handheld has shown it (checks 77 and 78).
 
 ## Goal
 
@@ -54,6 +54,29 @@ handheld. Pieces 4 (kept on the device), 5 (copied), 6 (fetched) and 7 (menus) a
   I then broke 24 lines of the new code one at a time; the tests notice 23. The one they miss narrows the third fix to the theme's keys.
   The corrected code: 3730 passed, 1 skipped on both.
 
+- 2026-12-31 22:26 CST: **built** by one Opus agent, five commits (`5e1f1e1` to `c28993c`), each equal to the plan's diff. Then a fresh Opus reviewer, given the
+  design and the branch and not this file's reasons for the findings below, returned five. Each was checked against ES-DE's source:
+  1. a variant with no `<selectable>` was taken as one you may choose; ES-DE starts a variant as not selectable (`ThemeData.h:160-163`) and a
+     transition profile as selectable. Fixed, and the scanner checks both words;
+  2. `writing.md` said nothing is said of the theme while the data folder is to be picked; that is so only once its files are in the new folder.
+     The text is fixed;
+  3. `settings.md` said a choice the theme hasn't got makes ES-DE use the theme's first, which is wrong for the aspect ratio and the transitions.
+     The text is fixed;
+  4. `aspect_ratio: automatic` was taken for a theme that declares no aspect ratio, where ES-DE offers and saves `none`. It is a problem line now. The
+     design says the choice takes `automatic`, without this exception;
+  5. this file and the backlog were behind. Done.
+  Both suites after the fixes: 3739 passed, 1 skipped. `reap-scan apps scan esde` says no change, and `--reviewed` that it reproduces the stored scan.
+- 2026-12-31 22:26 CST: **`reap plan`, `apply` and `by-hand` through the real command line** on the simulated device, with ES-DE in `extra-apks/` and Slate's own
+  `capabilities.xml` from ES-DE's source:
+
+  | the device | `plan` | `apply` | afterwards |
+  |---|---|---|---|
+  | the theme there | four keys, old -> new | writes them, exit 0 | a second `plan` says nothing to do |
+  | the theme absent | the download as by hand, a note that its settings wait; exit 2 | writes nothing of it; exit 2 | once it is downloaded, `apply` writes its two keys, and `plan` is quiet |
+  | `variant: withVideo` | a problem with the theme's two names; the name and the colour scheme listed; exit 1 | fails that one, writes the other two; exit 1 | the problem stays until the config is right |
+  | ES-DE never opened | the install, the ROM folder to pick and the download; exit 2 | installs, asks you to open ES-DE once; exit 2 | with the folders chosen and the theme downloaded, one `apply` writes both keys |
+  | no ES-DE, none to install | nothing to do | nothing to do | |
+
 ### Backlog lines on these files (the pre-flight's list, by line at `395e85b`)
 
 - **Settled, and leave:** 199-200 (piece 3's own reminder), 696-697 (the themes folder recorded only in a task file), and of 201-203 the check of which
@@ -67,4 +90,13 @@ handheld. Pieces 4 (kept on the device), 5 (copied), 6 (fetched) and 7 (menus) a
 
 ## Open / blocked
 
-- Nothing.
+- On a handheld, and not done here: checks 77 (a read: which themes folders adb lists, and which themes ship) and 78 (ES-DE keeps the theme and the looks reap
+  wrote) in `docs/topics/devices.md`.
+- Leftovers are in `tasks/backlog.md`: two lines under "Waits on a named plan", one under "Anyone, when passing".
+
+## Summary of the finished work
+
+- **Names:** `theme`, `name` and the five choices are the same words in the config, the mapping, `THEME_CHOICES` and the docs.
+- **Structure:** the facts and the one reader are in `reap.appdata`, the device part in `settings/theme.py`; no code outside the scanner names ES-DE.
+- **Leftovers:** none in the code. The plan's diffs are as built; the review's fixes are the commit after them.
+- **Goal:** each line of row 3 is built, and nothing of pieces 4 to 7.
