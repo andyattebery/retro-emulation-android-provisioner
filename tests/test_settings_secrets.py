@@ -248,6 +248,14 @@ def workspace(folder, keys, **named):
     return folder
 
 
+def account(folder, parts, **named):
+    """A workspace that names the account alone: `parts` by name, each where its value is."""
+    workspace(folder, {}, **named)
+    (folder / "config.yaml").write_text(
+        f"accounts: {{screenscraper: {json.dumps(parts)}}}\napps: {{obtainium: {{install: false}}, esde: {{install: true}}}}\n", encoding="utf-8")
+    return folder
+
+
 def reap(folder, dev, *args):
     """A command's exit code and all it printed, tracebacks of a crash included."""
     web = FakeWeb({
@@ -289,6 +297,25 @@ def test_a_secret_shows_nowhere_on_its_way_to_the_app(tmp_path, monkeypatch):
     assert not [path for path in dev.remote_files if path.endswith(".reap-tmp")] and not list((folder / "var/tmp").iterdir())
 
 
+def test_an_account_shows_nowhere_on_its_way_to_the_app_and_then_is_quiet(tmp_path, monkeypatch):
+    folder, dev = account(tmp_path / "ws", {"username": "secret:name", "password": "env:REAP_TEST_PASSWORD"}, name=f"{MARK}name"), Handheld()
+    monkeypatch.setenv("REAP_TEST_PASSWORD", f"{MARK}<&>")
+    assert reap(folder, dev, "apply", "--yes")[0] == 0
+    dev.remote_files[ES_SETTINGS] = ES.encode()  # an account typed in on the device since
+    said = [reap(folder, dev, *args) for args in (["config", "show"], ["plan"], ["by-hand"], ["apply", "--yes"], ["plan"], ["doctor"])]
+    shown, planned_, _asked, applied, again, doctor = said
+    assert "accounts.screenscraper.username" in shown[1] and "secret:name" in shown[1] and "env:REAP_TEST_PASSWORD" in shown[1]
+    for name in ("Username", "Password"):
+        assert f"Scraper{name}ScreenScraper   (another) -> (secret)   (accounts.screenscraper)" in planned_[1]
+    assert applied[0] == 0 and "esde: wrote 2 keys in es_settings.xml" in applied[1] and again[0] == 0 and "Scraper" not in again[1]
+    written = dev.remote_files[ES_SETTINGS].decode()
+    assert f'value="{MARK}name"' in written and f'value="{MARK}&lt;&amp;&gt;"' in written and THEIRS not in written
+    assert "ok    secrets: 2 named in your config; 1 in" in doctor[1]
+    original = (folder / "var/devices/HAND0001/originals" / ESDE / ES_SETTINGS.lstrip("/")).read_text()
+    assert original == ES.replace(THEIRS, "")
+    assert leaks(folder, dev, *(text for _code, text in said)) == []
+
+
 def breaking(monkeypatch, dev, folder, what):
     """One thing gone wrong, each at a point where a secret is at hand."""
     def fails(command):
@@ -317,12 +344,17 @@ def breaking(monkeypatch, dev, folder, what):
         subprocess.run(["git", "init", "-q", str(folder)], check=True)
 
 
+@pytest.mark.parametrize("how", ["raw", "account"])
 @pytest.mark.parametrize("what", [
     "cp", "rm", "push", "a file changed by something else", "a line reap can't follow", "config.yaml", "a value in config.yaml", "secrets.yaml",
     "a line break", "git",
 ])
-def test_a_secret_shows_nowhere_when_something_goes_wrong(tmp_path, monkeypatch, what):
-    folder, dev = workspace(tmp_path / "ws", KEYS, name=MARK), Handheld()
+def test_a_secret_shows_nowhere_when_something_goes_wrong(tmp_path, monkeypatch, what, how):
+    if how == "account":
+        folder = account(tmp_path / "ws", {"username": "secret:name", "password": "env:REAP_TEST_PASSWORD"}, name=MARK)
+    else:
+        folder = workspace(tmp_path / "ws", KEYS, name=MARK)
+    dev = Handheld()
     monkeypatch.setenv("REAP_TEST_PASSWORD", MARK)
     reap(folder, dev, "apply", "--yes")
     dev.remote_files[ES_SETTINGS] = ES.encode()

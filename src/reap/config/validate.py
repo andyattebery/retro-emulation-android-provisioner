@@ -34,12 +34,12 @@ from reap.appdata import (
 from reap.config.library import KINDS, STORAGES, command_words, library_of
 from reap.config.match import match_tier
 from reap.config.options import options_of, owner, running_core
-from reap.config.secrets import SECRET_KEYS, secret_problem, without_tokens
+from reap.config.secrets import NONE, SECRET_KEYS, secret_problem, without_tokens
 from reap.errors import ConfigError
 
 TOP_KEYS = (
     "pack", "chipsets", "system_set", "systems", "apps", "cores", "extra_apks", "obtainium", "updates", "device", "settings",
-    "shaders", "library", "profiles",
+    "shaders", "library", "accounts", "profiles",
 )
 PROFILE_TOP_KEYS = tuple(k for k in TOP_KEYS if k not in ("chipsets", "profiles"))
 SECTION_KEYS = {
@@ -89,18 +89,21 @@ class _Problems:
         self.where = where
         self.items: list[str] = []
 
-    def unknown(self, path: str, key: Any, allowed: Iterable[str], moved_to: str | None = None, *, value: Any = "", quote: bool = True) -> None:
+    def unknown(
+        self, path: str, key: Any, allowed: Collection[str], moved_to: str | None = None, *, value: Any = "", quote: bool = True, also: str = "",
+    ) -> None:
         """A name reap doesn't know. YAML can take a password for one, or for the end of one, after a slip with a colon, so it's shown only where
-        it has a `value`, holds no `:` or `=`, and the caller lets it be `quote`d (docs/topics/configuration.md#secrets)."""
+        it has a `value`, holds no `:` or `=`, and the caller lets it be `quote`d (docs/topics/configuration.md#secrets). `also` ends the message."""
         if _SLIPPED.search(str(key)):
             name = _SLIPPED.split(str(key), maxsplit=1)[0].strip()
-            self.items.append(f"{path}: `{name}` needs a colon and a space after it, and then its value{_hint(name, allowed)}")
+            shown = f"`{name}`" if quote or name in allowed else "a name"
+            self.items.append(f"{path}: {shown} needs a colon and a space after it, and then its value{_hint(name, allowed)}{also}")
             return
         hint = f" (did you mean `{moved_to}`?)" if moved_to else _hint(key, allowed)
         if quote and value is not None:
-            self.items.append(f"{path}: unknown key `{key}`{hint}")
+            self.items.append(f"{path}: unknown key `{key}`{hint}{also}")
         else:
-            self.items.append(f"{path}: an unknown key{' with nothing after it' if value is None else ''}{hint}")
+            self.items.append(f"{path}: an unknown key{' with nothing after it' if value is None else ''}{hint}{also}")
 
     def add(self, message: str) -> None:
         self.items.append(message)
@@ -151,6 +154,8 @@ def _check_layer(data, prefix, problems, *, user, system_ids, system_sets, top, 
             _check_shaders(value, path, problems)
         elif key == "library":
             _check_library(value, path, problems)
+        elif key == "accounts":
+            _check_accounts(value, path, problems, apps)
         else:
             _check_profiles(value, path, problems, user=user, system_ids=system_ids, system_sets=system_sets, settings=settings, apps=apps)
 
@@ -202,6 +207,34 @@ def _check_library(value, path, problems) -> None:
                     problems.unknown(here, storage, STORAGES)
                 elif isinstance(gb, bool) or not isinstance(gb, (int, float)) or not 0 <= gb < math.inf:
                     problems.add(f"{here}.{storage}: expected a number of GB, 0 or more, not {gb!r}")
+
+
+def _check_accounts(value, path, problems, apps) -> None:
+    """A tier's `accounts:` (docs/topics/settings.md#accounts): each one some app's mapping has a block for, with every part that names,
+    each a secret's form. A tier gives an account whole, so no merge can put one account's user name with another's password. A name reap
+    doesn't know is never quoted: after a slip with an indent or a colon it may be the password."""
+    if not isinstance(value, dict):
+        problems.add(f"{path}: expected a map")
+        return
+    known = apps.accounts()
+    for name, parts in value.items():
+        if name not in known:
+            listed = f"; the accounts reap knows: {', '.join(known)}"
+            problems.unknown(path, name, known, value=parts, quote=False, also=listed)
+            continue
+        here, needed = f"{path}.{name}", known[name]
+        if not isinstance(parts, dict):
+            problems.add(f"{here}: expected a map with {' and '.join(needed)}")
+            continue
+        for part, given in parts.items():
+            if part not in needed:
+                problems.unknown(here, part, needed, value=given, quote=False, also=f"; it takes {' and '.join(needed)}")
+            elif (message := secret_problem(given)) is not None:
+                problems.add(f"{here}.{part}: {message}")
+        if lacking := [part for part in needed if part not in parts]:
+            problems.add(f"{here}: needs {' and '.join(lacking)} too: an account has every part, in each tier that names it")
+        elif len({parts[part] == NONE for part in needed}) > 1:
+            problems.add(f"{here}: `none` goes for every part of an account, or for no part")
 
 
 def _check_system_library(value, path, problems) -> None:

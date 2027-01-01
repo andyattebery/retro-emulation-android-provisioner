@@ -82,7 +82,7 @@ What `plan` prints for the step, in the column style of every step (an action, t
   `ControlMapping/Pause`), and the value in the file, or `(absent)`, then the wanted value. A secret key
   prints [what reap may say of it](#secrets). A file of a core, a folder or a system shows as the last two parts of its
   path, which tell it from the others of its kind: `Snes9x/Snes9x.cfg`, `psx/gamelist.xml`. A value a rule worked out has
-  the rule's reason after it: `'false' -> 'true'   (4x is 93.4% of the screen)`, and an app's own key the line of your config it is from:
+  the rule's reason after it: `'false' -> 'true'   (4x is 93.4% of the screen)`, and an app's own key or an account's the line of your config it is from:
   `(apps.retroarch.raw)`. A shader preset's lines are in
   [RetroArch's shader presets](#retroarchs-shader-presets), and a core's options' in [RetroArch's core options
   files](#retroarchs-core-options-files).
@@ -308,7 +308,7 @@ A secret key's value is looked up by the name your config gives it ([configurati
 with what the app has, and says only this:
 
 ```
-  set              esde           es_settings.xml          ScraperPasswordScreenScraper   (another) -> (secret)   (apps.esde.raw)
+  set              esde           es_settings.xml          ScraperPasswordScreenScraper   (another) -> (secret)   (accounts.screenscraper)
 ```
 
 | on the left | the app has |
@@ -345,6 +345,32 @@ with what the app has, and says only this:
 For an app whose file reap can't read, there is one way to tell whether a secret is the one reap last handed over: a salted, slow
 hash (`reap.secrets`). Nothing uses it yet. A random token can't be got back from it, but a short password could be guessed by someone
 who has the hash.
+
+### An account
+
+An account your config names ([settings.md](settings.md#accounts)) goes into the keys that the `accounts` block of each app's mapping
+gives its parts ([scanning.md](scanning.md#appyaml-the-mapping)). ScreenScraper's goes into two of ES-DE's `es_settings.xml`:
+
+```
+  set              esde           es_settings.xml          ScraperUsernameScreenScraper   (absent) -> (secret)   (accounts.screenscraper)
+  set              esde           es_settings.xml          ScraperPasswordScreenScraper   (another) -> (secret)   (accounts.screenscraper)
+```
+
+Each is a secret key like any other ([Secrets](#secrets)), so what the app has already is told from yours in the same way:
+
+- **An account typed in the app, and none in your config,** or `none`: reap leaves it.
+- **The same one in both:** nothing is listed.
+- **Another in your config:** `plan` lists it and `apply` writes yours, on every run where the two differ. So one you type in the app later is
+  replaced at the next `apply`.
+- **The original reap keeps** of the file has the account's values emptied.
+
+And for an account alone:
+
+- **No half of it:** where a part can't be looked up, or the file can't hold it, the problem names the part, `esde: accounts.screenscraper.password:
+  secrets.yaml has no screenscraper_password`, and no part is written. The app's other keys are.
+- **Over it goes the app's own key** from your config: neither `plan` nor `apply` looks that part up, and `plan` notes `esde accounts.screenscraper: apps.esde.raw sets
+  ScraperUsernameScreenScraper instead`. That key is written even where the account's other part can't be had. One that says `none`, or that can't be
+  looked up itself, keeps the whole account back, since the app would have one account's name and another's password; for `none`, a note says so.
 
 ### What is yours to do
 

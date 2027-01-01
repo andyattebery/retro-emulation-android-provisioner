@@ -150,7 +150,7 @@ reap validates each tier and each device's merged result before doing anything:
 - **A value without quotes stays on one line.** YAML would join the next line to it where that is indented further, and a key with no
   space after its colon would vanish into the value above it.
 - **A name reap doesn't know** is shown only where it has a value and holds no `:` or `=`: after a slip with a colon, YAML takes a password
-  for a name, or for the end of one.
+  for a name, or for the end of one. Under `accounts:` it is never shown. The message gives the closest name reap knows.
 - **One of GitHub's tokens,** told by how it starts (`ghp_`, `github_pat_`), is taken out of each of these errors, wherever a slip has put it.
 - **Types:** a true/false value must be `true` or `false`. These must be text, so quote one that
   YAML would read as a number: the names of apps, cores and chipset families, a profile's `name`,
@@ -231,6 +231,9 @@ reap validates each tier and each device's merged result before doing anything:
   ([settings.md](settings.md#es-des-theme)). In each tier it holds only `name`, `variant`, `color_scheme`, `font_size`, `aspect_ratio` and
   `transitions`, each text, so quote an aspect ratio; `name` is a folder's name, not a path, and not one the app passes over. Once the
   tiers merge, a choice needs a `name`. Whether the theme has the choice is checked against the theme, in `plan`.
+- **An account:** `accounts.<name>` is one an app's mapping has a block for, and a name none has is refused with the ones there are
+  ([settings.md](settings.md#accounts)). In each tier that names it, it has every part the mappings name, each a secret's form
+  ([Secrets](#secrets)), and `none` goes for every part or for no part.
 - **A core's options:** `cores.<core>.options` is checked in each tier against the core's stored options, and
   `systems.<system>.options`, once the tiers merge, against those of the core the system then runs on
   ([settings.md](settings.md#a-cores-options)). So a mistake in a system's options, in a profile that matches no connected device, shows only
@@ -282,13 +285,14 @@ apps:
 retroachievements_name: example
 ```
 
-- **Which keys are secret:** each key under `apps.<app>.raw` that the app's stored scan marks `secret`
-  ([scanning.md](scanning.md#the-two-files-for-each-app)), which are passwords, tokens, stream keys, user names, and a few nicknames; and `obtainium.github_token`
-  ([obtainium.md](obtainium.md#your-github-token)).
+- **Which keys are secret:** each part of an [account](settings.md#accounts); each key under `apps.<app>.raw` that the app's stored scan marks
+  `secret` ([scanning.md](scanning.md#the-two-files-for-each-app)), which are passwords, tokens, stream keys, user names, and a few nicknames; and
+  `obtainium.github_token` ([obtainium.md](obtainium.md#your-github-token)).
 - **A value typed there is refused** when the config loads. The message names the key and the forms, and never the value. So is one of GitHub's tokens after
   `secret:`, `env:` or `command:`.
 - **There is no space after the first colon:** YAML reads `secret: name` as a map. Quote a command line that holds `: ` or ` #`.
-- **They merge like any value,** so a profile for one serial can name another account, or `none` where a lower tier names one.
+- **They merge like any value,** so a profile for one serial can name another secret, or `none` where a lower tier names one. An account's
+  parts go together: a tier that names one gives them all.
 
 **`secrets.yaml`** is a flat map of names to text.
 
@@ -311,7 +315,7 @@ needs it. `config show` looks up nothing, and nor does any other command, but `r
 command ([cli.md](cli.md#commands)).
 
 **A secret that can't be looked up,** or that comes out empty, is a problem that names the key and where reap looked. That key isn't
-written, and the rest are. An empty value is never written: it would clear the one in the app. A value the app's file can't hold, or one with a control
+written, nor is the rest of its account where it is a part of one, and all else is. An empty value is never written: it would clear the one in the app. A value the app's file can't hold, or one with a control
 character in it, is a problem too, which names the key and the rule it breaks. A key reap can only say it can't write, such as
 melonDS's `ra_token`, is looked up nowhere, and nor is `obtainium.github_token`, which reap can't hand over yet, but by `reap doctor`.
 
@@ -356,7 +360,7 @@ config.yaml top level`. A system's that does nothing shows `(unused)`, with
 the value as YAML read it ([settings.md](settings.md#a-cores-options)), and so does a built-in one for a system where you set that option for its core.
 
 A secret key shows the name you gave it, which isn't the secret: `apps.retroarch.raw.retroarch.cfg.cheevos_password
-secret:retroachievements  config.yaml top level` ([Secrets](#secrets)).
+secret:retroachievements  config.yaml top level` ([Secrets](#secrets)). So does a part of an account.
 
 ## Key reference
 
@@ -372,6 +376,7 @@ secret:retroachievements  config.yaml top level` ([Secrets](#secrets)).
 | `systems.<system>.settings` | the keys of `settings` | none, but a shader for thirteen systems ([defaults.md](defaults.md#shaders)) | Settings for this system only ([settings.md](settings.md#overrides-for-one-app-core-or-system)). |
 | `systems.<system>.options` | map: option, value | none | The options of the core the system runs on, for this system only ([settings.md](settings.md#a-cores-options)). |
 | `systems.<system>.library.set` | a set's name, or `none` | your copy tool's own choice | Which of your library's sets of this system's games to copy; `none` for no games ([library.md](library.md#what-you-write)). |
+| `accounts.<name>.<part>` | `secret:<name>`, `env:<NAME>`, `command:<command line>` or `none` | none: each app keeps its own | An account of yours, for each app that takes it: `accounts.screenscraper` has `username` and `password` ([settings.md](settings.md#accounts)). |
 | `apps.<app>.pack_id` | string | built-in | The pack entry's `id`. |
 | `apps.<app>.package` | string | `pack_id` when that is a package name | The Android package the APK must have ([install.md](install.md#package-identity)). With no `pack_id` or `source`, the app comes only from `extra-apks/`. |
 | `apps.<app>.source` | Obtainium-format entry | built-in only | For an app that isn't in the pack. Only Obtainium itself uses it. |

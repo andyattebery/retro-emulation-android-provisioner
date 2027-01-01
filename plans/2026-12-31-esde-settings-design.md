@@ -1,8 +1,8 @@
 # Configuring ES-DE: its theme, your ScreenScraper account, and the rest: design view
 
 **Status:** proposed 2026-12-31, after one independent review ([its findings](#the-reviews-findings-and-what-became-of-each)).
-Pieces 1 (secrets by name, `tasks/2026-12-31-secrets-by-name.md`), 3 (the theme, selected,
-`tasks/2026-12-31-esde-theme-selected.md`) and 5 (the theme, copied, `tasks/2026-12-31-esde-theme-copied.md`) are built; 2, 4, 6 and 7 aren't. The user made its five decisions on 2026-12-31 ([The user's answers](#the-users-answers-2026-12-31)); each took the
+Pieces 1 (secrets by name, `tasks/2026-12-31-secrets-by-name.md`), 2 (the account, `tasks/2026-12-31-esde-account.md`), 3 (the theme, selected,
+`tasks/2026-12-31-esde-theme-selected.md`) and 5 (the theme, copied, `tasks/2026-12-31-esde-theme-copied.md`) are built; 4, 6 and 7 aren't. The user made its five decisions on 2026-12-31 ([The user's answers](#the-users-answers-2026-12-31)); each took the
 recommended answer. The user approved it for building on 2026-12-31 (20:26 CST): "Approved".
 **Facts behind it:** `tasks/2026-12-31-esde-settings-research.md` (reap's code and stored scan, ES-DE's source at v3.5.0
 by file and line, ES-DE's theme list). "Research 3" below points at its section 3.
@@ -193,7 +193,7 @@ What else can appear:
 | `by hand  esde  theme: Main menu > UI Settings > Theme downloader: download <name>` | the theme is nowhere reap can get it. Listed on every run until its folder is on the device, and pending, so `apply` exits 2 |
 | `esde: its theme's settings wait for <name> to be on the device` | a note beside that line |
 | `esde: <name> has no variant 'grid'; it has: …` | a problem; that key isn't written |
-| `esde: accounts.screenscraper: secrets.yaml has no screenscraper_password` | a problem; neither key of the account is written, the rest are |
+| `esde: accounts.screenscraper.password: secrets.yaml has no screenscraper_password` | a problem; neither key of the account is written, the rest are |
 | `record  esde  es_settings.xml  ThemeColorScheme, ScraperRegion` | with piece 4: keys that are as wanted and not on record yet; `apply` records them |
 | `esde: es_settings.xml ThemeColorScheme is 'light' on the device and 'dark' in your config; left as set on the device` | a note, with piece 4, on every run |
 

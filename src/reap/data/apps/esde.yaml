@@ -10,6 +10,10 @@ theme:
   copy_to: themes  # a file adb makes in the other, ES-DE's downloader can't change
   describes: capabilities.xml
   by_hand: Main menu > UI Settings > Theme downloader
+accounts:
+  screenscraper:
+    username: {file: es_settings.xml, key: ScraperUsernameScreenScraper}
+    password: {file: es_settings.xml, key: ScraperPasswordScreenScraper}
 settings:
   controls.layout: {route: file, file: es_settings.xml, key: InputSwapButtons, encoder: text, values: {xbox: "false", nintendo: "true"}}
   controls.on_screen: {route: file, file: es_settings.xml, key: InputTouchOverlay, encoder: text, values: {shown: "true", hidden: "false"}}

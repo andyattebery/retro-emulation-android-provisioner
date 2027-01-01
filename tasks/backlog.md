@@ -199,8 +199,6 @@ From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-w
 - 2026-12-31 esde theme selected → piece 6's plan (the theme, fetched), which has the themes at hand: read the `capabilities.xml` of each theme in ES-DE's list with
   `read_capabilities`. Only the three in ES-DE's source were, and a file ES-DE's parser takes and Python's doesn't (a repeated attribute, a second
   root) is a problem line today. (src/reap/appdata/themes.py)
-- 2026-12-31 esde-settings design → piece 2, which builds it: one device check, not in `docs/topics/devices.md` yet: ES-DE scrapes with an account reap
-  wrote. (plans/2026-12-31-esde-settings-design.md, "Device checks")
 - 2026-12-31 esde theme copied → the first theme copied to a handheld: checks 80 and 81, that ES-DE loads it and `df` prints what reap reads, and that one on a card doesn't
   slow ES-DE; and how long a real theme of some thousand files takes over adb, which nobody has timed. (docs/topics/devices.md, "Open checks")
 - 2026-12-31 esde-settings design → piece 6's plan (the theme, fetched): how reap fetches from `git.es-de.org`, where ES-DE's list keeps Modern and
@@ -1132,6 +1130,18 @@ From secrets by name, piece 1 of ES-DE's settings, 2026-12-31 (`tasks/2026-12-31
   device would stop it; the docs say not to. (src/reap/settings/kept.py)
 - 2026-12-31 secrets by name's review → anyone, if it happens to somebody: `secret:<the password itself>`, a likely misreading, is taken for a name, and the design has names printed. (src/reap/config/secrets.py)
   One of GitHub's tokens there is refused since 2026-12-31, by how it starts; a token of another shape, GitHub's old 40 hexadecimal digits included, prints as a password does.
+
+From ES-DE's account, piece 2 of its settings, 2026-12-31 (`tasks/2026-12-31-esde-account.md`):
+- 2026-12-31 esde account → whoever adds an account whose keys RetroArch's per-core files can hold too: a raw key gets a note where a core's or a system's file has another value for it, and an account's
+  key doesn't, since the step keeps only the raw ones for it. (src/reap/settings/step.py, `work.raw`)
+- 2026-12-31 esde account → anyone, if it happens to somebody: a password on the line after a bare `password:`, at no indent and with a value of its own after it, is a top-level name, and the message
+  quotes one that has a value and no `:` or `=`. From before this piece. (src/reap/config/validate.py, `_Problems.unknown`)
+- 2026-12-31 esde account's review → whoever next touches moving files: where the device refuses to remove `<file>.reap-tmp` and `--move-files` then moves the folder, the copy goes along, and `plan` doesn't
+  list it until the new folder is picked in the app. It can hold a secret. From before this piece. (src/reap/settings/kept.py, `left_on_device`)
+- 2026-12-31 esde account's review → whoever next touches ES-DE's settings format: a tab in a value is written as it is into an XML attribute, where a parser may read a space, and a numeric entity (`&#9;`) is
+  read as its text. ES-DE's own reader wasn't looked at. From before this piece. (src/reap/settings/formats.py)
+- 2026-12-31 esde account's review → whoever adds a second app to an account: the parts of an account are pooled over the mappings, so a part only one app needs is asked of every config that names it.
+  (src/reap/appdata/apps.py, `accounts`)
 
 From whether Obtainium can be configured, 2026-12-31 (`tasks/2026-12-31-obtainium-settings-research.md`):
 - 2026-12-31 obtainium-settings → the next change to the Obtainium import: clearing Obtainium's data goes unseen, though the docs say it is noticed. Obtainium adds itself to its list at its
