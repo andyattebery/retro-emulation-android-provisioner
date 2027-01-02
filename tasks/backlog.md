@@ -192,7 +192,7 @@ From the deadline review, 2026-12-25 (`tasks/2026-12-24-review-of-the-deadline-w
   (docs/topics/devices.md, "Open checks")
 
 From the review before the device sitting, 2027-01-01 (`tasks/2027-01-01-review-before-the-device-sitting.md`):
-- 2027-01-01 review before the device sitting → the orchestration session, before the sitting: the user picked three fixes on a card (2027-01-01 18:58): WatermelonDS's two by-hand lines (the review's A1, A2), Obtainium's import loop (B1), and core options held to the plan's keys, before and after the close (B2, B3). None is built. (tasks/2027-01-01-review-before-the-device-sitting.md, "The smallest fix for each serious finding")
+- 2027-01-01 review before the device sitting → the orchestration session, before the sitting: the user picked three fixes on a card (2027-01-01 18:58), of which WatermelonDS's two by-hand lines are built. Left: Obtainium's import loop (B1), and core options held to the plan's keys, before and after the close (B2, B3). (tasks/2027-01-01-review-before-the-device-sitting.md, "The smallest fix for each serious finding")
 - 2027-01-01 review before the device sitting → the user: whether removing a theme's folder should take the variant and colours chosen in ES-DE off the record, as the design's words say and the code does, or only `Theme`. (src/reap/settings/step.py:741; the review's B8)
 - 2027-01-01 review before the device sitting → the user: whether an app with legacy storage may be pointed at an SD card by path. install.md's table says read and write since `b638325`, `src/reap/access.py:24` says read only, and check 14 saw folders made and no save written. (docs/topics/install.md:224; the review's C1)
 - 2027-01-01 review before the device sitting → the user: whether `aspect_ratio: automatic` is taken for a theme that declares no aspect ratio. The design and configuration.md say always; settings.md and the code say only where it declares one, so it is a problem on every run there. (src/reap/appdata/themes.py:95-96; the review's B10)
@@ -638,6 +638,10 @@ Parked by impl-08's reviewers (2026-10-20/21), none load-bearing:
 - The beside-ROM note on `saves` is carried to `states` (melonDS's states are inside its saves place). The step
   dedupes it, so it shows on its own only when `folders.states` is set without `folders.saves`: a note about saves
   you didn't ask to move. (src/reap/settings/places.py, `_beside_rom`)
+- 2027-01-01 watermelonds-by-hand-lines: a stored key's value is put in the app's words in three places that could be one: `_by_hand`
+  (src/reap/settings/raw.py), `_in_words` (src/reap/settings/step.py) and `_shown` (src/reap/settings/places.py). step.py was another thread's then.
+- 2027-01-01 watermelonds-by-hand-lines: `hakux keeps its states in a folder reap can't see`, and PPSSPP's like it, could name the place it is
+  inside, as the DS apps' note now does ("its saves folder"). (src/reap/settings/places.py, `move` and `_chosen`)
 - `Located.looked` lists the marker search's candidates, not the grant folders `_grant` also checked for the marker.
   (src/reap/settings/places.py, `_search`)
 - 2026-10-21 impl-08 final fix wave: a place in two folders (`both`) with your folder set still gets its picker move
@@ -648,11 +652,9 @@ Parked by impl-08's reviewers (2026-10-20/21), none load-bearing:
 - 2026-10-21 impl-08 fix-write-in-place re-review: the comment in `files.py` near `rewrite`'s copy states "a file adb
   creates belongs to the shell user, which the app can't write back" without the `Android/data` scope writing.md 5.4
   now has (shared storage wasn't checked). (src/reap/settings/files.py:116-118)
-- 2026-10-21 impl-08 final re-review, left for the merge: three doc sentences overclaim the code. writing.md "Errors"
+- 2026-10-21 impl-08 final re-review, left for the merge: two doc sentences overclaim the code. writing.md "Errors"
   says reap sends `true` after a failed command, but a refused picker-folder `mkdir` and a refused read send no probe
-  (the next command or the pipeline's package read still catches a lost device); spec.md feature 14 says reap creates
-  each folder it moves a place to first, which isn't so for a `preference` move (melonDS's and WatermelonDS's
-  `states`); writing.md "Hotkeys" promises one note for a model with no controller facts, which holds for a modifier
+  (the next command or the pipeline's package read still catches a lost device); writing.md "Hotkeys" promises one note for a model with no controller facts, which holds for a modifier
   app (RetroArch) but a chords app (PPSSPP) still gets its per-action notes. Also: no test for `apply_mode`'s
   lost-device branch; "N places (a, b and c); reap changes neither" for three or more; a key move makes its folder only
   when the key changes, so a deleted folder isn't recreated; the version comparison is a plain prefix, so `1.20.45`
@@ -1026,7 +1028,7 @@ From the by-hand list and raw keys, 2026-12-25 (`tasks/2026-12-25-by-hand-list-a
 - 2026-12-25 raw-keys → the next change to the looks: the note for a look that can't load advises `apps.retroarch.settings.display.backend`, which
   does nothing where a raw `video_driver` set the value. (src/reap/settings/shaders.py)
 - 2026-12-25 raw-keys → the next change to raw keys: `plan` doesn't notice that a raw value for a private key contradicts a line that names no key:
-  melonDS's `use_rom_dir: true` against its saves pick's "first set use_rom_dir = false", and `soft_input_behaviour` against
+  melonDS's `use_rom_dir: true` against its saves pick's "first set Save next to ROM file = off", and `soft_input_behaviour` against
   `controls.on_screen`. (src/reap/settings/wanted.py, `_with_raw`)
 - 2026-12-25 raw-keys → whoever meets it: a raw key in a file the app never makes (Dolphin's `WiimoteNew.ini`, say, if a first launch leaves it out)
   opens the app and waits 30 s on every apply. Simulated only. (src/reap/settings/step.py, `_to_make`)
@@ -1205,9 +1207,6 @@ Each is a finding of tasks/2027-01-01-dress-rehearsal.md, by its number there.
   scaling there, and `auto` gives no app a resolution. The same read as the 2026-12-23 display plan 1 line.
 - 2027-01-01 dress rehearsal → anyone, when passing (finding 1): `no screen facts for this model: nothing that depends on the screen is worked out` names no setting, not even one your
   config sets, such as `display.integer_scale: true`. (src/reap/settings/step.py)
-- 2027-01-01 dress rehearsal → whoever next works on the DS apps' places (finding 3): WatermelonDS is listed `set watermelonds's save_state_location to <your states folder> in the app`, and its stored scan
-  has that key as a choice of three (`Save file directory`, `ROM directory`, `Internal directory`), which takes no folder. The saves pick beside it says `first set use_rom_dir = false in the app`, where
-  the app shows `Save next to ROM file`. Both names on screen are in the scan. (src/reap/settings/places.py, the `preference` mover and `needs`)
 - 2027-01-01 dress rehearsal → whoever next works on the library's steps (finding 4): games or system files that don't fit are a problem in the plan alone. `apply` then prints only `ok`
   lines and exits 1, and nothing at its end says that no games were copied. (src/reap/library/step.py, src/reap/commands/plan_apply.py)
 - 2027-01-01 dress rehearsal → whoever next works on the library's steps (finding 5): on a new handheld the first `apply` goes into the games' copy, hours long, with the shaders, the core options,
@@ -1224,7 +1223,6 @@ Each is a finding of tasks/2027-01-01-dress-rehearsal.md, by its number there.
 - 2027-01-01 dress rehearsal → anyone, when passing (finding 11): another card in a handheld that is set up gives a note of its own for each of 12 folders of system files that `can't be compared yet`. (src/reap/settings/system_files.py)
 
 From the review before the device sitting, 2027-01-01 (`tasks/2027-01-01-review-before-the-device-sitting.md`):
-- 2027-01-01 review before the device sitting → whoever next touches places: a `preference` mover whose stored key is a choice gets an instruction to set it to a folder (WatermelonDS's and melonDS's `save_state_location`), and a picker's `needs` are worded by key and file value (`use_rom_dir = false`), not by the label and on or off. Two tests pin the first sentence. (src/reap/settings/places.py:484-490; the review's A1, A2)
 - 2027-01-01 review before the device sitting → anyone, when passing: `tests/test_themelist.py:92` looks for the word "recursion", which Python 3.14 doesn't say; a fresh `uv run pytest` picks 3.14 where it is installed. (the review's A3)
 - 2027-01-01 review before the device sitting → the next change to reading Obtainium's list: where the only entry lacking is one Obtainium rewrites, the import is sent on every `apply` with `--reimport`, no record, or a record from before 2026-12-25; run on the fakes. Two smaller ones: an app removed is offered again by a computer that never saw it arrive, and one or two entries added by hand count as a missed import. (src/reap/obtainium/applist.py:104-138, step.py:155-157; the review's B1, B12)
 - 2027-01-01 review before the device sitting → the next change to core options: an options file is held to the plan by file, so `apply` can write an option `plan` didn't list or over a value `plan` didn't show; and after the close only ES-DE's keys are compared again, so a size RetroArch saves as it closes is written over. (src/reap/settings/step.py:805, src/reap/settings/files.py:401-405; the review's B2, B3)

@@ -57,11 +57,11 @@ def test_a_pick_still_to_make_is_told_apart_from_what_reap_cant_check(tmp_path):
     b = melonds_bench(tmp_path)
     b.step.apply(b.run, b.step.plan(b.run, b.earlier), b.earlier)
     asked = b.step.plan(b.run, b.earlier).asked
-    assert [(each.unseen, each.told) for each in asked] == [(True, True), (False, False), (False, False), (True, True)]
+    assert [(each.unseen, each.told) for each in asked] == [(True, True), (False, False), (False, False)]
     assert asked[1].text == "pick /storage/emulated/0/ROMs as melonds's roms folder"
     text = render_by_hand(DevicePlan(b.run.facts, b.run, {"settings": b.step.plan(b.run, b.earlier)}))
     marks = [line.split()[0] for line in text.splitlines() if line.startswith("  ")]
-    assert marks == ["to", "to", "check", "check"]  # what is still to do comes first
+    assert marks == ["to", "to", "check"]  # what is still to do comes first
 
 
 def test_a_first_run_that_needs_you_is_yours_to_do(tmp_path):

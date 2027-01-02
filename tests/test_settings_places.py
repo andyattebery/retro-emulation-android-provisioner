@@ -1,4 +1,5 @@
 import re
+from dataclasses import replace
 
 import pytest
 
@@ -143,11 +144,53 @@ BESIDE = "keeps saves for a game under its ROM folder beside the game"
 def test_melonds_grants_with_no_marker_match_the_wanted_folder_or_stay_unknown():
     ctx = melonds_ctx(grants=["/storage/emulated/0/ROMs", "/storage/emulated/0/Other"], exists={"/storage/emulated/0/ROMs", "/storage/emulated/0/Other"}, folders={"roms": "/storage/emulated/0/ROMs", "saves": "/storage/emulated/0/Save Files"})
     assert locate(ctx, "roms").path == "/storage/emulated/0/ROMs" and locate(ctx, "saves").how == "unknown"
-    assert move(ctx, "saves", locate(ctx, "saves"), "/storage/emulated/0/Save Files").text.startswith("pick /storage/emulated/0/Save Files as melonds's saves folder; first set use_rom_dir = false in the app")
+    assert move(ctx, "saves", locate(ctx, "saves"), "/storage/emulated/0/Save Files").text == "pick /storage/emulated/0/Save Files as melonds's saves folder; first set Save next to ROM file = off in the app"
     # use_rom_dir lives in a private file, so saves' Android/data default is never taken as where they are
     assert locate(ctx, "saves") == Located("saves", None, "primary", "unknown", f"melonds {BESIDE}; a folder it picks for the rest")
     ctx = context("watermelonds", folders={"saves": f"{STORAGE}/Save Files"})
     assert locate(ctx, "saves").note == f"watermelonds {BESIDE}; a folder it picks for the rest"
+
+
+@pytest.mark.parametrize("app", ["melonds", "watermelonds"])
+def test_a_preference_that_is_a_choice_of_the_apps_own_places_is_a_note_and_never_asks_for_a_folder(app):
+    folders = {"saves": f"{STORAGE}/Save Files", "states": f"{STORAGE}/Save States"}
+
+    def states(**more):
+        ctx = context(app, folders=folders, **more)
+        return move(ctx, "states", locate(ctx, "states"), folders["states"])
+
+    other = ", unless Save state location in the app says otherwise"
+    assert states() == Note(f"{app} keeps its states in its saves folder{other}")
+    picked = {"grants": [folders["saves"]], "exists": {folders["saves"]}}
+    assert states(**picked) == Note(f"{app} keeps its states in {folders['saves']}{other}")
+
+
+def test_a_preference_that_takes_a_folder_is_asked_for():
+    for keys in ((), (Key("prefs", ("where",), "path", label="Where"),)):
+        facts = replace(made_up(
+            prefs=Place("file", format="preferences", keys_from="own", at=(Alternative("private", "prefs.xml"),)),
+            states=Place("folder", purpose="states", at=(Alternative("app_external", "states"),), moved_by=(Mover("preference", name="where"),)),
+        ), keys=keys)
+        ctx = context("example", facts=facts)
+        got = move(ctx, "states", locate(ctx, "states"), f"{STORAGE}/Save States")
+        assert got == Instruction("folders.states", f"set example's where to {STORAGE}/Save States in the app", ref=("prefs", ("where",)) if keys else None)
+
+
+@pytest.mark.parametrize("key, is_, said", [
+    (Key("prefs", ("beside",), "bool", "true", label="Save beside the game"), "false", "Save beside the game = off"),
+    (Key("prefs", ("beside",), "bool", "false", label="Save beside the game"), "true", "Save beside the game = on"),
+    (Key("prefs", ("beside",), "enum", "a", values=(("a", "Beside it"), ("b", "In a folder")), label="Saves go"), "b", "Saves go = In a folder"),
+    (Key("prefs", ("beside",), "bool", "true"), "false", "beside = false"),  # no name on screen that reap knows
+])
+def test_what_to_set_before_a_pick_is_said_as_the_app_shows_it(key, is_, said):
+    facts = replace(made_up(
+        prefs=Place("file", format="preferences", keys_from="own", at=(Alternative("private", "prefs.xml"),)),
+        saves=Place("folder", purpose="saves", at=(Alternative("none"),), moved_by=(
+            Mover("picker", kept="private", needs=(Condition("prefs", ("beside",), is_),)),)),
+    ), keys=(key,))
+    ctx = context("example", facts=facts)
+    got = move(ctx, "saves", locate(ctx, "saves"), f"{STORAGE}/Save Files")
+    assert got.text == f"pick {STORAGE}/Save Files as example's saves folder; first set {said} in the app"
 
 
 def test_a_place_beside_the_rom_says_both_where_its_next_alternative_holds():

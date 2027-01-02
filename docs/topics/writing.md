@@ -298,8 +298,8 @@ A key under `apps.<app>.raw` ([settings.md](settings.md#an-apps-own-keys)) goes 
   keeps a settings copy of the key, the instruction goes by [what the copy shows](#reading-a-setting-back).
 - **One record for one key:** where a setting's line names the same key, or a folder's preference is that key, a raw key is recorded as that setting, so going from
   either to the other lists what to do again.
-- **A private key that a folder of yours would be set by,** such as melonDS's `save_state_location`, stands over that folder's
-  instruction.
+- **A private key that a folder of yours would be set by** stands over that folder's instruction. One that is a choice of the
+  app's own places, such as melonDS's `save_state_location`, has no such instruction: your raw value is the only step for it.
 - **Over a setting for the same key:** the setting's change, or its instruction, is dropped, and the line names it. A setting of
   yours that is dropped gets a note, `<app> <setting>: apps.<app>.raw sets <key> instead`.
 - **In a core's or a system's file:** a raw key beats a built-in setting there too, or that setting would put its own value
@@ -639,8 +639,8 @@ other place:
 | `by` | what reap does | it works when |
 |---|---|---|
 | `key` | writes your folder's path, by the file route. reap creates the folder first. On a `list` key, adding your folder to the list isn't built yet: `plan` notes it | the app can reach your folder by path: read for `roms`, read and write for the rest |
-| `picker` | an instruction: `pick <folder> as <app>'s <purpose> folder`. Where the mover `needs` a key's value first, the instruction says what to set before picking. reap creates the folder first. Where the pick is kept in the grant table or in a key it can read, it reads the pick back, and lists it on every run until the app holds the folder; one kept privately is listed once for each text | always, for a folder the picker takes ([install.md](install.md#by-volume) lists the ones it refuses); `plan` notes a refused folder instead |
-| `preference` | an instruction: `set <app>'s <preference> to <folder> in the app` | always |
+| `picker` | an instruction: `pick <folder> as <app>'s <purpose> folder`. Where the mover `needs` a key's value first, the instruction ends `; first set <label> = <value> in the app`, as the app's screen has them (melonDS's `Save next to ROM file = off`). reap creates the folder first. Where the pick is kept in the grant table or in a key it can read, it reads the pick back, and lists it on every run until the app holds the folder; one kept privately is listed once for each text | always, for a folder the picker takes ([install.md](install.md#by-volume) lists the ones it refuses); `plan` notes a refused folder instead |
+| `preference` | an instruction: `set <app>'s <preference> to <folder> in the app`. Where the preference is a choice of the app's own places, which takes no folder (melonDS's and WatermelonDS's `Save state location`), there is nothing to ask for, and `plan` notes where the place is: `<app> keeps its <purpose> in <folder>, unless <label> in the app says otherwise`. The folder is `its saves folder` until reap can tell which one that is | always |
 | `first_run` | an instruction for the app's first run: `when <app> first runs, choose <folder> as its <purpose> folder` | only while reap finds the place nowhere, which means the app hasn't run. Once it finds the place, `plan` notes that the folder can't move: reap never clears an app's data |
 | `launcher` | nothing: reap keeps the default | never |
 

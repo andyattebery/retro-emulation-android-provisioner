@@ -856,9 +856,9 @@ MELON_NONE = "apps: {melonds: {install: true, settings: {hotkeys: {modifier: non
 MELON_LINES = [
     f"  {'by hand':<16} {'melonds':<14} controls.layout: Settings > Input > Key mapping, after Clear on each of these rows: A, B, X, Y = A on the south button, B east, X west, Y north",
     f"  {'pick':<16} {'melonds':<14} pick /storage/emulated/0/ROMs as melonds's roms folder",
-    f"  {'pick':<16} {'melonds':<14} pick /storage/emulated/0/Save Files as melonds's saves folder; first set use_rom_dir = false in the app",
-    f"  {'by hand':<16} {'melonds':<14} set melonds's save_state_location to /storage/emulated/0/Save States in the app",
+    f"  {'pick':<16} {'melonds':<14} pick /storage/emulated/0/Save Files as melonds's saves folder; first set Save next to ROM file = off in the app",
 ]
+MELON_STATES = "melonds keeps its states in its saves folder, unless Save state location in the app says otherwise"
 
 
 def melonds_bench(tmp_path, config=MELON, dev=None):
@@ -877,15 +877,16 @@ def test_melonds_with_the_default_modifier_is_one_note_and_with_none_is_by_hand(
     assert not any("system files" in note for note in plan.notes)  # DS games start without any
     assert "melonds keeps saves for a game under its ROM folder beside the game; a folder it picks for the rest" in plan.notes
     assert plan.lines == MELON_LINES and plan.changes and not plan.failed
+    assert MELON_STATES in plan.notes  # a choice of three places, none of them a folder of yours: nothing to ask for
     b = melonds_bench(tmp_path / "none", MELON_NONE)
     plan = b.step.plan(b.run, b.earlier)
     by_hand = [l for l in plan.lines if l.startswith(f"  {'by hand':<16} ")]
-    assert (len(by_hand), len([l for l in plan.lines if l.startswith(f"  {'pick':<16} ")])) == (6, 2) == (6, len(plan.lines) - 6)
+    assert (len(by_hand), len([l for l in plan.lines if l.startswith(f"  {'pick':<16} ")])) == (5, 2) == (5, len(plan.lines) - 5)
     assert f"  {'by hand':<16} {'melonds':<14} hotkeys.menu: Settings > Input > Key mapping: Pause = west" in plan.lines
     outcomes = b.step.apply(b.run, plan, b.earlier)
     assert "mkdir -p /storage/emulated/0/ROMs" in b.dev.commands and "mkdir -p '/storage/emulated/0/Save Files'" in b.dev.commands
-    assert len(outcomes) == 8 and all(o.ok and o.pending for o in outcomes)
-    assert len(b.run.state.listed("melonds")) == 8
+    assert len(outcomes) == 7 and all(o.ok and o.pending for o in outcomes)
+    assert len(b.run.state.listed("melonds")) == 7
     assert b.step.plan(b.run, b.earlier).lines == MELON_LINES[1:3]  # the picks, which reap can see aren't made
     b.run.state.save()
     b = melonds_bench(tmp_path / "none", MELON_NONE.replace("modifier: none", "modifier: none, menu: north"), dev=b.dev)
@@ -942,13 +943,13 @@ def test_a_reinstalled_app_is_listed_again(tmp_path):
     again = b.step.plan(b.run, b.earlier)
     assert again.lines == MELON_LINES
     b.step.apply(b.run, again, b.earlier)
-    assert b.run.state.settings_first_install("melonds") == "2026-10-21 09:00:00" and len(b.run.state.listed("melonds")) == 4
+    assert b.run.state.settings_first_install("melonds") == "2026-10-21 09:00:00" and len(b.run.state.listed("melonds")) == 3
 
 
 def test_an_instruction_the_plan_didnt_list_is_reported_not_listed(tmp_path):
     b = melonds_bench(tmp_path)
-    for label, line in zip(("folders.roms", "folders.saves", "folders.states"), MELON_LINES[1:]):
-        b.run.state.record_listed("melonds", label, line[34:], INSTALLED)  # three of its four listed on an earlier run
+    for label, line in zip(("folders.roms", "folders.saves"), MELON_LINES[1:]):
+        b.run.state.record_listed("melonds", label, line[34:], INSTALLED)  # two of its three listed on an earlier run
     b.dev.remote_dirs.update({f"{STORAGE}/ROMs", SAVE_FILES})  # and done: both folders picked
     b.dev.grant_table = "  * UID 10130 holds:\n" + "".join(
         f"    UriPermission{{1a2b {TREE}primary%3A{folder} [user 0]}}\n" for folder in ("ROMs", "Save%20Files")
@@ -1984,7 +1985,7 @@ def test_a_pick_of_roms_made_as_told_before_gets_the_systems_folder_and_its_gran
 @pytest.mark.parametrize("app, config, picked, lines", [
     ("watermelonds", enabled("nintendo_ds"), ["ROMs"], [
         pick_line("watermelonds", f"{ROMS}/nds") + " (it has ROMs)",
-        f"  {'pick':<16} {'watermelonds':<14} pick {SAVE_FILES} as watermelonds's saves folder; first set use_rom_dir = false in the app",
+        f"  {'pick':<16} {'watermelonds':<14} pick {SAVE_FILES} as watermelonds's saves folder; first set Save next to ROM file = off in the app",
     ]),
     ("ppsspp", enabled("sony_playstation_portable") + "apps: {ppsspp: {data_folder: ROMs}}\nsettings: {folders: {saves: ROMs/gc}}\n",
      ["ROMs", "ROMs%2Fgc"], [pick_line("ppsspp", f"{ROMS}/psp") + " (it has ROMs/gc)"]),  # its saves can't move: no pick is for them
