@@ -7,8 +7,8 @@ one app's files and the rest of its work, is what the step, `scoped` and `moving
 from __future__ import annotations
 
 import shlex
-from collections.abc import Callable
-from dataclasses import dataclass, field
+from collections.abc import Callable, Collection
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from reap.appdata import Facts, Key, Mapping, find_key, same_value
@@ -41,15 +41,29 @@ def held_secret(current: str | None) -> str:
 @dataclass(frozen=True)
 class OptionsFile:
     """What a core options file has beside its changes (reap.settings.options): `records`, the value to have on record for each option once
-    the file is written, and which of them somebody `typed` for it; `before`, what each option to write counts as until then, its default where the file has no line for it; and,
+    the file is written, and which of them somebody `typed` for it; `before`, what each option to write counts as until then, its `default` where the file has no line for it;
+    `read`, what each counted as when reap read the file, or the one it starts as, which this run may change first; and,
     for a file that isn't there, what it starts as: the lines of the file at `starts_as`, where that is there when it's written, else
-    `start`."""
+    `start`, None where nothing else will do, since that file was there when reap read it. Such a file is made only to write one of the options it's `made_for`."""
 
     records: dict[str, str]
     typed: frozenset[str]
     before: dict[str, str | None]
-    start: bytes = b""
+    read: dict[str, str | None]
+    default: dict[str, str | None]
+    made_for: frozenset[str]
+    start: bytes | None = b""
     starts_as: str | None = None
+
+    def changed(self, name: str, held: str | None, wanted: str, started: bool = False) -> bool:
+        """Whether an option's value in the file, None for no line, is neither as read nor as wanted. In a file reap has just `started` as another, it may
+        also be as this run left it there."""
+        now = held if held is not None else self.default[name]
+        return now not in (self.read[name], wanted) and not (started and now == self.before[name])
+
+    def without(self, names: Collection[str]) -> OptionsFile:
+        """This, with none of `names` to go on record."""
+        return replace(self, records={name: value for name, value in self.records.items() if name not in names})
 
 
 @dataclass(frozen=True)
@@ -212,7 +226,8 @@ class AppWork:
     holds the paths of those that need nothing written: all is as the config wants. `arriving` holds the system files your library is
     about to bring, which count as there, and those that are late, which don't. `left` are the copies a stopped run left beside the app's files.
     `theme` is a theme on this computer to copy to the device before its keys are written. `kept` are the files whose keys are left once you changed them on
-    the device, with what is to become of their record."""
+    the device, with what is to become of their record. `options_left` holds the options reap leaves in each options file, by its path: you changed
+    them on the device."""
 
     key: str
     package: str
@@ -249,6 +264,7 @@ class AppWork:
     left: list[str] = field(default_factory=list)
     theme: ThemeCopy | None = None
     kept: list[KeptFile] = field(default_factory=list)
+    options_left: dict[str, set[str]] = field(default_factory=dict)
 
 
 def _lost(dev: DeviceLike) -> bool:
@@ -374,7 +390,11 @@ def _first_lines(dev: DeviceLike, file: FileWork) -> bytes:
     if file.options is None:
         return b""
     source = file.options.starts_as
-    return dev.read(source) if source is not None and dev.exists(source) else file.options.start
+    if source is not None and dev.exists(source):
+        return dev.read(source)
+    if file.options.start is None:
+        raise FormatError(f"{source} is gone since it was read; run plan again")
+    return file.options.start
 
 
 def rewrite(
@@ -387,7 +407,7 @@ def rewrite(
     it was decided on (`was`); another is a FormatError, and the file is left. A scoped file that wasn't there when the
     work was planned, and still isn't, starts empty, or a core options file as another (`_first_lines`), and is created,
     with no original to keep; one that appeared since (closing the app can write it) is read like any other. A key under the rule for what you
-    changed on the device that has another value by now than it was decided on is a FormatError, and the file is left. `writing` is
+    changed on the device, or a core's option, that has another value by now than it was decided on is a FormatError, and the file is left. `writing` is
     called just before the file itself is written: from then on a failure can leave part of it. Returns
     None when the file reads back as the bytes pushed; else what differs: the first managed key that didn't read back,
     or `bytes differ` when every one did. MissingFile and FormatError fail this file; any other DeviceError is adb
@@ -403,6 +423,10 @@ def rewrite(
         now = reads_as(doc.get(key), stored, None)
         if doc.get(key) != file.old[key] and not one_value(stored, now, was):  # the app saved it as it closed
             raise FormatError(f"{'/'.join(key)} changed on the device since it was read; run plan again")
+    for change in file.changes if file.options is not None else []:
+        (name,) = change.key
+        if file.options.changed(name, doc.get(change.key), change.value, started=created):
+            raise FormatError(f"{name} changed on the device since it was read; run plan again")
     if not created and not original.exists():
         original.parent.mkdir(parents=True, exist_ok=True)
         original.write_bytes(keep(data))

@@ -131,6 +131,20 @@ def test_a_worked_out_size_never_goes_over_one_chosen_on_the_device(tmp_path):
     assert lines(plan_of(b)) == [] and "was changed on the device ('960x720'; reap works out '1280x960')" in said(plan_of(b))[0]
 
 
+@pytest.mark.parametrize("files", [None, {N64_OPT: opt(**{SIZE: "640x480"})}])
+def test_a_size_retroarch_saves_as_it_closes_isnt_written_over(tmp_path, files):
+    b = handheld(tmp_path, config(GEN_2, systems=(N64,)), files, held=NOVA_SCREEN)
+    b.dev.on(f"am force-stop {RETROARCH}", lambda command: b.dev.remote_files.update({N64_OPT: opt(**{SIZE: "960x720"})}) or "")
+    plan = plan_of(b)
+    assert any(SIZE in line for line in lines(plan))
+    failed = [each.message for each in b.step.apply(b.run, plan, b.earlier) if not each.ok]
+    assert failed == [f"retroarch: Mupen64Plus-Next/Mupen64Plus-Next.opt: {SIZE} changed on the device since it was read; run plan again"]
+    assert b.dev.remote_files[N64_OPT] == opt(**{SIZE: "960x720"})
+    b.run.state.save()
+    plan = plan_of(again(b, config(GEN_2, systems=(N64,)), held=NOVA_SCREEN))
+    assert not any(SIZE in line for line in lines(plan)) and any(f"{SIZE} is '960x720' on the device" in note for note in plan.notes)
+
+
 def test_a_ceiling_corrected_later_changes_reaps_own_value(tmp_path):
     b = handheld(tmp_path, config(GEN_2, systems=(N64,)), held=NOVA_SCREEN)
     apply(b)

@@ -295,20 +295,201 @@ def test_a_config_that_goes_back_after_a_write_cut_off(tmp_path):
     assert lines(plan_of(b)) == [] and "is back at its default" in notes(plan_of(b))[0]
 
 
+OVERSCAN = "genesis_plus_gx_overscan"
+AGAIN = "wasn't written: changed on the device since the plan; run plan again"
+
+
 def test_an_option_changed_between_plan_and_apply_is_left_and_apply_says_so(tmp_path):
     config = genesis(own="", core="genesis_plus_gx_overscan: full")
     b = handheld(tmp_path, config, {GAME_GEAR: opt(genesis_plus_gx_overscan="disabled")})
     plan = plan_of(b)
     b.dev.remote_files[GAME_GEAR] = opt(genesis_plus_gx_overscan="top/bottom")
     outcomes = b.step.apply(b.run, plan, b.earlier)
-    assert "retroarch: Genesis Plus GX/gamegear.opt wasn't written: what is on the device changed since the plan; run plan again" in [
-        each.message for each in outcomes if not each.ok
-    ]
+    assert [each.message for each in outcomes if not each.ok] == [f"retroarch: Genesis Plus GX/gamegear.opt {OVERSCAN} {AGAIN}"]
     assert b.dev.remote_files[GAME_GEAR] == opt(genesis_plus_gx_overscan="top/bottom")
     b = handheld(tmp_path / "right", config, {GAME_GEAR: opt(genesis_plus_gx_overscan="disabled")})
     plan = plan_of(b)
     b.dev.remote_files[GAME_GEAR] = opt(genesis_plus_gx_overscan="full")  # set to what the config wants: nothing wrong
     assert all(each.ok for each in b.step.apply(b.run, plan, b.earlier) if "gamegear" in each.message)
+
+
+def carry_out(b, plan):
+    """A plan of before, carried out: what `apply` says of options files."""
+    outcomes = b.step.apply(b.run, plan, b.earlier)
+    b.run.state.save()
+    return [(each.ok, each.message) for each in outcomes if ".opt" in each.message]
+
+
+def test_an_option_plan_didnt_list_isnt_written(tmp_path):
+    b = handheld(tmp_path, gambatte(), {GAMBATTE: opt(**{COLOR: "internal", PALETTE: "GB - DMG"})})
+    plan = plan_of(b)
+    b.dev.remote_files[GAMBATTE] = opt(**{COLOR: "auto", PALETTE: "GB - DMG"})  # right when `plan` looked, and not on record yet
+    assert carry_out(b, plan) == [
+        (False, f"retroarch: Gambatte/Gambatte.opt {COLOR}: not in the plan; run plan again"),
+        (True, "retroarch: wrote 1 key in Gambatte/Gambatte.opt"),
+    ]
+    assert b.dev.remote_files[GAMBATTE] == opt(**{COLOR: "auto", PALETTE: "GB - Pocket"})
+    plan = plan_of(again(b, gambatte()))
+    assert lines(plan) == [f"set retroarch Gambatte/Gambatte.opt {COLOR} 'auto' -> 'internal'"] and notes(plan) == []
+
+
+def test_a_built_in_value_plan_didnt_list_is_listed_by_the_next(tmp_path):
+    b = handheld(tmp_path, gambatte(), {GAMBATTE: opt(**{COLOR: "internal", PALETTE: "GB - DMG"})})
+    plan = built_in(b)
+    b.dev.remote_files[GAMBATTE] = opt(**{COLOR: "disabled", PALETTE: "GB - DMG"})  # its default, and nothing is on record of it
+    assert [ok for ok, _message in carry_out(b, plan)] == [False, True]
+    plan = built_in(again(b, gambatte()))
+    assert lines(plan) == [f"set retroarch Gambatte/Gambatte.opt {COLOR} 'disabled' -> 'internal'"] and notes(plan) == []
+
+
+def test_an_option_isnt_written_over_a_value_plan_didnt_show(tmp_path):
+    b = handheld(tmp_path, gambatte(), {GAMBATTE: opt(**{COLOR: "disabled", PALETTE: "GB - DMG"})})
+    plan = plan_of(b)
+    b.dev.remote_files[GAMBATTE] = opt(**{COLOR: "disabled", PALETTE: "GB - Light"})
+    assert carry_out(b, plan) == [
+        (False, f"retroarch: Gambatte/Gambatte.opt {PALETTE} {AGAIN}"), (True, "retroarch: wrote 1 key in Gambatte/Gambatte.opt"),
+    ]
+    assert b.dev.remote_files[GAMBATTE] == opt(**{COLOR: "internal", PALETTE: "GB - Light"})
+    plan = plan_of(again(b, gambatte()))
+    assert lines(plan) == [f"set retroarch Gambatte/Gambatte.opt {PALETTE} 'GB - Light' -> 'GB - Pocket'"] and notes(plan) == []
+
+
+def test_an_option_reap_now_leaves_is_named_beside_those_it_writes(tmp_path):
+    b = handheld(tmp_path, gambatte(), {GAMBATTE: opt(**{COLOR: "disabled", PALETTE: "GB - DMG"})})
+    plan = built_in(b)  # values nobody typed: one chosen on the device is left
+    b.dev.remote_files[GAMBATTE] = opt(**{COLOR: "disabled", PALETTE: "GB - Light"})
+    assert carry_out(b, plan) == [
+        (False, f"retroarch: Gambatte/Gambatte.opt {PALETTE} {AGAIN}"), (True, "retroarch: wrote 1 key in Gambatte/Gambatte.opt"),
+    ]
+    assert b.dev.remote_files[GAMBATTE] == opt(**{COLOR: "internal", PALETTE: "GB - Light"})
+
+
+def test_an_option_set_as_wanted_since_the_plan_is_no_change(tmp_path):
+    b = handheld(tmp_path, gambatte(), {GAMBATTE: opt(**{COLOR: "disabled", PALETTE: "GB - DMG"})})
+    plan = plan_of(b)
+    b.dev.remote_files[GAMBATTE] = opt(**{COLOR: "disabled", PALETTE: "GB - Pocket"})
+    assert carry_out(b, plan) == [(True, "retroarch: wrote 1 key in Gambatte/Gambatte.opt")] and quiet(again(b, gambatte()))
+
+
+def test_a_file_retroarch_made_since_the_plan_has_its_options_written_where_they_are_as_plan_showed(tmp_path):
+    b = handheld(tmp_path, gambatte())
+    plan = plan_of(b)
+    b.dev.remote_files[GAMBATTE] = opt(**{COLOR: "auto", PALETTE: "GB - DMG"})  # one at its default, and one chosen
+    assert [ok for ok, _message in carry_out(b, plan)] == [False, True]
+    assert b.dev.remote_files[GAMBATTE] == opt(**{COLOR: "auto", PALETTE: "GB - Pocket"})
+
+
+def test_a_systems_new_file_isnt_made_over_a_value_plan_didnt_show(tmp_path):
+    config = genesis(own=f"{OVERSCAN}: full", core=f"{SPRITES}: enabled")
+    b = handheld(tmp_path, config, {GENESIS: opt(**{OVERSCAN: "disabled"})})
+    plan = plan_of(b)
+    b.dev.remote_files[GENESIS] = opt(**{OVERSCAN: "top/bottom"})  # in a Game Gear game, which goes by the core's file
+    assert carry_out(b, plan) == [
+        (False, f"retroarch: Genesis Plus GX/gamegear.opt {OVERSCAN} {AGAIN}"),
+        (True, "retroarch: wrote 1 key in Genesis Plus GX/Genesis Plus GX.opt"),
+    ]
+    assert GAME_GEAR not in b.dev.remote_files  # with nothing of its own to hold
+    assert f"gamegear.opt (new) {OVERSCAN} 'top/bottom' -> 'full'" in lines(plan_of(again(b, config)))[0]
+
+
+def test_what_is_held_back_in_the_cores_file_is_held_back_in_a_systems_new_one(tmp_path):
+    config = genesis(core=f"{OVERSCAN}: full")
+    b = handheld(tmp_path, config, {GENESIS: opt(**{OVERSCAN: "disabled"})})
+    plan = plan_of(b)
+    b.dev.remote_files[GENESIS] = opt(**{OVERSCAN: "top/bottom"})
+    assert carry_out(b, plan) == [
+        (False, f"retroarch: Genesis Plus GX/Genesis Plus GX.opt {OVERSCAN} {AGAIN}"),
+        (False, f"retroarch: Genesis Plus GX/gamegear.opt {OVERSCAN} {AGAIN}"),
+        (True, "retroarch: wrote 1 key in Genesis Plus GX/gamegear.opt"),
+    ]
+    assert b.dev.remote_files[GENESIS] == opt(**{OVERSCAN: "top/bottom"})
+    assert b.dev.remote_files[GAME_GEAR] == opt(**{OVERSCAN: "top/bottom"}) + opt(**{FILTER: "enabled"})
+    assert [line.split(".opt ")[1] for line in lines(plan_of(again(b, config)))] == [f"{OVERSCAN} 'top/bottom' -> 'full'"] * 2
+
+
+def closing_saves(b, path, **values):
+    """RetroArch saves these options as `apply` closes it."""
+    b.dev.on(f"am force-stop {RETROARCH}", lambda command: b.dev.remote_files.update({path: opt(**values)}) or "")
+
+
+def test_an_option_retroarch_saves_as_it_closes_isnt_written_over(tmp_path):
+    b = handheld(tmp_path, gambatte(), {GAMBATTE: opt(**{COLOR: "internal", PALETTE: "GB - DMG"})})
+    closing_saves(b, GAMBATTE, **{COLOR: "internal", PALETTE: "GB - Light"})
+    _plan, outcomes = apply(b)
+    assert [(each.ok, each.message) for each in outcomes] == [
+        (False, f"retroarch: Gambatte/Gambatte.opt: {PALETTE} changed on the device since it was read; run plan again"),
+    ]
+    assert b.dev.remote_files[GAMBATTE] == opt(**{COLOR: "internal", PALETTE: "GB - Light"})
+    assert not original_of(b, RETROARCH, GAMBATTE).exists() and b.run.state.data["options"] == {}
+    assert lines(plan_of(again(b, gambatte()))) == [f"set retroarch Gambatte/Gambatte.opt {PALETTE} 'GB - Light' -> 'GB - Pocket'"]
+
+
+def test_a_line_retroarch_drops_as_it_closes_is_a_change_unless_it_stood_at_the_default(tmp_path):
+    for name, held, ok in (("default", "GB - DMG", True), ("chosen", "GB - Light", False)):
+        b = handheld(tmp_path / name, gambatte(), {GAMBATTE: opt(**{COLOR: "internal", PALETTE: held})})
+        closing_saves(b, GAMBATTE, **{COLOR: "internal"})
+        assert [each.ok for each in apply(b)[1]] == [ok]
+
+
+def test_a_systems_new_file_isnt_made_over_what_retroarch_saves_in_its_cores_as_it_closes(tmp_path):
+    b = handheld(tmp_path, genesis(own=f"{OVERSCAN}: full"), {GENESIS: opt(**{OVERSCAN: "disabled"})})
+    closing_saves(b, GENESIS, **{OVERSCAN: "top/bottom"})
+    assert [each.ok for each in apply(b)[1]] == [False] and GAME_GEAR not in b.dev.remote_files
+
+
+def test_a_systems_new_file_isnt_started_from_a_cores_file_that_is_gone(tmp_path):
+    b = handheld(tmp_path, genesis(), {GENESIS: opt(**{SPRITES: "enabled"})})
+    b.dev.on(f"am force-stop {RETROARCH}", lambda command: b.dev.remote_files.pop(GENESIS, None) and "")
+    _plan, outcomes = apply(b)
+    assert [(each.ok, each.message) for each in outcomes] == [
+        (False, f"retroarch: Genesis Plus GX/gamegear.opt: {GENESIS} is gone since it was read; run plan again"),
+    ]
+    assert GAME_GEAR not in b.dev.remote_files
+
+
+@pytest.mark.parametrize("closing", [False, True])
+def test_a_value_chosen_for_a_system_isnt_taken_for_the_one_its_cores_file_is_to_have(tmp_path, closing):
+    config = genesis(own=f"{OVERSCAN}: full", core=f"{OVERSCAN}: left/right")
+    b = handheld(tmp_path, config)
+    plan = plan_of(b)
+    assert "'left/right' -> 'full'" in lines(plan)[1]
+    if closing:
+        closing_saves(b, GAME_GEAR, **{OVERSCAN: "left/right"})
+    else:
+        b.dev.remote_files[GAME_GEAR] = opt(**{OVERSCAN: "left/right"})
+    assert sorted(ok for ok, _message in carry_out(b, plan)) == [False, True]  # the core's is written
+    assert b.dev.remote_files[GAME_GEAR] == opt(**{OVERSCAN: "left/right"})
+
+
+def test_a_systems_file_is_made_where_the_write_of_its_cores_was_refused(tmp_path):
+    """Its own value was to go over the core's new one; the core's file still has the one from before, and nobody changed that."""
+    config = genesis(own=f"{OVERSCAN}: full", core=f"{OVERSCAN}: left/right")
+    b = handheld(tmp_path, config, {GENESIS: opt(**{OVERSCAN: "top/bottom"})})
+
+    def refuse(command):
+        raise DeviceError("cp: denied")
+
+    b.dev.on(f"cp '{GENESIS}", refuse)
+    assert [each.ok for each in apply(b)[1]] == [False, True] and b.dev.remote_files[GAME_GEAR] == opt(**{OVERSCAN: "full"})
+
+
+def test_a_file_reap_no_longer_writes_to_is_refused_as_one(tmp_path):
+    b = handheld(tmp_path, gambatte())
+    plan = plan_of(b)
+    b.dev.remote_files[CFG_PATH] += b'global_core_options = "true"\n'  # every core's options in one file from now on
+    assert carry_out(b, plan) == [
+        (False, "retroarch: Gambatte/Gambatte.opt wasn't written: what is on the device changed since the plan; run plan again"),
+    ]
+    assert GAMBATTE not in b.dev.remote_files
+
+
+def test_a_listed_option_set_as_wanted_since_isnt_said_to_have_failed_for_another_that_is_left(tmp_path):
+    b = handheld(tmp_path, gambatte())
+    apply(b)
+    b = again(b, gambatte("GB - Light"))
+    plan = plan_of(b)
+    b.dev.remote_files[GAMBATTE] = opt(**{COLOR: "auto", PALETTE: "GB - Light"})  # the other one changed by you, and left
+    assert all(ok for ok, _message in carry_out(b, plan))
 
 
 def test_a_write_cut_off_before_it_was_read_back_isnt_repeated_over_a_change(tmp_path):
