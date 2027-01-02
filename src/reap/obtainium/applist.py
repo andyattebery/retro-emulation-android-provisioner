@@ -11,8 +11,9 @@ import hashlib
 import json
 import re
 from dataclasses import dataclass
-from typing import Any, Iterable
+from typing import Any, Collection, Iterable
 
+from reap.appdata import TurnsOff
 from reap.device.adb import DeviceLike
 from reap.errors import DeviceError
 from reap.pack.model import BAD_DATA
@@ -21,7 +22,11 @@ DATA = "/storage/emulated/0/Android/data"
 # An id Obtainium replaces with the package when it installs the app (`isTempId` in lib/models/app.dart).
 _PLACEHOLDER = re.compile(r"[0-9]+|[0-9a-f]{12}")
 
-Form = dict[str, Any]  # an entry as it is compared: its address, its source and each setting
+# When Obtainium last checked the app for an update. An import leaves the pack's, which has none, and every check sets it: an entry that
+# lost it since a send was imported. So it is never a difference by itself.
+CHECKED = "lastUpdateCheck"
+
+Form = dict[str, Any]  # an entry as it is compared: its address, its source and each setting; in the list's, CHECKED too
 
 
 @dataclass(frozen=True)
@@ -71,7 +76,7 @@ def parse_list(output: str) -> AppList:
         return AppList(None, "adb isn't allowed to read it")
     try:
         entries = [json.loads(line) for line in lines if line]
-        return AppList({entry["id"]: _form(entry) for entry in entries})
+        return AppList({entry["id"]: {**_form(entry), CHECKED: entry.get(CHECKED)} for entry in entries})
     except BAD_DATA:
         return AppList(None, "a file in it isn't an entry as reap knows them")
 
@@ -101,28 +106,40 @@ def form_hash(entry: dict[str, Any]) -> str:
     return _hash(_form(entry))
 
 
-def _differences(want: Form, have: Form) -> dict[str, str]:
+def _turned_off(have: Form, turns_off: TurnsOff | None) -> Form:
+    """What Obtainium turned off itself in this entry, as it does where it can't compare the installed app's version: nothing
+    while the setting that says so is on."""
+    if turns_off is None or have.get(f"settings.{turns_off.setting}") is not False:
+        return {}
+    return {f"settings.{name}": value for name, value in {turns_off.setting: False, **turns_off.with_}.items()}
+
+
+def _differences(want: Form, have: Form, turns_off: TurnsOff | None) -> dict[str, str]:
     """What the pack gives the entry and Obtainium's doesn't have, each with a hash of the pack's value."""
+    its_own = _turned_off(have, turns_off)
     return {
         key: _hash(value)
         for key, value in want.items()
-        if (key not in have or have[key] != value)
-        # Obtainium turns it off itself where it can't compare the installed app's version (`reconcileInstallStatus`).
-        and not (key == "settings.versionDetection" and value is True and have.get(key) is False)
+        if (key not in have or have[key] != value) and not (key in have and key in its_own and have[key] == its_own[key])
     }
 
 
-def lacking(entries: dict[str, dict[str, Any]], apps: dict[str, Form]) -> dict[str, dict[str, str]]:
+def lacking(
+    entries: dict[str, dict[str, Any]], apps: dict[str, Form], turns_off: TurnsOff | None, unseen: Collection[str] = ()
+) -> dict[str, dict[str, str]]:
     """The pack's entries that the list doesn't hold as the pack has them: by id, what differs, or nothing for one that
-    isn't there at all."""
+    isn't there at all. What Obtainium `turns_off` itself is no difference, but for an entry in `unseen`, whose present form
+    reap has reason to think never arrived: there the pack may have turned it on since."""
     others = [form for id, form in apps.items() if id not in entries]
     lacks = {}
     for id, entry in entries.items():
         want = _form(entry)
         if id in apps:
-            if differs := _differences(want, apps[id]):
+            if differs := _differences(want, apps[id], None if id in unseen else turns_off):
+                if apps[id][CHECKED] != entry.get(CHECKED):
+                    differs[CHECKED] = _hash(entry.get(CHECKED))
                 lacks[id] = differs
-        elif not (_PLACEHOLDER.fullmatch(id) and any(not _differences(want, form) for form in others)):
+        elif not (_PLACEHOLDER.fullmatch(id) and any(not _differences(want, form, turns_off) for form in others)):
             lacks[id] = {}
     return lacks
 
@@ -130,7 +147,7 @@ def lacking(entries: dict[str, dict[str, Any]], apps: dict[str, Form]) -> dict[s
 def has_arrived(lacked: dict[str, dict[str, str]] | None, apps: dict[str, Form]) -> bool:
     """Whether a link was imported, from what the list lacked of it as it was sent; None, when reap couldn't see, never tells.
     An import writes every entry of its link, so a few are your own doing: added by hand after a missed tap, or removed
-    after one that took."""
+    after one that took. An entry that was there before arrived once it has something of the pack's that it lacked, its last check included."""
 
     def there(id: str, differed: dict[str, str]) -> bool:
         return id in apps and (not differed or any(_hash(apps[id].get(key)) == wanted for key, wanted in differed.items()))

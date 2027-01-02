@@ -8,6 +8,7 @@ import pytest
 # even when this file runs alone (in a whole-suite run, other test files load it first).
 import reap.obtainium.step
 from reap import cli
+from reap.appdata import Apps
 from reap.errors import DeviceError
 from reap.obtainium.applist import DATA, list_script
 from reap.obtainium.link import SCRIPT
@@ -100,7 +101,13 @@ def file_of(id):
 def write(dev, app, **settings):
     """An entry as Obtainium 1.7.4 keeps it: its own settings beside the pack's, one of them a credential."""
     kept = {"about": "", "github-creds": "SECRET", "trackOnly": False, **json.loads(app.get("additionalSettings", "{}")), **settings}
-    dev.remote_files[file_of(app["id"])] = json.dumps({**app, "latestVersion": "1", "additionalSettings": json.dumps(kept)}).encode()
+    dev.remote_files[file_of(app["id"])] = json.dumps({**app, "latestVersion": "1", "additionalSettings": json.dumps(kept), "lastUpdateCheck": None}).encode()
+
+
+def checks_for_updates(dev):
+    """Obtainium's update check writes every entry again, with the time; an import leaves none, since the pack has none."""
+    for path in [path for path in dev.remote_files if path.startswith(FOLDER)]:
+        dev.remote_files[path] = json.dumps({**json.loads(dev.remote_files[path]), "lastUpdateCheck": 1_790_000_000_000_000}).encode()
 
 
 def taps(dev, apps):
@@ -518,3 +525,93 @@ def test_an_app_that_was_there_before_reap_sent_anything_is_yours_to_remove(tmp_
     assert (code, sent(dev)) == (0, APPS[1:]), text
     del dev.remote_files[file_of("org.ppsspp.ppsspp")]
     nothing_to_import(tmp_path, dev, web())
+
+
+TURNED_OFF = Apps().stored("obtainium").facts.places["app_data"].turns_off
+
+
+def turns_off(dev, apps, version="1.7.6"):
+    """Continue, and Obtainium can't compare the version of the first app: it turns the setting off, and since 1.7.6 what goes with it."""
+    taps(dev, apps)
+    write(dev, apps[0], **{TURNED_OFF.setting: False}, **(TURNED_OFF.with_ if version == "1.7.6" else {}))
+
+
+def resorts(dev, apps):
+    """Continue, and Obtainium keeps a setting of the first app otherwise than the pack has it, which no scan says it does."""
+    taps(dev, apps)
+    write(dev, apps[0], sortMethodChoice="other")
+
+
+def forgets(tmp_path, record):
+    """reap's record of the import is gone, or is one from before reap read the list back."""
+    state = DeviceState.load(state_file(tmp_path))
+    old = {key: state.data["obtainium_import"][key] for key in ("tag", "obtainium_first_install_time", "sent_at")}
+    state.data["obtainium_import"] = old if record == "old" else None
+    state.save()
+
+
+BY_CODE = [changed(APPS[0], **{TURNED_OFF.setting: True}, **{name: True for name, value in TURNED_OFF.with_.items() if value is False}), *APPS[1:]]
+
+
+@pytest.mark.parametrize("record", ["none", "old"])
+@pytest.mark.parametrize("version", ["1.7.4", "1.7.6"])
+def test_what_obtainium_turns_off_itself_brings_no_import_back(tmp_path, record, version):
+    dev, code, text = imported(tmp_path, BY_CODE, lambda dev, part: turns_off(dev, part, version))
+    assert code == 0 and "3 apps\n" in text, text
+    checks_for_updates(dev)
+    forgets(tmp_path, record)
+    nothing_to_import(tmp_path, dev, web(apps=BY_CODE))
+
+
+@pytest.mark.parametrize("record", ["none", "old"])
+def test_an_import_that_changes_nothing_reap_compares_is_listed_once_more_and_no_more(tmp_path, record):
+    dev, _code, _text = imported(tmp_path, tap=resorts)
+    checks_for_updates(dev)
+    forgets(tmp_path, record)
+    code, text = run(tmp_path, ["plan"], dev, web())
+    assert code == 2 and "1 of pack v7.19.0's 3 apps" in text and "PPSSPP" in text, text
+    dev.tap = resorts
+    code, text = run(tmp_path, ["apply", "--yes"], dev, web())
+    assert (code, sent(dev)) == (0, APPS[:1]) and "but not as the pack has them: PPSSPP" in text, text
+    nothing_to_import(tmp_path, dev, web())
+    checks_for_updates(dev)
+    nothing_to_import(tmp_path, dev, web())
+
+
+@pytest.mark.parametrize("record", ["none", "old"])
+@pytest.mark.parametrize("checked", [True, False], ids=["checked", "never-checked"])
+def test_a_missed_tap_for_such_an_import_stays_listed(tmp_path, record, checked):
+    dev, _code, _text = imported(tmp_path, tap=resorts)
+    if checked:
+        checks_for_updates(dev)
+    forgets(tmp_path, record)
+    for _time in range(2):
+        code, text = run(tmp_path, ["apply", "--yes"], dev, web())
+        assert code == 2 and "it isn't in its app list yet" in text, text
+        checks_for_updates(dev)  # which isn't an import
+        code, text = run(tmp_path, ["plan"], dev, web())
+        assert code == 2 and "but it isn't in Obtainium's app list" in reason(text), text
+
+
+def test_a_release_that_turns_on_what_obtainium_turned_off_is_listed_until_it_lands(tmp_path):
+    old = [changed(APPS[0], **{TURNED_OFF.setting: True}), *APPS[1:]]
+    dev, _code, _text = imported(tmp_path, old, turns_off)
+    checks_for_updates(dev)
+    new = web("v7.20.0", BY_CODE)
+    for _time in range(2):  # the second after a missed tap
+        code, text = run(tmp_path, ["plan"], dev, new)
+        assert code == 2 and "1 of pack v7.20.0's 3 apps" in text, text
+        code, text = run(tmp_path, ["apply", "--yes"], dev, new)
+        assert code == 2 and "it isn't in its app list yet" in text, text
+    dev.tap = turns_off  # and Obtainium still can't compare it
+    code, text = run(tmp_path, ["apply", "--yes"], dev, new)
+    assert code == 0 and "the 1 app sent from pack v7.20.0" in text, text
+    checks_for_updates(dev)
+    nothing_to_import(tmp_path, dev, new)
+
+
+def test_an_entry_from_an_older_pack_isnt_one_obtainium_turned_off(tmp_path):
+    dev, _code, _text = imported(tmp_path, [changed(BY_CODE[0], **TURNED_OFF.with_), *APPS[1:]])  # its setting is on
+    forgets(tmp_path, "none")
+    code, text = run(tmp_path, ["plan"], dev, web("v7.20.0", BY_CODE))
+    assert code == 2 and "1 of pack v7.20.0's 3 apps" in text, text

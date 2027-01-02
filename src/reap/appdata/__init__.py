@@ -102,6 +102,7 @@ from reap.appdata.scan import (
     Source,
     StoredScan,
     System,
+    TurnsOff,
     Written,
     bool_words,
     check_raw_value,

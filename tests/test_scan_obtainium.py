@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from reap.appdata import Alternative, Build, Carried, Key, Place, Read, load_mapping
+from reap.appdata import Alternative, Build, Carried, Key, Place, Read, TurnsOff, load_mapping
 from reap.appdata.common import data_dir
 from reap.errors import ScanError
 from reap.net import Http
@@ -126,6 +126,10 @@ class SettingsProvider with ChangeNotifier {
 }
 """
 TRANSFER = """\
+App prepareImportedApp(App app, String? deviceInstalledVersion) {
+  """ + obtainium.PREPARED + """
+}
+
 extension AppsProviderImportExport on AppsProvider {
   Map<String, dynamic> generateExportJSON({List<String>? appIds, int? overrideExportSettings}) {""" + obtainium.EXPORT.replace("<suffix>", "-creds") + """
   }
@@ -212,20 +216,29 @@ class App {
     'url': url,
     'additionalSettings': jsonEncode(additionalSettings),
     'overrideSource': overrideSource,
+    'lastUpdateCheck': lastUpdateCheck?.microsecondsSinceEpoch,
   };
+
+  factory App.fromJson(Map<String, dynamic> json) {
+    return App(
+      id: json['id'] as String,
+      """ + obtainium.CHECKED + """,
+    );
+  }
 }
+
+const String installedVersionMatchSetting = 'installedVersionMatch';
+const String versionDetectionSetting = 'versionDetection';
+const String useVersionCodeAsOSVersionSetting = 'useVersionCodeAsOSVersion';
 
 bool isTempId(App app) {
   """ + obtainium.PLACEHOLDER + """
 }
 
-void setInstalledVersionMatch(Map<String, dynamic> settings, InstalledVersionMatch match) {
-  settings[versionDetectionSetting] = match != InstalledVersionMatch.off;
+void setInstalledVersionMatch(Map<String, dynamic> settings, InstalledVersionMatch match) {""" + obtainium.OFF + """
 }
 
-App autoDisableVersionDetection(App app) {
-  setInstalledVersionMatch(settings, InstalledVersionMatch.off);
-  return app.copyWith(additionalSettings: settings);
+App autoDisableVersionDetection(App app) {""" + obtainium.TURN_OFF + """
 }
 """,
     obtainium.APP_SOURCE: """\
@@ -375,7 +388,8 @@ def test_each_setting_with_its_type_its_default_and_whether_it_is_secret():
 def test_the_places_and_how_the_import_is_asked_for():
     assert scan().facts.places == {
         PREFS: Place("file", format="preferences", keys_from="own", at=(Alternative("private", f"shared_prefs/{PREFS}"),)),
-        "app_data": Place("folder", at=(Alternative("app_external", "app_data"), Alternative("private", when="fallback"))),
+        "app_data": Place("folder", at=(Alternative("app_external", "app_data"), Alternative("private", when="fallback")),
+                          turns_off=TurnsOff("versionDetection", {"installedVersionMatch": "off", "useVersionCodeAsOSVersion": False})),
         "import": Place(
             "file", format="json", keys_from="carried", at=(Alternative("none"),), carries=(Carried(PREFS, ("settings",)),),
             read=Read("asked", ("Settings", "Import/export", "Obtainium import"),
@@ -478,8 +492,14 @@ def test_what_upstream_may_change_freely_is_read():
     (obtainium.LIFECYCLE, "'${(await getAppStorageDir()).path}/app_data'", "folder", "getAppsDir names no folder"),
     (obtainium.PROVIDER, "return extDir;", "return inside(extDir);", "getAppStorageDir has changed"),
     (obtainium.APP, "    'url': url,", "    'url': url, 'url': encode(url),", "toJson doesn't write url once"),
-    (obtainium.APP, "    'overrideSource': overrideSource,\n  };", "    'overrideSource': overrideSource,\n  }..remove('url');", "toJson isn't just a list of names"),
+    (obtainium.APP, "lastUpdateCheck?.microsecondsSinceEpoch,\n  };", "lastUpdateCheck?.microsecondsSinceEpoch,\n  }..remove('url');", "toJson isn't just a list of names"),
     (obtainium.APP, "jsonEncode(additionalSettings)", "additionalSettings", "the app list"),
+    (obtainium.APP, "match == InstalledVersionMatch.code", "match != InstalledVersionMatch.name", "setInstalledVersionMatch has changed"),
+    (obtainium.APP, "settings, versionDetectionSetting, versionFormat", "settings, installedVersionMatchSetting, versionFormat", "autoDisableVersionDetection has changed"),
+    (obtainium.APP, "= 'versionDetection'", "= '$prefix-detection'", "versionDetectionSetting isn't a name"),
+    (obtainium.APP, "json['lastUpdateCheck'] == null ? null", "json['lastUpdateCheck'] == null ? DateTime.now()", "the app list: `lastUpdateCheck"),
+    (obtainium.APP, "lastUpdateCheck?.microsecondsSinceEpoch", "checked", "toJson doesn't write lastUpdateCheck once"),
+    (obtainium.TRANSFER, "allowIdChange: false", "allowIdChange: false, lastUpdateCheck: now", "prepareImportedApp has changed"),
     (obtainium.APP, "{12}", "{16}", "isTempId has changed"),
     (obtainium.PUBSPEC, "1.7.6+2364", "next", "no version: line"),
     (obtainium.GRADLE, 'applicationIdSuffix = ""', 'applicationIdSuffix = ".gh"', "no normal flavour"),

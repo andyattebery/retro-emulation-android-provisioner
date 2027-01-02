@@ -243,6 +243,11 @@ three is why the app can still save over it. Left out, the app's first run makes
    512 KiB); its DSi folder holds `bios7.bin` and `bios9.bin` at 64 KiB, `firmware.bin` at 128 KiB only, and
    `nand.bin`.
 
+**What an app turns off in a folder's entries.** A folder with a file for each thing the app keeps, and no `purpose`, may have `turns_off`: a
+`setting` that the app itself turns off in an entry, and under `with` each setting it writes along with that, and the value it gives it. Only Obtainium's
+scanner gives it, for `app_data`: `{"setting": "versionDetection", "with": {"installedVersionMatch": "off", "useVersionCodeAsOSVersion": false}}`.
+reap doesn't take these for a change of yours or the pack's ([obtainium.md](obtainium.md#reading-the-list-back)).
+
 **Files per core, folder, game or system.** Some files exist once per core, once per content folder, once per
 game, or once per system: RetroArch's overrides, remaps and core options, and other emulators' per-game
 files. Such a place has:
