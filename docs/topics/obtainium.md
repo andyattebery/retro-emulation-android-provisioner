@@ -133,15 +133,26 @@ device where that was tried. That a file is written by the import, on your tap, 
 shown reap seeing it ([devices.md](devices.md#open-checks), check 62).
 
 - **What is compared:** the entry with the same id, by its address, its source and each setting the pack gives it. Obtainium adds
-  settings of its own beside them, and turns `versionDetection` off for an installed app whose versions it can't compare, so
-  neither counts as a difference. A setting ending in `-creds` can hold a credential, so reap neither compares, prints nor
+  settings of its own beside them, which don't count. A setting ending in `-creds` can hold a credential, so reap neither compares, prints nor
   records it.
+- **What Obtainium turns off itself is no difference:** for an installed app whose versions it can't compare it turns `versionDetection`
+  off, and since 1.7.6 `useVersionCodeAsOSVersion` with it. Which settings these are is in its stored scan (`turns_off` of `app_data`). While
+  `versionDetection` is on in the entry, Obtainium did no such thing, so each counts. They count too where reap has reason to think the pack's
+  present form of the entry never arrived: it arrived in another, which the pack has changed since, or a send that had to change it hasn't arrived.
 - **A placeholder id:** installing such an app in Obtainium gives its entry the package's id. So an entry under another id,
   one the pack doesn't have, stands for it when address, source and settings are all the same.
   When a later release changes such an entry, the import adds it again under the placeholder, beside the one you installed.
 - **An import that took:** as it sends a link, reap records which of its entries the list lacks. An import writes every entry of a link, so
   once at least half of those are there, the link arrived. Fewer is a missed tap: you may have added an app or two by hand.
   A file's date isn't used, because Obtainium's update check rewrites them all.
+- **An entry that was in the list before the send** counts as there once it has something of the pack's that it lacked. Its last check is one such thing:
+  Obtainium notes in each entry when it last checked the app for updates (`lastUpdateCheck`), and an import puts the pack's in its place, which is
+  none. So reap sees an import that took even where Obtainium changed the rest of the entry back at once. It names the entry as not being
+  as the pack has it, once, and doesn't send it again. By itself a last check is never a difference.
+- **What it can't see:** a tap after `apply` stopped waiting, on an entry that differs in nothing but what Obtainium changes back, once Obtainium has checked
+  for updates again; and a tap on such an entry that Obtainium has never checked. There `plan` lists the import again, and it is settled by the
+  next tap `apply` sees on an entry Obtainium has checked. reap asks again rather than take a missed tap for one that took.
+  With no record, an entry of an older pack that lacks only what Obtainium has turned off in it looks the same as one that arrived, so it isn't listed.
 - **What you change afterwards is yours:** reap records the form each entry arrived in, and doesn't send that form again. So
   an app you remove or edit in Obtainium brings no import back, and neither does what Obtainium changes itself.
 - **`--reimport` onto a list that already holds everything:** your tap changes nothing reap could see, so it says that it can't check.
@@ -178,7 +189,8 @@ after 30 days unless you choose another date there, and Obtainium doesn't say wh
 ## Its settings and its import
 
 What reap knows of Obtainium comes from its source, through a scanner ([scanning.md](scanning.md#building-or-fixing-a-scanner)), in
-`data/apps/obtainium.scan.json`. Nothing uses these facts yet: reap sets nothing in Obtainium.
+`data/apps/obtainium.scan.json`. reap sets nothing in Obtainium, so it uses only one of these facts yet: what Obtainium turns off itself in
+an app's entry ([Reading the list back](#reading-the-list-back)).
 
 - **The settings** are in private storage, which adb can't reach, so the scan lists each key with its type and its default for the
   import's sake. They go by Obtainium's own names, such as `github-creds`; in the file Flutter's preferences plugin puts `flutter.` before
@@ -190,8 +202,8 @@ What reap knows of Obtainium comes from its source, through a scanner ([scanning
   ([scanning.md](scanning.md#places)), with the labels to tap, Settings > Import/export > Obtainium import, what it says at the end,
   "Imported 84 apps + settings", and the Continue it asks for first when the file has an app that is in the list already.
 - **What reap goes by in the app list** ([Reading the list back](#reading-the-list-back)) is checked by the same scan: the folder, the file
-  named by an app's id, the entry's names reap compares, what a placeholder id looks like, and that `versionDetection` can be turned
-  off by Obtainium itself. A release whose source no longer says one stops its scan.
+  named by an app's id, the entry's names reap compares, what a placeholder id looks like, what Obtainium
+  turns off itself and how it writes it, and that an import keeps the last check the entry came with. A release whose source no longer says one stops its scan.
 
 With `apps.obtainium.raw`, which would set one of its keys, the config is refused: reap sets none of them.
 

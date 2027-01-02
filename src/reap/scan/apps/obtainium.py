@@ -34,7 +34,7 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from reap.appdata import Alternative, Build, Carried, Facts, Key, Place, Read, Scan, key_item, place_item
+from reap.appdata import Alternative, Build, Carried, Facts, Key, Place, Read, Scan, TurnsOff, key_item, place_item
 from reap.errors import ScanError
 from reap.net import Http
 from reap.scan.apps.dart import Argument, Source, tokens
@@ -281,6 +281,21 @@ WRITE = """
     }
     try { await attempt(); } on FileSystemException { cachedAppsDir = null; await attempt(); }"""
 PLACEHOLDER = "return RegExp(r'^[0-9]+$').hasMatch(app.id) || RegExp(r'^[0-9a-f]{12}$').hasMatch(app.id);"
+# What an import leaves of an entry: all it says, but for the version installed here. So its last check is the entry's own,
+# which is how reap sees an import land that changes nothing else.
+CHECKED = "lastUpdateCheck: json['lastUpdateCheck'] == null ? null : DateTime.fromMicrosecondsSinceEpoch(json['lastUpdateCheck'])"
+PREPARED = "return app.copyWith(installedVersion: resolveImportedInstalledVersion(app, deviceInstalledVersion), allowIdChange: false);"
+# What Obtainium turns off itself in an entry, which it does as it saves one (APP_LIST), and what it then writes of each.
+OFF = """
+    settings[installedVersionMatchSetting] = match.name;
+    settings[versionDetectionSetting] = match != InstalledVersionMatch.off;
+    settings[useVersionCodeAsOSVersionSetting] = match == InstalledVersionMatch.code;"""
+TURN_OFF = """
+    final settings = Map<String, dynamic>.from(app.additionalSettings);
+    setInstalledVersionMatch(settings, InstalledVersionMatch.off);
+    addAutoDisabledSettingNotice(settings, versionDetectionSetting, versionFormatMismatchReason);
+    return app.copyWith(additionalSettings: settings);"""
+TURNED_OFF, WITH_IT = "versionDetectionSetting", {"installedVersionMatchSetting": "off", "useVersionCodeAsOSVersionSetting": False}
 # The functions compared whole, and what a difference in each is about.
 SAME = (
     *((SETTINGS, name, code, "how a setting is read and written") for name, code in HELPERS.items()),
@@ -295,13 +310,14 @@ SAME = (
     (PROVIDER, "getAppStorageDir", STORAGE, "the app list"),
     (LIFECYCLE, "_writeAppJson", WRITE, "the app list"),
     (APP, "isTempId", PLACEHOLDER, "the app list"),
+    (APP, "setInstalledVersionMatch", OFF, "the app list"),
+    (APP, "autoDisableVersionDetection", TURN_OFF, "the app list"),
+    (TRANSFER, "prepareImportedApp", PREPARED, "the app list"),
 )
 
 # What else reap.obtainium.applist goes by, each in one function: (file, function, code).
 APP_LIST = (
     (LIFECYCLE, "reconcileInstallStatus", "app = autoDisableVersionDetection(app);"),
-    (APP, "autoDisableVersionDetection", "setInstalledVersionMatch(settings, InstalledVersionMatch.off);"),
-    (APP, "setInstalledVersionMatch", "settings[versionDetectionSetting] = match != InstalledVersionMatch.off;"),
 )
 # The widgets around what is tapped: each shows what it is given, and asks for no tap of its own.
 HOME_AROUND = frozenset({"CustomAppBar", "CustomScrollView", "Scrollbar", "RefreshIndicator", "GestureDetector", "Scaffold", "PopScope"})
@@ -309,7 +325,8 @@ ROW_AROUND = frozenset({"shapeCardTiles", "Column"})
 TILE_AROUND = frozenset({"ConnectedCard", "Column"})
 PAGE = ("Column", "_pushPage", "_settingsRow")  # from the import out to its row
 # The names reap reads in an app's file, each with what toJson puts there.
-ENTRY = {"id": "id", "url": "url", "overrideSource": "overrideSource", "additionalSettings": "jsonEncode ( additionalSettings )"}
+ENTRY = {"id": "id", "url": "url", "overrideSource": "overrideSource", "additionalSettings": "jsonEncode ( additionalSettings )",
+         "lastUpdateCheck": "lastUpdateCheck ?. microsecondsSinceEpoch"}
 _FOLDER = re.compile(r"'\$\{\(await getAppStorageDir\(\)\)\.path\}/([\w-]+)'")
 _EXPORTS = re.compile(r"removeWhere \( \( (?:\w+|\w+ , \w+) \) => \w+ \. endsWith \( '([^']+)' \) \)")
 # All the export does, around the one ending it leaves out of an entry's settings and of the app's.
@@ -776,12 +793,21 @@ def _says(english: dict[str, object]) -> dict[str, str]:
 # --- the app list, the build -------------------------------------------------------------------------
 
 
+def _named(app: Source, constant: str) -> str:
+    """The setting of an entry that one of the source's constants names."""
+    start = app.one(f"const String {constant} =", "the app list") + 4
+    if not (match := re.fullmatch(r"'(\w+)'", app.peek(start))) or app.peek(start + 1) != ";":
+        raise ScanError(f"{app.at(start)}: the app list: {constant} isn't a name")
+    return match[1]
+
+
 def _app_data(files: dict[str, Source], where: dict[str, str]) -> Place:
     """The folder with a file for each app, in the app's external storage, or its own where that can't be had."""
     what = "the app list"
     for path, name, code in APP_LIST:
         files[path].one(code, what, *files[path].body(name, what))
     app = files[APP]
+    app.one(CHECKED, what)
     start, end = app.body("toJson", what)
     written = [app.text(each.start, each.end) for each in app.arguments(start)] if app.tokens[start] == "{" and app.close(start) == end - 1 else []
     if not written or any(each.startswith("...") for each in written):
@@ -795,7 +821,8 @@ def _app_data(files: dict[str, Source], where: dict[str, str]) -> Place:
         if match := _FOLDER.fullmatch(lifecycle.tokens[index]):
             lifecycle.same("getAppsDir", APPS_DIR.replace("<folder>", match[1]), what)
             where[place_item("app_data")] = lifecycle.at(index)
-            return Place("folder", at=(Alternative("app_external", match[1]), Alternative("private", when="fallback")))
+            turns_off = TurnsOff(_named(app, TURNED_OFF), {_named(app, name): value for name, value in WITH_IT.items()})
+            return Place("folder", at=(Alternative("app_external", match[1]), Alternative("private", when="fallback")), turns_off=turns_off)
     raise ScanError(f"{lifecycle.at(start)}: {what}: getAppsDir names no folder this scanner reads")
 
 

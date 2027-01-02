@@ -2,7 +2,7 @@ from dataclasses import replace
 
 from reap.appdata import (
     Alternative, BiosFile, Build, Carried, Command, Facts, Input, Native, Place, Read, Scan, Key, Source, StoredScan, System, Theme, ThemeChoice, Themes,
-    ThemeWords, Written, place_item, key_item, system_item, theme_item,
+    ThemeWords, TurnsOff, Written, place_item, key_item, system_item, theme_item,
 )
 from reap.scan.compare import compare, reproduce
 
@@ -247,6 +247,15 @@ def test_when_the_app_makes_a_file_is_compared():
     assert compare("app", "v2", "c2c2c2c2", StoredScan("app", STORED.source, old.facts), new, set()).changed == [
         'place a.cfg: made null -> "on_save" (Paths.java:3)',
     ]
+
+
+def test_what_the_app_turns_off_in_an_entry_is_compared():
+    def places(**with_):
+        return {"a.cfg": FILE, "list": Place("folder", at=(Alternative("app_external", "list"),), turns_off=TurnsOff("detect", with_))}
+
+    stored = StoredScan("app", STORED.source, make_scan({"speed": ("int", "1")}, places=places()).facts)
+    (line,) = compare("app", "v2", "c2c2c2c2", stored, make_scan({"speed": ("int", "1")}, places=places(by_code=False)), set()).changed
+    assert line.startswith("place list: turns_off") and "by_code" in line
 
 
 def test_a_changed_1x_size_is_changed():

@@ -6,6 +6,7 @@ import time
 from dataclasses import dataclass
 from typing import Any
 
+from reap.appdata import Apps, TurnsOff
 from reap.config.secrets import NONE, OBTAINIUM_TOKEN
 from reap.device.facts import PackageInfo, package_info
 from reap.install.step import AppsPlan
@@ -89,6 +90,15 @@ class _Seen:
                 arrived.update(part["entries"])
         return arrived
 
+    def unseen(self, entries: dict[str, Any]) -> set[str]:
+        """The entries whose present form reap has reason to think isn't in this install's list: one that arrived in another form, which
+        the pack has changed since, and one that was otherwise in the list at a send that hasn't arrived."""
+        if not self.record or not self.list.apps or self.first_install_time != self.record.get("obtainium_first_install_time"):
+            return set()
+        sent = self.record.get("sent") or []
+        waiting = {id for number in _missing_parts(sent, self.list.apps) for id, differed in (sent[number - 1]["lacked"] or {}).items() if differed}
+        return waiting | {id for id, form in self.arrived().items() if id in entries and form != form_hash(entries[id])}
+
 
 def _look(run: DeviceRun, package: str) -> _Seen:
     record = run.state.data.get("obtainium_import")
@@ -108,6 +118,12 @@ class ObtainiumImportStep:
 
     def __init__(self, reimport: bool = False):
         self._reimport = reimport
+        self._apps = Apps()
+
+    def _turns_off(self) -> TurnsOff | None:
+        """What Obtainium turns off itself in an entry, by its stored scan."""
+        stored = self._apps.stored("obtainium")
+        return stored.facts.places["app_data"].turns_off if stored is not None else None
 
     def _reason(self, run: DeviceRun, seen: _Seen) -> str | None:
         """Why the pack is sent, the first reason that holds; None when nothing but the list itself can tell."""
@@ -132,7 +148,7 @@ class ObtainiumImportStep:
         if self._reimport or seen.list.apps is None:
             return published
         entries, arrived = pack_entries(published), seen.arrived()
-        due = [id for id in lacking(entries, seen.list.apps) if arrived.get(id) != form_hash(entries[id])]
+        due = [id for id in lacking(entries, seen.list.apps, self._turns_off(), seen.unseen(entries)) if arrived.get(id) != form_hash(entries[id])]
         return published if len(due) == len(entries) else [entries[id] for id in due]
 
     def plan(self, run: DeviceRun, earlier: dict[str, StepPlan]) -> StepPlan:
@@ -206,7 +222,7 @@ class ObtainiumImportStep:
         entries, apps = pack_entries(run.pack.published), seen.list.apps
         if apps is None and seen.list.no_folder:
             apps = {}
-        lacks = None if apps is None else lacking(entries, apps)
+        lacks = None if apps is None else lacking(entries, apps, self._turns_off(), seen.unseen(entries))
         sent = []
         for each in links:
             ids = pack_entries(each.entries)
@@ -240,7 +256,7 @@ class ObtainiumImportStep:
             which = f"{_parts(missing)} {'are' if len(missing) > 1 else 'is'}n't" if len(missing) < count else "it isn't"
             return Outcome(True, f"{message}, but {which} in its app list yet. Tap {_tap(len(missing))};"
                                  " `reap plan` lists the import until it's there", pending=True)
-        total, lacks = len(run.pack.published), lacking(entries, now.apps)
+        total, lacks = len(run.pack.published), lacking(entries, now.apps, self._turns_off())
         what = f"pack {tag}'s {total} apps" if len(entries) == total else f"the {len(entries)} app{'' if len(entries) == 1 else 's'} sent from pack {tag}"
         wrong = f", but not as the pack has them: {_names([entries[id] for id in lacks])}" if lacks else ""
         return Outcome(True, f"Obtainium has {what}{wrong}")
@@ -253,7 +269,7 @@ class ObtainiumImportStep:
             now = read_list(run.device, package)
             if now.apps is None:
                 continue
-            before, lacks = lacks, lacking(entries, now.apps)
+            before, lacks = lacks, lacking(entries, now.apps, self._turns_off())
             # Obtainium writes a link's entries side by side, so the last ones may be there a look later than the first.
             if not _missing_parts(sent, now.apps) and (not lacks or lacks == before):
                 break

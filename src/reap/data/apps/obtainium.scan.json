@@ -6,7 +6,7 @@
   "version": "1.7.6",
   "places": {
     "FlutterSharedPreferences.xml": {"kind": "file", "format": "preferences", "keys_from": "own", "at": [{"base": "private", "path": "shared_prefs/FlutterSharedPreferences.xml", "when": "always"}], "moved_by": []},
-    "app_data": {"kind": "folder", "at": [{"base": "app_external", "path": "app_data", "when": "always"}, {"base": "private", "when": "fallback"}], "moved_by": []},
+    "app_data": {"kind": "folder", "at": [{"base": "app_external", "path": "app_data", "when": "always"}, {"base": "private", "when": "fallback"}], "moved_by": [], "turns_off": {"setting": "versionDetection", "with": {"installedVersionMatch": "off", "useVersionCodeAsOSVersion": false}}},
     "import": {"kind": "file", "format": "json", "keys_from": "carried", "at": [{"base": "none", "when": "always"}], "moved_by": [], "carries": [{"file": "FlutterSharedPreferences.xml", "under": ["settings"]}], "read": {"when": "asked", "steps": ["Settings", "Import/export", "Obtainium import"], "says": {"one": "Imported {n} app + settings", "other": "Imported {n} apps + settings"}, "confirm": "Continue"}}
   },
   "input": null,

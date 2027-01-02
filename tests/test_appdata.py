@@ -44,6 +44,7 @@ from reap.appdata import (
     System,
     SystemFeed,
     SystemFiles,
+    TurnsOff,
     Written,
     check_mapping,
     check_raw_value,
@@ -549,6 +550,19 @@ def test_a_settings_copy_says_when_the_app_reads_it(tmp_path):
     assert '"read": {"when": "unset"}}' in text and "read" not in place_json(settings_copy())
     (tmp_path / "app.scan.json").write_text(text, encoding="utf-8")
     assert load_stored(tmp_path, "app") == stored
+
+
+def test_a_folder_says_what_the_app_turns_off_in_its_entries(tmp_path):
+    entries = Place("folder", at=(Alternative("app_external", "list"),), turns_off=TurnsOff("detect", {"match": "off", "by_code": False}))
+    stored = StoredScan("app", SOURCE, with_copies(list=entries))
+    (tmp_path / "app.scan.json").write_text(dump_stored(stored), encoding="utf-8")
+    assert load_stored(tmp_path, "app") == stored
+    for fields in ({"kind": "file"}, {"kind": "folder", "purpose": "saves"}):
+        with pytest.raises(ValueError, match="only a folder of the app's own entries"):
+            Place(**fields, turns_off=TurnsOff("detect"))
+    for fields, problem in ((("",), "names a setting"), (("detect", {"detect": False}), "names a setting"), (("detect", {"tries": 3}), "a switch or a text")):
+        with pytest.raises(ValueError, match=problem):
+            TurnsOff(*fields)
 
 
 def test_when_a_settings_copy_is_read_is_checked():

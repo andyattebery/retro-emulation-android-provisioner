@@ -191,6 +191,21 @@ class Read:
 
 
 @dataclass(frozen=True)
+class TurnsOff:
+    """A setting the app turns off by itself in an entry of a folder, and the value it then gives each one that goes `with` it
+    (docs/topics/scanning.md#places)."""
+
+    setting: str
+    with_: dict[str, bool | str] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        if not all(isinstance(name, str) and name for name in (self.setting, *self.with_)) or self.setting in self.with_:
+            raise ValueError("turns_off names a setting, and others that go with it")
+        if not all(isinstance(value, (bool, str)) for value in self.with_.values()):
+            raise ValueError(f"what goes with it is a switch or a text, not {self.with_!r}")
+
+
+@dataclass(frozen=True)
 class Place:
     """A folder or file the app uses and reap finds or changes (docs/topics/scanning.md#places). `made: on_save` is for an
     own config file the app's first run doesn't make, that the app does without, and that its saves replace whole: reap may
@@ -212,6 +227,7 @@ class Place:
     carries: tuple[Carried, ...] = ()
     written: Written | None = None
     read: Read | None = None
+    turns_off: TurnsOff | None = None
 
     def __post_init__(self) -> None:
         _check("kind", self.kind, KINDS)
@@ -229,6 +245,8 @@ class Place:
             raise ValueError(f"keeps_foreign must be true or false, not {self.keeps_foreign!r}")
         if self.kind == "folder" and (self.format or self.keys_from or self.scope or self.layering or self.keeps_foreign is not None):
             raise ValueError("a folder has no format, keys, keeps_foreign, scope or layering")
+        if self.turns_off is not None and (self.kind != "folder" or self.purpose is not None):
+            raise ValueError("only a folder of the app's own entries says what the app turns off in one")
         if self.kind == "file" and self.purpose is not None:
             raise ValueError("a file has no purpose")
         if self.kind == "file" and (self.format is None) != (self.keys_from is None):
@@ -563,6 +581,7 @@ def place_json(p: Place) -> dict[str, Any]:
             ("carries", [_carried_json(c) for c in p.carries] if p.carries else None),
             ("written", _written_json(p.written) if p.written is not None else None),
             ("read", _read_json(p.read) if p.read is not None else None),
+            ("turns_off", {"setting": p.turns_off.setting, "with": p.turns_off.with_} if p.turns_off is not None else None),
         ]
     )
 
@@ -683,10 +702,11 @@ def _place_from(data: dict[str, Any]) -> Place:
     moved_by = tuple(_mover_from(c) for c in data.pop("moved_by", []))
     holds = data.pop("holds", None)
     carries = tuple(_carried_from(c) for c in data.pop("carries", []))
-    written, read = data.pop("written", None), data.pop("read", None)
+    written, read, turns_off = data.pop("written", None), data.pop("read", None), data.pop("turns_off", None)
     return Place(
         **data, at=at, moved_by=moved_by, holds=tuple(_bios_file_from(h) for h in holds) if holds is not None else None,
         carries=carries, written=_written_from(written) if written is not None else None, read=_read_from(read) if read is not None else None,
+        turns_off=TurnsOff(turns_off["setting"], turns_off["with"]) if turns_off is not None else None,
     )
 
 
