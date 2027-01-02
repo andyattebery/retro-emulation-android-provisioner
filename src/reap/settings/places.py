@@ -21,7 +21,7 @@ from types import MappingProxyType
 from typing import Callable, Iterable
 
 from reap.access import Access
-from reap.appdata import Alternative, Condition, Facts, Key, Mover, Place, find_key
+from reap.appdata import Alternative, Condition, Facts, Key, Mover, Place, find_key, raw_text
 from reap.config.paths import PRIMARY, absolute, alike as _alike, plain as _plain, volume_of
 from reap.device.facts import uri_to_path
 from reap.settings.wanted import Instruction, KeyChange, Note, Scoped, join_and
@@ -464,6 +464,27 @@ def _reads_back(mover: Mover) -> bool:
     return mover.by == "picker" and mover.kept in ("grant", "key")
 
 
+def _shown(ctx: AppContext, condition: Condition) -> str:
+    """A condition on a key as the app's screen shows it, `<label> = <value>`, a switch as on or off; by the key itself where
+    the stored scan has no label for it."""
+    stored = find_key(ctx.facts, condition.file, condition.key)
+    if stored is None or stored.label is None:
+        return f"{'/'.join(condition.key)} = {condition.is_}"
+    if stored.type == "bool":
+        return f"{stored.label} = {'on' if condition.is_ == raw_text(ctx.facts, stored, True) else 'off'}"
+    return f"{stored.label} = {dict(stored.values or ()).get(condition.is_) or condition.is_}"
+
+
+def _chosen(ctx: AppContext, place: Place, located: Located, key: Key) -> str:
+    """Where the app keeps a place that `key`, a private preference, chooses among the app's own places: the folder it is in
+    here, or the place it is inside where reap can't place that. reap can't read the preference, so the note names it."""
+    alternative = _holding(ctx, place)
+    outer = ctx.facts.places.get(alternative.base) if alternative is not None else None
+    inside = f"its {outer.purpose or alternative.base} folder" if outer is not None else "a folder reap can't see"
+    where = f"{ctx.app} keeps its {place.purpose} in {located.path or inside}"
+    return f"{where}, unless {key.label or '/'.join(key.key)} in the app says otherwise"
+
+
 def _by(
     ctx: AppContext, name: str, place: Place, mover: Mover, located: Located, wanted: str, label: str
 ) -> KeyChange | Instruction | Note | None:
@@ -481,12 +502,15 @@ def _by(
     if mover.by == "picker":
         if refused := picker_refuses(ctx.app, what, wanted):
             return refused
-        needs = " and ".join(f"{'/'.join(c.key)} = {c.is_}" for c in mover.needs)
+        needs = " and ".join(_shown(ctx, condition) for condition in mover.needs)
         first = f"; first set {needs} in the app" if needs else ""
         text = f"pick {wanted} as {ctx.app}'s {what} folder{first}"
         return Instruction(label, text, folder=wanted, repeats=_reads_back(mover))
     if mover.by == "preference":
-        ref = next(((key.file, key.key) for key in ctx.facts.keys if key.key[-1] == mover.name), None)
+        stored = next((key for key in ctx.facts.keys if key.key[-1] == mover.name), None)
+        if stored is not None and stored.type == "enum":  # a choice of the app's own places, so no folder of yours
+            return Note(_chosen(ctx, place, located, stored))
+        ref = (stored.file, stored.key) if stored is not None else None
         return Instruction(label, f"set {ctx.app}'s {mover.name} to {wanted} in the app", ref=ref)
     if mover.by == "first_run":
         if located.path is None:

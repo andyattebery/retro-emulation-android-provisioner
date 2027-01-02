@@ -309,14 +309,22 @@ def test_a_private_key_reap_has_no_name_for_is_no_note_at_what_the_app_starts_wi
     ("internal_dir", f"raw {MELONDS_FILE} save_state_location: Save state location = Internal directory, in melonds's settings"),
     ("save_dir", None),  # what melonDS starts with
 ])
-def test_going_from_a_folder_to_a_raw_preference_and_back_is_a_step_each_time(tmp_path, value, step):
-    folder = "set melonds's save_state_location to /storage/emulated/0/Save States in the app"
-    dev, listed, _asked = melonds_run(tmp_path, None)
-    assert folder in listed
+def test_a_raw_preference_that_is_a_choice_is_the_only_step_for_it_and_taken_out_asks_for_nothing(tmp_path, value, step):
+    def about(got):
+        return [each for each in got if "save_state_location" in each or "Save States" in each]
+
+    dev, listed, asked = melonds_run(tmp_path, None)
+    assert about(listed + asked) == []
     _dev, listed, asked = melonds_run(tmp_path, dev, save_state_location=value)
-    (text,) = [each for each in listed if "save_state_location" in each]
-    assert text == step if step else text.startswith("raw ")
-    assert folder not in asked and folder in melonds_run(tmp_path, dev)[1]
+    assert about(listed) == about(asked) == ([step] if step else [])
+    _dev, listed, asked = melonds_run(tmp_path, dev)
+    assert about(listed + asked) == []
+
+
+def test_a_raw_preference_goes_back_to_what_the_app_starts_with_once_another_was_asked_for(tmp_path):
+    dev, _listed, _asked = melonds_run(tmp_path, None, save_state_location="internal_dir")
+    back = f"raw {MELONDS_FILE} save_state_location: Save state location = Save file directory, in melonds's settings"
+    assert back in melonds_run(tmp_path, dev, save_state_location="save_dir")[1]
 
 
 SCAN = "raw ARMSX2.xml config.global/autoProgressiveScan: All Settings > Renderer > Display & Resolution: Auto Progressive Scan = on"

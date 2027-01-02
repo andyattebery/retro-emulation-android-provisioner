@@ -67,7 +67,7 @@ DSI = ("warning watermelonds ~/BIOS/nintendo_ds/dsi isn't complete: bios7.bin is
        " isn't there")
 ROMS = {"armsx2": ["ps2"], "dolphin": ["gc"], "flycast": ["dreamcast", "naomi"], "watermelonds": ["nds"]}
 PICKS = {app: [f"{app} pick ~/ROMs/{folder} as {app}'s roms folder" for folder in folders] for app, folders in ROMS.items()}
-SAVES = "watermelonds pick ~/Save Files as watermelonds's saves folder; first set use_rom_dir = false in the app"
+SAVES = "watermelonds pick ~/Save Files as watermelonds's saves folder; first set Save next to ROM file = off in the app"
 COPIES = {  # each app's: how many files, from which of your folders, to where
     "retroarch": [("2 files", "sega_cd", SYSTEM), ("1 file", "sega_saturn", SYSTEM), ("1 file", "snk_neo_geo", f"{SYSTEM}/fbneo")],
     "dolphin": [("1 file", "nintendo_gamecube/USA", f"{GC}/USA")], "flycast": [("1 file", "sega_dreamcast", FLYCAST)],
@@ -97,8 +97,7 @@ def test_a_copy_a_pick_and_an_ask_in_one_run(tmp_path):
     assert all(outcome.ok for outcome in outcomes)
     asked = [outcome for outcome in outcomes if outcome.pending and " = " not in outcome.message.replace(SAVES.split("; ")[1], "")]
     assert said(outcome.message.replace(": ", " ", 1) for outcome in asked) == [
-        *PICKS["armsx2"], PS2, *PICKS["dolphin"], *PICKS["flycast"], *PICKS["watermelonds"], SAVES,
-        "watermelonds set watermelonds's save_state_location to ~/Save States in the app", DS]
+        *PICKS["armsx2"], PS2, *PICKS["dolphin"], *PICKS["flycast"], *PICKS["watermelonds"], SAVES, DS]
     wrote = Counter(outcome.message.split(":")[0] for outcome in outcomes if ": wrote " in outcome.message)
     assert wrote == Counter(["retroarch", "dolphin", "dolphin", "flycast"])  # Dolphin's pad, and its hotkeys
     assert [outcome for outcome in outcomes if ": copied " in outcome.message] == [
