@@ -189,11 +189,11 @@ class CoreOptions:
     def _add(
         self, scope: str, level: _Level, path: str, there: bool, options: dict[str, CoreOption], write: dict[str, str],
         keep: dict[str, str], typed: Collection[str], held: Callable[[str], str | None], start: _Start = _Start(),
-        starts_as: str | None = None, new: str = "", made_for: Collection[str] | None = None,
+        starts_as: str | None = None, its_there: bool = False, new: str = "", made_for: Collection[str] | None = None,
     ) -> None:
         """One file's work: the options to `write`, each with the value `held` now, and what to have on record, of which somebody `typed`
-        some; or, where there is nothing to write, what isn't on record yet. `new` is what `plan` says of a file that isn't there, and `made_for`
-        the options it is made for, where not any of them."""
+        some; or, where there is nothing to write, what isn't on record yet. `its_there`: the file at `starts_as` is on the
+        device. `new` is what `plan` says of a file that isn't there, and `made_for` the options it is made for, where not any of them."""
         place = self.places[scope]
         shown = shown_name(place, path, level.scoped)
         if not write:
@@ -226,6 +226,7 @@ class CoreOptions:
             for (name, value), why in zip(write.items(), whys)
         ]
         default = {name: options[name].default for name in write}
+        lines = start.doc.render() if start.doc is not None else b""
 
         def counts_as(held: Callable[[str], str | None]) -> dict[str, str | None]:
             return {name: now if (now := held(name)) is not None else default[name] for name in write}
@@ -235,8 +236,7 @@ class CoreOptions:
             scoped=level.scoped,
             options=OptionsFile(
                 keep, frozenset(typed), before=counts_as(held), read=counts_as(held if there else start.get), default=default,
-                made_for=frozenset(write if made_for is None else made_for), start=start.doc.render() if start.doc is not None else b"",
-                starts_as=starts_as,
+                made_for=frozenset(write if made_for is None else made_for), start=None if its_there else lines, starts_as=starts_as,
             ),
         ))
         if not there and _in_own_storage(path):
@@ -353,7 +353,7 @@ class CoreOptions:
             return core.write[name] if name in own.write and name in core.write else start.get(name)
 
         new = "; ".join([*starts, f"for the games directly in {where}"])
-        self._add("content_folder", level, path, False, stored.options, write, keep, typed, held, start, core_path, new, own.write)
+        self._add("content_folder", level, path, False, stored.options, write, keep, typed, held, start, core_path, cores, new, own.write)
 
     def _others(self, path: str, ours: set[str]) -> None:
         """The rest of the core's folder: a game's options file, or a folder's that isn't an enabled system's."""

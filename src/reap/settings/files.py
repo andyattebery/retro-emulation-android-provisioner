@@ -44,7 +44,7 @@ class OptionsFile:
     the file is written, and which of them somebody `typed` for it; `before`, what each option to write counts as until then, its `default` where the file has no line for it;
     `read`, what each counted as when reap read the file, or the one it starts as, which this run may change first; and,
     for a file that isn't there, what it starts as: the lines of the file at `starts_as`, where that is there when it's written, else
-    `start`. Such a file is made only to write one of the options it's `made_for`."""
+    `start`, None where nothing else will do, since that file was there when reap read it. Such a file is made only to write one of the options it's `made_for`."""
 
     records: dict[str, str]
     typed: frozenset[str]
@@ -52,7 +52,7 @@ class OptionsFile:
     read: dict[str, str | None]
     default: dict[str, str | None]
     made_for: frozenset[str]
-    start: bytes = b""
+    start: bytes | None = b""
     starts_as: str | None = None
 
     def changed(self, name: str, held: str | None, wanted: str, started: bool = False) -> bool:
@@ -390,7 +390,11 @@ def _first_lines(dev: DeviceLike, file: FileWork) -> bytes:
     if file.options is None:
         return b""
     source = file.options.starts_as
-    return dev.read(source) if source is not None and dev.exists(source) else file.options.start
+    if source is not None and dev.exists(source):
+        return dev.read(source)
+    if file.options.start is None:
+        raise FormatError(f"{source} is gone since it was read; run plan again")
+    return file.options.start
 
 
 def rewrite(

@@ -1129,7 +1129,7 @@ retroarch: Gambatte/Gambatte.opt gambatte_gb_internal_palette is back at its def
   - a system's new file is compared by the file it starts as, and isn't made where every value set for the system itself is held back.
 
   The file is read once more with RetroArch closed. Where an option to write has changed even then, nothing of the file is written: `<file>: <option> changed on the
-  device since it was read; run plan again`. Where a listed file is no longer one reap writes, such as after one of the two switches changed, it fails as one: `<file>
+  device since it was read; run plan again`. Nor is a system's new file made where the core's file it starts as is gone by then. Where a listed file is no longer one reap writes, such as after one of the two switches changed, it fails as one: `<file>
   wasn't written: what is on the device changed since the plan; run plan again`.
 
 ### RetroArch's shader presets

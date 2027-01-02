@@ -437,6 +437,16 @@ def test_a_systems_new_file_isnt_made_over_what_retroarch_saves_in_its_cores_as_
     assert [each.ok for each in apply(b)[1]] == [False] and GAME_GEAR not in b.dev.remote_files
 
 
+def test_a_systems_new_file_isnt_started_from_a_cores_file_that_is_gone(tmp_path):
+    b = handheld(tmp_path, genesis(), {GENESIS: opt(**{SPRITES: "enabled"})})
+    b.dev.on(f"am force-stop {RETROARCH}", lambda command: b.dev.remote_files.pop(GENESIS, None) and "")
+    _plan, outcomes = apply(b)
+    assert [(each.ok, each.message) for each in outcomes] == [
+        (False, f"retroarch: Genesis Plus GX/gamegear.opt: {GENESIS} is gone since it was read; run plan again"),
+    ]
+    assert GAME_GEAR not in b.dev.remote_files
+
+
 @pytest.mark.parametrize("closing", [False, True])
 def test_a_value_chosen_for_a_system_isnt_taken_for_the_one_its_cores_file_is_to_have(tmp_path, closing):
     config = genesis(own=f"{OVERSCAN}: full", core=f"{OVERSCAN}: left/right")
