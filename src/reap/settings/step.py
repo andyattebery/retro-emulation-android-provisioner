@@ -39,7 +39,7 @@ from reap.settings.kept import Leftovers, clear, left_on_computer, left_on_devic
 from reap.settings.mapped import reached
 from reap.settings.moving import _count, _keeping, _key_folders, _move_folders, _moves, _refusals, _waits, _yours
 from reap.settings.on_record import FileKeys, held_to_plan, named
-from reap.settings.options import core_options
+from reap.settings.options import core_options, options_held_to_plan
 from reap.settings.places import (
     DATA_FOLDER, AppContext, FolderMove, _plain, data_place, join_and, named_after_pad, preference_labels, within,
 )
@@ -806,8 +806,10 @@ class SettingsStep:
             outcomes.append(Outcome(True, now.waits, pending=True))
         now.files, late = only_planned(now.files, planned.files)
         now.files, unlisted, changed = held_to_plan(now.files, planned.files, now.kept, self.apps.stored(key).facts) if now.kept else (now.files, [], [])
+        options_seen = {*now.right, *now.options_left, *(file.path for file in now.files if file.options is not None)}
+        now.files, late_options, changed_options = options_held_to_plan(now.files, planned.files, now.options_left)
         outcomes += [
-            Outcome(False, f"{key}: {what} wasn't written: changed on the device since the plan; run plan again") for what in changed
+            Outcome(False, f"{key}: {what} wasn't written: changed on the device since the plan; run plan again") for what in [*changed, *changed_options]
         ]
         files = {(file.place, file.scoped) for file in planned.files}  # a scoped place's by each of its files
         labels = {instruction.label for instruction in planned.instructions}
@@ -817,7 +819,7 @@ class SettingsStep:
             extra = [file for file in extra if not (file.created or file.scoped is not None)]
             outcomes.append(Outcome(True, f"{key}: its per-core and per-system files follow on the next run; run reap again",
                                     pending=True))
-        unplanned = [file.shown for file in extra] + late + unlisted
+        unplanned = [file.shown for file in extra] + late + unlisted + late_options
         theme = now.theme
         if theme is not None and (planned.theme is None or planned.theme.target != theme.target):
             unplanned.append(f"copying the theme {theme.name} to {theme.folder}")
@@ -827,7 +829,7 @@ class SettingsStep:
         for file in planned.files:  # what the plan listed and is no longer reap's to write: you changed it since
             if (file.place, file.scoped) in current:
                 continue
-            if file.options is not None and file.path not in now.right and not any(file.shown in each for each in now.problems):
+            if file.options is not None and file.path not in options_seen and not any(file.shown in each for each in now.problems):
                 outcomes.append(Outcome(False, f"{key}: {file.shown} wasn't written: what is on the device changed since the plan; run"
                                                " plan again"))
             if file.whole is not None and file.path not in now.adopt:

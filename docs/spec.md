@@ -419,7 +419,7 @@ checked, and on which device.
   - A core's options go into RetroArch's options file for the core, and a system's into one for the system's folder, which starts as the
     core's. reap writes an option you named the first time and whenever you change it in the config, and records it. One you changed in
     RetroArch's menu since is left, and `plan` says what differs. A value nobody typed, such as a resolution reap worked out, goes only over the option's
-    default or reap's own.
+    default or reap's own. `apply` writes only the options `plan` listed, and none changed on the device since, not even as RetroArch closes.
   - ES-DE's settings file goes by the same rule: one you changed in ES-DE since reap wrote it is left, and `plan` says what differs. A secret, a key that
     moves a folder and a key ES-DE never saves are outside it, and written like any other app's. Which files go by it is each mapping's to say.
   - reap keeps a copy of every file before it first changes it, with each secret in it emptied.

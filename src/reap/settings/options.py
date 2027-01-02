@@ -93,7 +93,7 @@ class CoreOptions:
     def __init__(self, run: DeviceRun, reads: Reads, work: AppWork, roms: str | None):
         self.reads, self.roms = reads, roms
         self.scales: dict[str, dict[str, dict[str, int]]] = {}  # by core, the scale each choice is of an option that multiplies its frame
-        self.work = replace(work, files=[], notes=[], problems=[], recorded={}, in_effect={}, right=set())
+        self.work = replace(work, files=[], notes=[], problems=[], recorded={}, in_effect={}, right=set(), options_left={})
         self.places = {place.scope: name for name, place in reads.facts.places.items() if place.keys_from == "cores"}
         self.recorded = run.state.options_recorded(work.key, work.first_install_time)
         self.given = {(change.file, change.key): change.value for change in work.raw}  # written before these files are
@@ -180,13 +180,20 @@ class CoreOptions:
                 got.write[name] = wanted.value
         return got
 
+    def _left_alone(self, path: str, settled: _Settled) -> None:
+        """What is left as you changed it on the device, of the options of the file at `path`."""
+        self.work.notes += settled.notes
+        if left := settled.gives.keys() - settled.keep.keys():
+            self.work.options_left[path] = left
+
     def _add(
         self, scope: str, level: _Level, path: str, there: bool, options: dict[str, CoreOption], write: dict[str, str],
         keep: dict[str, str], typed: Collection[str], held: Callable[[str], str | None], start: _Start = _Start(),
-        starts_as: str | None = None, new: str = "",
+        starts_as: str | None = None, new: str = "", made_for: Collection[str] | None = None,
     ) -> None:
         """One file's work: the options to `write`, each with the value `held` now, and what to have on record, of which somebody `typed`
-        some; or, where there is nothing to write, what isn't on record yet. `new` is what `plan` says of a file that isn't there."""
+        some; or, where there is nothing to write, what isn't on record yet. `new` is what `plan` says of a file that isn't there, and `made_for`
+        the options it is made for, where not any of them."""
         place = self.places[scope]
         shown = shown_name(place, path, level.scoped)
         if not write:
@@ -218,11 +225,19 @@ class CoreOptions:
             KeyChange(place, (name,), value, level.effects[name].where, scoped=level.scoped, why="; ".join(filter(None, why)) or None)
             for (name, value), why in zip(write.items(), whys)
         ]
-        before = {name: now if (now := held(name)) is not None else options[name].default for name in write}
+        default = {name: options[name].default for name in write}
+
+        def counts_as(held: Callable[[str], str | None]) -> dict[str, str | None]:
+            return {name: now if (now := held(name)) is not None else default[name] for name in write}
+
         self.work.files.append(FileWork(
             place, path, self.reads.facts.places[place].format, changes, there, {(name,): held(name) for name in write},
             scoped=level.scoped,
-            options=OptionsFile(keep, frozenset(typed), before, start.doc.render() if start.doc is not None else b"", starts_as),
+            options=OptionsFile(
+                keep, frozenset(typed), before=counts_as(held), read=counts_as(held if there else start.get), default=default,
+                made_for=frozenset(write if made_for is None else made_for), start=start.doc.render() if start.doc is not None else b"",
+                starts_as=starts_as,
+            ),
         ))
         if not there and _in_own_storage(path):
             self._note(f"{shown} will be in {self.work.key}'s own folder under Android/data, where it can't save over a file reap makes:"
@@ -250,7 +265,7 @@ class CoreOptions:
             settled = self._settle(first.effects, stored.options, shown, start.get,
                                    lambda name, typed: record.known(start.get, typed).get(name), self._typed(first, path))
             reaps = {**record.known(start.get, typed=False), **settled.keep}
-            self.work.notes += settled.notes
+            self._left_alone(path, settled)
             self.comes_to[first.scoped] = settled.gives
             new = f"starts from {start.shown}" if doc is None and start.doc is not None else ""
             self._add("core", first, path, doc is not None, stored.options, settled.write, settled.keep, settled.typed, start.get, start, new=new)
@@ -305,7 +320,7 @@ class CoreOptions:
             has = _Start(doc).get
             settled = self._settle(level.effects, stored.options, shown, has, lambda name, typed: record.known(has, typed).get(name),
                                    self._typed(level, path))
-            self.work.notes += settled.notes
+            self._left_alone(path, settled)
             self.comes_to[level.scoped] = settled.gives
             self._add("content_folder", level, path, True, stored.options, settled.write, settled.keep, settled.typed, has)
             return
@@ -314,7 +329,7 @@ class CoreOptions:
         core_shown = shown_name(self.places["core"], core_path, Scoped(library_name=stored.library_name))
         # what was right with no file of its own is on record so; a file that held it, the system's or its core's, may be gone since
         own = self._own(level, stored, gives, core, reaps, core_shown, record.values if cores and not record.there else {})
-        self.work.notes += own.notes
+        self._left_alone(path, own)
         self.comes_to[level.scoped] = own.gives  # any other option is as its core's file gives it
         if not own.write:
             self._add("content_folder", level, path, False, stored.options, {}, own.keep, own.typed, start.get)
@@ -338,7 +353,7 @@ class CoreOptions:
             return core.write[name] if name in own.write and name in core.write else start.get(name)
 
         new = "; ".join([*starts, f"for the games directly in {where}"])
-        self._add("content_folder", level, path, False, stored.options, write, keep, typed, held, start, core_path, new)
+        self._add("content_folder", level, path, False, stored.options, write, keep, typed, held, start, core_path, new, own.write)
 
     def _others(self, path: str, ours: set[str]) -> None:
         """The rest of the core's folder: a game's options file, or a folder's that isn't an enabled system's."""
@@ -423,6 +438,39 @@ class CoreOptions:
         work.recorded.update(self.work.recorded)
         work.in_effect.update(self.work.in_effect)
         work.right |= self.work.right
+        work.options_left.update(self.work.options_left)
+
+
+def options_held_to_plan(
+    files: list[FileWork], planned: list[FileWork], left: dict[str, set[str]],
+) -> tuple[list[FileWork], list[str], list[str]]:
+    """`files`, each core options file without the options `plan` didn't list, and without those that have another value on the device than it showed;
+    then what each of the two are, those `plan` listed and reap now leaves (`left`) among the second: `held_to_plan` for these files. What is held back
+    doesn't go on record either. A file that isn't there isn't made once all it is made for is held back, and one `plan` didn't list at all is the
+    step's to refuse."""
+    listed = {(file.place, file.scoped): file for file in planned if file.options is not None}
+    late = []
+    changed = [f"{file.shown} {name}" for file in listed.values() for change in file.changes for name in change.key if name in left.get(file.path, ())]
+    got = []
+    for file in files:
+        was = listed.get((file.place, file.scoped))
+        if file.options is None or was is None:
+            got.append(file)
+            continue
+        shown = {change.key for change in was.changes}
+        going, held = [], set()
+        for change in file.changes:
+            (name,) = change.key
+            if change.key in shown and not was.options.changed(name, file.options.read[name], change.value):
+                going.append(change)
+                continue
+            (changed if change.key in shown else late).append(f"{file.shown} {name}")
+            held.add(name)
+        if not held:
+            got.append(file)
+        elif going and (file.present or file.options.made_for - held):
+            got.append(replace(file, changes=going, options=file.options.without(held)))
+    return got, late, changed
 
 
 def _levels(

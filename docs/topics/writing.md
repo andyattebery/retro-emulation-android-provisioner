@@ -49,7 +49,8 @@ Within the step:
 
 `apply` works each app out again from the device as it is then, which decides the values, and keeps to
 the files, copies and instructions the plan listed, so you see every change first; each file of a core, a folder or a
-system is matched on its own. A file, a copy or an instruction the plan didn't list fails with "not in the plan; run
+system is matched on its own. A [core's options file](#retroarchs-core-options-files) is held to the plan by option, and [ES-DE's settings
+file](#a-key-you-changed-on-the-device) by key. A file, a copy or an instruction the plan didn't list fails with "not in the plan; run
 plan again", and nothing is written for it. An app the plan listed that is no longer installed gets one failed
 outcome.
 
@@ -1119,8 +1120,17 @@ retroarch: Gambatte/Gambatte.opt gambatte_gb_internal_palette is back at its def
   `systems.sega_game_gear.options`.
 - **A file that isn't there holds nothing of yours,** so one you remove is made again when a value wanted there needs it. So is a system's, where the file
   that gave it its value was its core's.
-- **A value chosen between `plan` and `apply`** that reap then leaves fails that file's outcome where nothing else is to be written there: `wasn't written: what is on the
-  device changed since the plan; run plan again`.
+- **`apply` holds an options file to the plan by option.** It writes an option only where `plan` listed it and the device still has the value `plan` read,
+  or the wanted one by now. The file's other options are written all the same, and what is held back doesn't go on record, so the next `plan` lists it or notes it as
+  it then is:
+  - one that comes up in between fails with `<file> <option>: not in the plan; run plan again`;
+  - one `plan` listed that has another value by then fails with `<file> <option> wasn't written: changed on the device since the plan; run plan again`, whether
+    reap would now write over it or leave it;
+  - a system's new file is compared by the file it starts as, and isn't made where every value set for the system itself is held back.
+
+  The file is read once more with RetroArch closed. Where an option to write has changed even then, nothing of the file is written: `<file>: <option> changed on the
+  device since it was read; run plan again`. Where a listed file is no longer one reap writes, such as after one of the two switches changed, it fails as one: `<file>
+  wasn't written: what is on the device changed since the plan; run plan again`.
 
 ### RetroArch's shader presets
 
