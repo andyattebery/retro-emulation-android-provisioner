@@ -1,7 +1,7 @@
 # Review of everything merged since the deadline review (`ef75962..361165f` on `main`)
 
 ## Status: Done
-Started: 2027-01-01 17:13 CST · Updated: 2027-01-01 17:59 CST
+Started: 2027-01-01 17:13 CST · Updated: 2027-01-01 18:58 CST
 Read by twelve independent readers and this thread; no code, data or doc changed. Nothing found writes a wrong value on a
 Nova with an empty config. Two lines of that first plan can't be followed as written, one test fails on Python 3.14, 24
 things do the wrong thing for some real input, 32 rows of doc sentences are untrue or contradict each other, and 49 of 238
@@ -25,6 +25,10 @@ backlog lines. The reviewer is a thread that built and merged none of it.
 - An option taken out of the config and put back is left, where no `apply` with work ran in between: reproduced here, then
   found documented (`docs/topics/writing.md:1641-1642`, "the next `apply` with anything to do"). Not a finding.
 
+- 2027-01-01 18:58 CST, the user, on a card asking which findings to fix before testing on the Nova, picked three of four: "WatermelonDS lines
+  (Recommended), Obtainium import loop, Options held to the plan". That is A1 and A2, B1, and B2 (with B3, the same guard after
+  the close). Not picked: "None: test first". This thread builds none of them; the orchestration session was told.
+
 ## Progress
 - 2027-01-01 17:13 CST: read `CLAUDE.md`, `docs/spec.md`, `docs/architecture.md`, the last review; listed the notes folder.
 - 2027-01-01 17:16 CST: the case set counted from `git` and `src/reap/data` by script.
@@ -43,7 +47,8 @@ backlog lines. The reviewer is a thread that built and merged none of it.
   planted-fault run away and ran all of its faults again on a rebuilt `.venv`, with the import path checked. This thread's
   own fault copy had been rebuilt before its first run.
 - 2027-01-01 ~17:35 to 17:56 CST: the twelve reports came in; each one's main claims run again or read here as marked.
-- 2027-01-01 17:59 CST: this file and the backlog lines written.
+- 2027-01-01 17:59 CST: this file and the backlog lines written; committed as `1db8c52`.
+- 2027-01-01 18:58 CST: the user answered the card on what to fix before the sitting (Decisions).
 
 ## Open / blocked
 Nothing blocked. Leftovers are in `tasks/backlog.md` (the two blocks headed "From the review before the device sitting,
@@ -474,7 +479,7 @@ Briefs for someone else to build from; none is built.
 - In Dolphin, press Select+R2 once and let go: does fast-forward stay on?
 
 **Yours to decide:**
-- Which of these are fixed before the sitting.
+- Which of these are fixed before the sitting: answered, A1 and A2, B1, B2 (Decisions).
 - B8: whether removing a theme's folder should cost the variant and colours chosen in ES-DE.
 - C1: whether RetroArch's saves may be pointed at a card.
 
